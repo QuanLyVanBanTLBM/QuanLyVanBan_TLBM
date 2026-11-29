@@ -1,0 +1,8 @@
+# Production deployment and protection files require maintainer approval.
+/deploy/nginx/qlvb-frontend-prod.conf    @domanhquang2006-ops
+/.github/workflows/deploy-production.yml @domanhquang2006-ops
+/.github/workflows/production-guard.yml  @domanhquang2006-ops
+/deploy/deploy.sh                        @domanhquang2006-ops
+/deploy/qlvb-backend.socket              @domanhquang2006-ops
+/deploy/qlvb-backend.service.d/          @domanhquang2006-ops
+/.github/CODEOWNERS                      @domanhquang2006-ops

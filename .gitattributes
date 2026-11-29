@@ -1,3 +1,4 @@
 /deploy/deploy.sh text eol=lf
 /scripts/test_deploy.sh text eol=lf
 /deploy/nginx/qlvb-frontend.conf text eol=lf
+/deploy/nginx/qlvb-frontend-prod.conf text eol=lf

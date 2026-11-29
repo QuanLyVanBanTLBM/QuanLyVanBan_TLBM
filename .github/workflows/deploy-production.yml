@@ -1,0 +1,206 @@
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Nhap dung chu DEPLOY de xac nhan trien khai len production (bl-qlvb-04)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify-and-build:
+    name: Verify main and build frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Guard branch and confirmation
+        env:
+          CONFIRM_TEXT: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::Chi cho phep deploy production tu nhanh main (hien tai: ${GITHUB_REF})."
+            exit 1
+          fi
+          if [ "${CONFIRM_TEXT}" != "DEPLOY" ]; then
+            echo "::error::Chuoi xac nhan khong khop; can nhap dung chu DEPLOY."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Verify deploy script line endings and syntax
+        run: |
+          set -euo pipefail
+          git check-attr eol -- deploy/deploy.sh | grep -Fx 'deploy/deploy.sh: eol: lf'
+          git check-attr eol -- deploy/nginx/qlvb-frontend-prod.conf | grep -Fx 'deploy/nginx/qlvb-frontend-prod.conf: eol: lf'
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ("deploy/deploy.sh", "deploy/nginx/qlvb-frontend-prod.conf"):
+              if b"\r" in Path(name).read_bytes():
+                  raise SystemExit(f"{name} must use LF line endings")
+          PY
+          bash -n deploy/deploy.sh
+
+      - name: Verify production Nginx config syntax
+        run: |
+          TLS_DIR="$RUNNER_TEMP/qlvb-prod-tls"
+          mkdir -p "$TLS_DIR"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -subj '/CN=quanlyvanban.bhbl.vn' \
+            -keyout "$TLS_DIR/privkey.pem" \
+            -out "$TLS_DIR/fullchain.pem"
+          docker run --rm -v "$PWD/deploy/nginx/qlvb-frontend-prod.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "$TLS_DIR:/etc/qlvb/tls:ro" \
+            nginx:1.24 nginx -t
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Build and verify frontend
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm lint
+          pnpm check:i18n
+          pnpm check:tokens
+          pnpm test
+          pnpm build
+
+      - name: Upload production frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist-prod
+          path: frontend/dist/
+          if-no-files-found: error
+
+  deploy-backend-prod:
+    name: Deploy backend to production
+    if: github.ref == 'refs/heads/main'
+    needs: verify-and-build
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Package release
+        run: |
+          set -euo pipefail
+          SHA7="$(git rev-parse --short=7 HEAD)"
+          echo "SHA7=$SHA7" >> "$GITHUB_ENV"
+          git archive --format=tar.gz -o "qlvb-$SHA7.tar.gz" HEAD backend scripts docs/common/database .github/scripts/compare_schema_ddl.py
+          tar -tzf "qlvb-$SHA7.tar.gz" | grep -Fx ".github/scripts/compare_schema_ddl.py"
+          tar -tzf "qlvb-$SHA7.tar.gz" | grep -Fx "backend/requirements-linux-py312.lock"
+
+      - name: Deploy backend over SSH (port 2151)
+        env:
+          PROD_DEPLOY_HOST: ${{ secrets.PROD_DEPLOY_HOST }}
+          PROD_DEPLOY_USER: ${{ secrets.PROD_DEPLOY_USER }}
+          PROD_DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.PROD_DEPLOY_SSH_PRIVATE_KEY }}
+          PROD_DEPLOY_KNOWN_HOSTS: ${{ secrets.PROD_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$PROD_DEPLOY_HOST"
+          test -n "$PROD_DEPLOY_USER"
+          test -n "$PROD_DEPLOY_SSH_PRIVATE_KEY"
+          test -n "$PROD_DEPLOY_KNOWN_HOSTS"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$PROD_DEPLOY_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$PROD_DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          SSH='ssh -i ~/.ssh/id_ed25519 -p 2151 -o BatchMode=yes -o StrictHostKeyChecking=yes'
+          REMOTE="$PROD_DEPLOY_USER@$PROD_DEPLOY_HOST"
+          $SSH "$REMOTE" 'mkdir -p ~/deploy/qlvb-backend.service.d'
+
+          CURRENT_RELEASE=$($SSH "$REMOTE" 'readlink -f /srv/qlvb/current 2>/dev/null || true')
+          PREV_SHA=$(basename "$CURRENT_RELEASE")
+          SERVICE_ACTIVE=$($SSH "$REMOTE" 'systemctl is-active --quiet qlvb-backend && echo 1 || echo 0')
+
+          if [ "$SERVICE_ACTIVE" = "1" ] && [ -n "$PREV_SHA" ] && git rev-parse --verify "$PREV_SHA^{commit}" >/dev/null 2>&1; then
+            if git diff --quiet "$PREV_SHA" HEAD -- backend scripts deploy docs/common/database .github/scripts .env.example; then
+              echo "==> Khong co thay doi backend/infra giua $PREV_SHA va $SHA7; bo qua deploy backend (0s downtime)."
+              exit 0
+            fi
+            echo "==> Phat hien thay doi backend/infra giua $PREV_SHA va $SHA7; bat dau deploy backend production..."
+          else
+            echo "==> Tien hanh deploy backend production (service_active=$SERVICE_ACTIVE, prev_sha=$PREV_SHA)..."
+          fi
+
+          $SSH "$REMOTE" '
+            for d in /srv/qlvb/shared/data /srv/qlvb/shared/media /srv/qlvb/shared/signing /srv/qlvb/shared/storage; do
+              if [ -d "$d" ]; then
+                chmod -R u+rwX,g+rX,o-rwx "$d" 2>/dev/null || true
+              fi
+            done
+          '
+          rsync -az -e "$SSH" "qlvb-$SHA7.tar.gz" deploy/deploy.sh "$REMOTE:deploy/"
+          rsync -az -e "$SSH" deploy/qlvb-backend.socket "$REMOTE:deploy/qlvb-backend.socket"
+          rsync -az -e "$SSH" deploy/qlvb-backend.service.d/socket.conf "$REMOTE:deploy/qlvb-backend.service.d/socket.conf"
+          rsync -az -e "$SSH" deploy/nginx/qlvb-frontend-prod.conf "$REMOTE:deploy/qlvb-frontend.nginx"
+          $SSH "$REMOTE" "QLVB_PUBLIC_ORIGIN=https://quanlyvanban.bhbl.vn DB_MODE=sync bash ~/deploy/deploy.sh $SHA7"
+
+  deploy-frontend-prod:
+    name: Deploy frontend to production
+    if: github.ref == 'refs/heads/main'
+    needs: [verify-and-build, deploy-backend-prod]
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download production frontend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist-prod
+          path: dist
+
+      - name: Check commit is main tip
+        id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TIP=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$TIP" = "$GITHUB_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::error::$GITHUB_SHA khong phai commit moi nhat cua main ($TIP); tu choi de frontend cu len ban moi."
+            exit 1
+          fi
+
+      - name: Deploy frontend over SSH (port 2151)
+        env:
+          PROD_DEPLOY_HOST: ${{ secrets.PROD_DEPLOY_HOST }}
+          PROD_DEPLOY_USER: ${{ secrets.PROD_DEPLOY_USER }}
+          PROD_DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.PROD_DEPLOY_SSH_PRIVATE_KEY }}
+          PROD_DEPLOY_KNOWN_HOSTS: ${{ secrets.PROD_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$PROD_DEPLOY_HOST"
+          test -n "$PROD_DEPLOY_USER"
+          test -n "$PROD_DEPLOY_SSH_PRIVATE_KEY"
+          test -n "$PROD_DEPLOY_KNOWN_HOSTS"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$PROD_DEPLOY_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$PROD_DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          rsync -az -e 'ssh -i ~/.ssh/id_ed25519 -p 2151 -o BatchMode=yes -o StrictHostKeyChecking=yes' dist/ "$PROD_DEPLOY_USER@$PROD_DEPLOY_HOST:/var/www/qlvb/"
