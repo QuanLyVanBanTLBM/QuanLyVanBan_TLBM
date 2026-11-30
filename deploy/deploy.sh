@@ -36,6 +36,16 @@ NGINX_NEW=$HOME/deploy/qlvb-frontend.nginx
 NGINX_PREV=$HOME/deploy/qlvb-frontend.nginx.prev
 NGINX_SITE=${QLVB_NGINX_SITE:-/etc/nginx/sites-available/qlvb-frontend}
 SYSTEMD_DIR=${QLVB_SYSTEMD_DIR:-/etc/systemd/system}
+PUBLIC_ORIGIN=${QLVB_PUBLIC_ORIGIN:-https://staging-quanlyvanban.bhbl.vn}
+PUBLIC_ORIGIN=${PUBLIC_ORIGIN%/}
+[[ $PUBLIC_ORIGIN =~ ^https://[A-Za-z0-9.-]+$ ]] || { echo "QLVB_PUBLIC_ORIGIN khong hop le: $PUBLIC_ORIGIN"; exit 2; }
+PUBLIC_HOST=${PUBLIC_ORIGIN#https://}
+PUBLIC_ORIGIN_REGEX=${PUBLIC_ORIGIN//./\\.}
+if [ "$PUBLIC_ORIGIN" = "https://staging-quanlyvanban.bhbl.vn" ]; then
+  ENV_LABEL=staging
+else
+  ENV_LABEL="$PUBLIC_ORIGIN"
+fi
 
 exec > >(exec 9>&-; exec tee -a "$LOG") 2>&1
 step() { echo; echo "[$(date -u +%H:%M:%S)] $*"; }
@@ -190,32 +200,52 @@ if [ -z "${CASE_ROOT:-}" ] && [ -w "$ENVF" ]; then
     echo 'DJANGO_SECURE_COOKIES=true' >> "$ENVF"
   fi
   if grep -q '^[[:space:]]*SIGNING_FRONTEND_URL[[:space:]]*=' "$ENVF"; then
-    if ! grep -q '^[[:space:]]*SIGNING_FRONTEND_URL=https://staging-quanlyvanban\.bhbl\.vn[[:space:]]*$' "$ENVF"; then
-      sed -i 's#^[[:space:]]*SIGNING_FRONTEND_URL=.*#SIGNING_FRONTEND_URL=https://staging-quanlyvanban.bhbl.vn#' "$ENVF"
+    if ! grep -q "^[[:space:]]*SIGNING_FRONTEND_URL=${PUBLIC_ORIGIN_REGEX}[[:space:]]*$" "$ENVF"; then
+      sed -i "s#^[[:space:]]*SIGNING_FRONTEND_URL=.*#SIGNING_FRONTEND_URL=${PUBLIC_ORIGIN}#" "$ENVF"
     fi
   else
-    echo 'SIGNING_FRONTEND_URL=https://staging-quanlyvanban.bhbl.vn' >> "$ENVF"
+    echo "SIGNING_FRONTEND_URL=${PUBLIC_ORIGIN}" >> "$ENVF"
   fi
   if grep -q '^[[:space:]]*DJANGO_CSRF_TRUSTED_ORIGINS[[:space:]]*=' "$ENVF"; then
-    if ! grep -q '^[[:space:]]*DJANGO_CSRF_TRUSTED_ORIGINS=.*https://staging-quanlyvanban\.bhbl\.vn\($\|,\)' "$ENVF" || grep -q 'https://staging-quanlyvanban\.bhbl\.vn:8088' "$ENVF"; then
-      sed -i 's#^[[:space:]]*DJANGO_CSRF_TRUSTED_ORIGINS=.*#DJANGO_CSRF_TRUSTED_ORIGINS=https://staging-quanlyvanban.bhbl.vn,http://127.0.0.1:8089#' "$ENVF"
+    if ! grep -q "^[[:space:]]*DJANGO_CSRF_TRUSTED_ORIGINS=.*${PUBLIC_ORIGIN_REGEX}\($\|,\)" "$ENVF" || grep -q "${PUBLIC_ORIGIN_REGEX}:8088" "$ENVF"; then
+      sed -i "s#^[[:space:]]*DJANGO_CSRF_TRUSTED_ORIGINS=.*#DJANGO_CSRF_TRUSTED_ORIGINS=${PUBLIC_ORIGIN},http://127.0.0.1:8089#" "$ENVF"
     fi
   else
-    echo 'DJANGO_CSRF_TRUSTED_ORIGINS=https://staging-quanlyvanban.bhbl.vn,http://127.0.0.1:8089' >> "$ENVF"
+    echo "DJANGO_CSRF_TRUSTED_ORIGINS=${PUBLIC_ORIGIN},http://127.0.0.1:8089" >> "$ENVF"
   fi
 fi
 set -a; . "$ENVF"; set +a
 require_true_env "DJANGO_SECURE_PROXY_SSL_HEADER"
 require_true_env "DJANGO_SECURE_SSL_REDIRECT"
 require_true_env "DJANGO_SECURE_COOKIES"
+host_allowed=0
+public_host_lc=${PUBLIC_HOST,,}
+IFS=',' read -r -a allowed_hosts_arr <<< "${DJANGO_ALLOWED_HOSTS:-}"
+for raw_host in "${allowed_hosts_arr[@]}"; do
+  entry=${raw_host//[[:space:]]/}
+  entry=${entry,,}
+  [ -n "$entry" ] || continue
+  if [ "$entry" = "$public_host_lc" ]; then
+    host_allowed=1
+    break
+  fi
+  if [[ "$entry" == .?* ]] && { [ "$public_host_lc" = "${entry#.}" ] || [[ "$public_host_lc" == *"$entry" ]]; }; then
+    host_allowed=1
+    break
+  fi
+done
+if [ "$host_allowed" -ne 1 ]; then
+  echo "DJANGO_ALLOWED_HOSTS phai cho phep host $PUBLIC_HOST trong $ENVF."
+  exit 1
+fi
 TRUSTED_ORIGINS=${DJANGO_CSRF_TRUSTED_ORIGINS//[[:space:]]/}
 case ",$TRUSTED_ORIGINS," in
-  *,https://staging-quanlyvanban.bhbl.vn,*) ;;
-  *) echo "DJANGO_CSRF_TRUSTED_ORIGINS phai co origin HTTPS staging trong $ENVF."; exit 1 ;;
+  *,"$PUBLIC_ORIGIN",*) ;;
+  *) echo "DJANGO_CSRF_TRUSTED_ORIGINS phai co origin HTTPS ${ENV_LABEL} trong $ENVF."; exit 1 ;;
 esac
 case ${SIGNING_FRONTEND_URL:-} in
-  https://staging-quanlyvanban.bhbl.vn|https://staging-quanlyvanban.bhbl.vn/) ;;
-  *) echo "SIGNING_FRONTEND_URL phai tro den origin HTTPS staging trong $ENVF."; exit 1 ;;
+  "$PUBLIC_ORIGIN"|"$PUBLIC_ORIGIN"/) ;;
+  *) echo "SIGNING_FRONTEND_URL phai tro den origin HTTPS ${ENV_LABEL} trong $ENVF."; exit 1 ;;
 esac
 if [ "$DB_MODE" = rebuild ] && [ -z "${ADMIN_PASSWORD//[[:space:]]/}" ]; then
   echo "Thieu ADMIN_PASSWORD trong $ENVF; tu choi rebuild truoc khi dung service hoac xoa DB."
@@ -289,10 +319,10 @@ if [ -z "${CASE_ROOT:-}" ]; then
       mkdir -p "$TLS_DIR"
     fi
     if [ ! -s "$TLS_DIR/fullchain.pem" ] || [ ! -s "$TLS_DIR/privkey.pem" ]; then
-      echo "Chung chi TLS chua ton tai; tu dong khoi tao chung chi tu ky cho staging tai $TLS_DIR..."
+      echo "Chung chi TLS chua ton tai; tu dong khoi tao chung chi tu ky cho ${ENV_LABEL} tai $TLS_DIR..."
       openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
-        -subj "/CN=staging-quanlyvanban.bhbl.vn" \
-        -addext "subjectAltName=DNS:staging-quanlyvanban.bhbl.vn" \
+        -subj "/CN=${PUBLIC_HOST}" \
+        -addext "subjectAltName=DNS:${PUBLIC_HOST}" \
         -keyout "$TLS_DIR/privkey.pem" \
         -out "$TLS_DIR/fullchain.pem" >/dev/null 2>&1
       chmod 644 "$TLS_DIR/fullchain.pem"
@@ -505,7 +535,7 @@ step "8/9 Kiem tra sau deploy"
 ok=0; code=000; actual_release=""
 for _ in $(seq 1 15); do
   sleep 2
-  response=$(curl -sS -m 5 -w $'\n%{http_code}' -H 'Host: 127.0.0.1' -H 'X-Forwarded-Proto: https' \
+  response=$(curl -sS -m 5 -w $'\n%{http_code}' -H "Host: $PUBLIC_HOST" -H 'X-Forwarded-Proto: https' \
     "http://127.0.0.1:$PORT/api/health/ready/" 2>/dev/null || true)
   code=${response##*$'\n'}
   body=${response%$'\n'*}

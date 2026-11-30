@@ -311,6 +311,7 @@ MOCK
 cat > "$MOCK_BIN/curl" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
+if [ -n "${CASE_ROOT:-}" ]; then printf '%s\n' "$*" >> "$CASE_ROOT/curl-args"; fi
 printf '%s\n%s' "$MOCK_HEALTH_BODY" "$MOCK_HEALTH_CODE"
 MOCK
 
@@ -357,6 +358,7 @@ DB_USER=deploy_test
 DB_PASSWORD=test-only
 DJANGO_SECRET_KEY=test-only
 SIGNING_PIN_SECRET=synthetic-test-only
+DJANGO_ALLOWED_HOSTS=staging-quanlyvanban.bhbl.vn,127.0.0.1
 SIGNING_FRONTEND_URL=https://staging-quanlyvanban.bhbl.vn
 DJANGO_CSRF_TRUSTED_ORIGINS=https://staging-quanlyvanban.bhbl.vn,http://127.0.0.1:8089
 DJANGO_SECURE_PROXY_SSL_HEADER=true
@@ -777,6 +779,41 @@ assert_event_absent backup
 grep -q 'DJANGO_CSRF_TRUSTED_ORIGINS phai co origin HTTPS staging' "$CASE_ROOT/output.log" \
   || fail "missing HTTPS CSRF origin did not report a useful error"
 pass "missing HTTPS origin fails before nginx or service changes"
+
+make_case missing-allowed-host
+sed -i 's#^DJANGO_ALLOWED_HOSTS=.*#DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost#' "$QLVB_ENVF"
+expect_failure
+expect_state "$QLVB_BASE/releases/previous" active
+assert_event_absent nginx-install
+assert_event_absent stop
+assert_event_absent backup
+grep -q 'DJANGO_ALLOWED_HOSTS phai cho phep host staging-quanlyvanban.bhbl.vn' "$CASE_ROOT/output.log" \
+  || fail "missing allowed host did not report a useful error"
+pass "missing DJANGO_ALLOWED_HOSTS entry fails before nginx or service changes"
+
+make_case wildcard-allowed-host
+sed -i 's#^DJANGO_ALLOWED_HOSTS=.*#DJANGO_ALLOWED_HOSTS=.bhbl.vn,127.0.0.1#' "$QLVB_ENVF"
+if ! run_deploy; then
+  cat "$CASE_ROOT/output.log" >&2
+  fail "wildcard subdomain in DJANGO_ALLOWED_HOSTS failed unexpectedly"
+fi
+expect_state "$RELEASE_DIR" active
+grep -q 'Host: staging-quanlyvanban.bhbl.vn' "$CASE_ROOT/curl-args" \
+  || fail "readiness check did not send staging Host header"
+pass "wildcard subdomain in DJANGO_ALLOWED_HOSTS is accepted and readiness uses public host"
+
+make_case prod-origin-readiness-host
+sed -i 's#^DJANGO_ALLOWED_HOSTS=.*#DJANGO_ALLOWED_HOSTS=quanlyvanban.bhbl.vn,127.0.0.1#' "$QLVB_ENVF"
+sed -i 's#^SIGNING_FRONTEND_URL=.*#SIGNING_FRONTEND_URL=https://quanlyvanban.bhbl.vn#' "$QLVB_ENVF"
+sed -i 's#^DJANGO_CSRF_TRUSTED_ORIGINS=.*#DJANGO_CSRF_TRUSTED_ORIGINS=https://quanlyvanban.bhbl.vn,http://127.0.0.1:8089#' "$QLVB_ENVF"
+if ! QLVB_PUBLIC_ORIGIN="https://quanlyvanban.bhbl.vn" run_deploy; then
+  cat "$CASE_ROOT/output.log" >&2
+  fail "production origin deployment failed unexpectedly"
+fi
+expect_state "$RELEASE_DIR" active
+grep -q 'Host: quanlyvanban.bhbl.vn' "$CASE_ROOT/curl-args" \
+  || fail "readiness check did not send production Host header"
+pass "production origin validates DJANGO_ALLOWED_HOSTS and sends production Host header in readiness check"
 
 make_case nginx-invalid-restored
 echo 'server { MOCK_INVALID; }' > "$HOME/deploy/qlvb-frontend.nginx"
