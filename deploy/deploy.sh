@@ -218,6 +218,26 @@ set -a; . "$ENVF"; set +a
 require_true_env "DJANGO_SECURE_PROXY_SSL_HEADER"
 require_true_env "DJANGO_SECURE_SSL_REDIRECT"
 require_true_env "DJANGO_SECURE_COOKIES"
+host_allowed=0
+public_host_lc=${PUBLIC_HOST,,}
+IFS=',' read -r -a allowed_hosts_arr <<< "${DJANGO_ALLOWED_HOSTS:-}"
+for raw_host in "${allowed_hosts_arr[@]}"; do
+  entry=${raw_host//[[:space:]]/}
+  entry=${entry,,}
+  [ -n "$entry" ] || continue
+  if [ "$entry" = "$public_host_lc" ]; then
+    host_allowed=1
+    break
+  fi
+  if [[ "$entry" == .?* ]] && { [ "$public_host_lc" = "${entry#.}" ] || [[ "$public_host_lc" == *"$entry" ]]; }; then
+    host_allowed=1
+    break
+  fi
+done
+if [ "$host_allowed" -ne 1 ]; then
+  echo "DJANGO_ALLOWED_HOSTS phai cho phep host $PUBLIC_HOST trong $ENVF."
+  exit 1
+fi
 TRUSTED_ORIGINS=${DJANGO_CSRF_TRUSTED_ORIGINS//[[:space:]]/}
 case ",$TRUSTED_ORIGINS," in
   *,"$PUBLIC_ORIGIN",*) ;;
@@ -515,7 +535,7 @@ step "8/9 Kiem tra sau deploy"
 ok=0; code=000; actual_release=""
 for _ in $(seq 1 15); do
   sleep 2
-  response=$(curl -sS -m 5 -w $'\n%{http_code}' -H 'Host: 127.0.0.1' -H 'X-Forwarded-Proto: https' \
+  response=$(curl -sS -m 5 -w $'\n%{http_code}' -H "Host: $PUBLIC_HOST" -H 'X-Forwarded-Proto: https' \
     "http://127.0.0.1:$PORT/api/health/ready/" 2>/dev/null || true)
   code=${response##*$'\n'}
   body=${response%$'\n'*}
