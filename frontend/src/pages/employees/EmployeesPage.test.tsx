@@ -167,17 +167,22 @@ describe('EmployeesPage Component (Issue #24)', () => {
     expect(screen.getByText('Phòng Kế toán')).toBeInTheDocument();
   });
 
-  it('renders masked birthday indicator for privacy-protected employee', async () => {
-    render(
+  it('does not show birthdays in the employee list but keeps them in the detail modal', async () => {
+    const { container } = render(
       <MemoryRouter>
         <EmployeesPage />
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('20/05/----')).toBeInTheDocument();
-      expect(screen.getByText('15/10/1988')).toBeInTheDocument();
-    });
+    await screen.findByText('Nguyễn Văn Bình');
+    const table = container.querySelector('table.employees-page__table') as HTMLElement;
+    expect(within(table).queryByRole('columnheader', { name: 'Ngày sinh' })).not.toBeInTheDocument();
+    expect(within(table).queryByText('20/05/----')).not.toBeInTheDocument();
+    expect(within(table).queryByText('15/10/1988')).not.toBeInTheDocument();
+    expect(container.querySelector('.employees-page__cell--birthday')).not.toBeInTheDocument();
+
+    fireEvent.click((await screen.findAllByTitle('Xem chi tiết'))[0]);
+    expect(await screen.findByText('20/05/----')).toBeInTheDocument();
   });
 
   it('lets an admin enter a replacement birthday without preloading the hidden year', async () => {

@@ -26,7 +26,7 @@ Phân hệ sử dụng các quyền chuẩn theo `auth_permission` (không dùng
 
 > [!NOTE]
 > - Nhân viên thường (`VT`, `CV`) **không có quyền** `export_cbnv` và `import_cbnv`.
-> - Quyền `export_cbnv` được tạo và cấp phát tự động, lũy đẳng qua migration `backend/apps/authorization/migrations/0007_add_export_cbnv_permission.py`.
+> - Quyền `export_cbnv` được tạo và cấp phát tự động, lũy đẳng qua migration `backend/apps/authorization/migrations/0009_add_export_cbnv_permission.py`.
 
 ---
 

@@ -109,7 +109,7 @@
       "delete_cbnv": "Delete an employee",
       "approve_password_reset_cbnv": "Approve password reset requests",
       "import_cbnv": "Import employee file",
-      "export_cbnv": "Export employee directory",
+      "export_cbnv": "Export employee list to Excel",
       "view_vanbanden": "View incoming documents and details",
       "add_vanbanden": "Add an incoming document",
       "change_vanbanden": "Edit an incoming document",
