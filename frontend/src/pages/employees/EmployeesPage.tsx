@@ -681,6 +681,16 @@ export default function EmployeesPage() {
           });
           showToast(t('employees.messages.passwordChangeSuccess'));
         }}
+        onResetTwoFactor={async (employeeId) => {
+          await apiClient.post(`/api/accounts/employees/${employeeId}/reset-2fa/`, {});
+          setEmployees((prev) =>
+            prev.map((emp) => (emp.id === employeeId ? { ...emp, is_2fa_enabled: false } : emp))
+          );
+          setEditingEmployee((prev) =>
+            prev && prev.id === employeeId ? { ...prev, is_2fa_enabled: false } : prev
+          );
+          showToast(t('employees.messages.twofaResetSuccess'));
+        }}
       />
 
       <EmployeeDetailModal
@@ -728,7 +738,7 @@ export default function EmployeesPage() {
         <div
           role="alert"
           aria-live="assertive"
-          className={`fixed bottom-6 right-6 z-[9999] max-w-md px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-3 animate-fade-in border ${
+          className={`fixed top-6 left-1/2 -translate-x-1/2 z-[9999] max-w-md px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-3 animate-fade-in border ${
             toastMessage.isError
               ? 'bg-danger text-white border-red-300/40 shadow-red-900/30'
               : 'bg-success text-white border-emerald-300/40 shadow-emerald-900/30'

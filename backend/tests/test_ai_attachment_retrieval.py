@@ -480,7 +480,7 @@ class AttachmentRetrievalTests(unittest.TestCase):
         self.assertIn("Nội dung chính", fallback_reply)
         self.assertIn("Chữ ký chuẩn & Nơi nhận", fallback_reply)
         self.assertIn("Trân trọng cảm ơn", fallback_reply)
-        self.assertIn("(/documents)", fallback_reply)
+        self.assertIn("(/resources)", fallback_reply)
 
     def test_unpinned_drafting_and_advisory_filter_out_noisy_keyword_sources(self):
         from backend.services.rag_service import ask_document
@@ -518,7 +518,384 @@ class AttachmentRetrievalTests(unittest.TestCase):
                 language="vi",
             )
             self.assertEqual(result["sources"], [])
-            self.assertIn("(/documents)", result["answer"])
+            self.assertIn("(/resources)", result["answer"])
+
+    def test_detect_drafting_intent_rejects_unrelated_topics(self):
+        from backend.services.rag_service import (
+            _detect_drafting_intent,
+            _is_drafting_or_action_query,
+        )
+
+        unrelated_queries = [
+            "Cách nấu phở bò ngon?",
+            "Viết code Python sắp xếp mảng",
+            "Mẫu xe máy đẹp",
+            "1 + 1 bằng mấy?",
+            "Đề xuất thực đơn ăn kiêng",
+            "Tóm tắt các bước nấu phở",
+            "Draft a poem about rain",
+        ]
+        for query in unrelated_queries:
+            self.assertIsNone(_detect_drafting_intent(query), msg=f"Unexpected drafting intent for: {query}")
+            self.assertFalse(_is_drafting_or_action_query(query))
+
+        self.assertEqual(
+            _detect_drafting_intent("Soạn giúp tôi email đôn đốc các phòng ban nộp báo cáo tháng"),
+            "email",
+        )
+        self.assertEqual(_detect_drafting_intent("Tóm tắt các bước lập tờ trình"), "to_trinh")
+        self.assertEqual(_detect_drafting_intent("Soạn công văn đề nghị phối hợp"), "cong_van")
+        self.assertEqual(_detect_drafting_intent("Lập biên bản cuộc họp giao ban"), "general_draft")
+        self.assertEqual(_detect_drafting_intent("Xin mẫu báo cáo tổng kết quý"), "general_draft")
+
+    def test_build_flexible_context_and_prompt_disables_soft_fallback_for_unrelated_and_pinned_misses(self):
+        from backend.services.rag_service import build_flexible_context_and_prompt
+
+        for query in (
+            "Cách nấu phở bò ngon?",
+            "Viết code Python sắp xếp mảng",
+            "1 + 1 bằng mấy?",
+        ):
+            bundle = build_flexible_context_and_prompt(
+                question=query,
+                sources=[],
+                clean_filenames=[],
+                language="vi",
+            )
+            self.assertFalse(bundle["soft_fallback"])
+            self.assertEqual(bundle["sources"], [])
+            self.assertEqual(bundle["prompt"], "")
+
+        pinned_miss = build_flexible_context_and_prompt(
+            question="Soạn giúp tôi email đôn đốc",
+            sources=[],
+            clean_filenames=["quyet_dinh.pdf"],
+            language="vi",
+        )
+        self.assertFalse(pinned_miss["soft_fallback"])
+        self.assertEqual(pinned_miss["sources"], [])
+        self.assertEqual(pinned_miss["prompt"], "")
+
+    def test_finalize_secretary_answer_preserves_refusal_for_non_drafting_queries(self):
+        from backend.services.rag_service import (
+            NO_ANSWER_VI,
+            SOFT_FALLBACK_NOTE_VI,
+            _finalize_secretary_answer,
+        )
+
+        final_answer, is_refusal = _finalize_secretary_answer(
+            raw_answer=NO_ANSWER_VI,
+            question="Cách nấu phở bò ngon?",
+            language="vi",
+            soft_fallback=True,
+            context_note=SOFT_FALLBACK_NOTE_VI,
+            no_ans=NO_ANSWER_VI,
+        )
+        self.assertTrue(is_refusal)
+        self.assertEqual(final_answer, NO_ANSWER_VI)
+
+    def test_ask_document_and_stream_reject_unrelated_questions_immediately(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        from backend.services.rag_service import NO_ANSWER_VI, ask_document, ask_document_stream
+
+        mock_retriever = MagicMock()
+        mock_retriever.retrieve.return_value = []
+        mock_index = MagicMock()
+        mock_index.as_retriever.return_value = mock_retriever
+        mock_settings = MagicMock()
+        mock_settings.llm = MagicMock()
+        user = SimpleNamespace(is_authenticated=True, is_active=True, is_superuser=True, id=1)
+
+        with (
+            patch("backend.services.rag_service.is_ai_configured", return_value=True),
+            patch("backend.services.rag_service.setup_llamaindex"),
+            patch("backend.services.rag_service.sync_documents_if_needed"),
+            patch("backend.services.rag_service.get_index", return_value=mock_index),
+            patch("backend.services.rag_service.Settings", mock_settings),
+            patch("backend.services.sql_document_source.is_postgres_source", return_value=False),
+            patch("backend.services.business_knowledge.match_business_sources", return_value=[]),
+            patch("backend.services.faq_response_cache.get_cached_answer", return_value=None),
+        ):
+            for query in (
+                "Cách nấu phở bò ngon?",
+                "Viết code Python sắp xếp mảng",
+                "1 + 1 bằng mấy?",
+            ):
+                result = ask_document(query, user=user, filename=None, language="vi")
+                self.assertEqual(result["answer"], NO_ANSWER_VI)
+                self.assertEqual(result["sources"], [])
+
+                raw_sse = "".join(ask_document_stream(query, user=user, filename=None, language="vi"))
+                done_payload = None
+                sources_events = []
+                for frame in raw_sse.strip().split("\n\n"):
+                    lines = frame.strip().splitlines()
+                    if len(lines) >= 2 and lines[0].startswith("event:") and lines[1].startswith("data:"):
+                        ev = lines[0].split("event:", 1)[1].strip()
+                        data = json.loads(lines[1].split("data:", 1)[1].strip())
+                        if ev == "sources":
+                            sources_events.append(data)
+                        elif ev == "done":
+                            done_payload = data
+                self.assertIsNotNone(done_payload)
+                self.assertEqual(done_payload["answer"], NO_ANSWER_VI)
+                self.assertEqual(done_payload["sources"], [])
+                self.assertTrue(all(ev == [] for ev in sources_events))
+
+            mock_settings.llm.complete.assert_not_called()
+            mock_settings.llm.stream_complete.assert_not_called()
+
+    def test_ask_document_and_stream_clear_sources_when_llm_refuses_pinned_or_matched_chunks(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        from backend.services.rag_service import NO_ANSWER_VI, ask_document, ask_document_stream
+
+        matched_node = SimpleNamespace(
+            score=0.92,
+            text="Quyết định ban hành quy chế quản lý văn bản và công tác văn thư lưu trữ nội bộ.",
+            metadata={
+                "file_name": "quyet_dinh.pdf",
+                "page": 1,
+                "chunk_id": "c1",
+                "parent_context": "Quyết định ban hành quy chế quản lý văn bản và công tác văn thư lưu trữ nội bộ.",
+                "source_class": "ai_knowledge_base",
+            },
+        )
+        mock_retriever = MagicMock()
+        mock_retriever.retrieve.return_value = [matched_node]
+        mock_index = MagicMock()
+        mock_index.as_retriever.return_value = mock_retriever
+        mock_collection = SimpleNamespace(list_filenames=lambda allowed_keys=None: ["quyet_dinh.pdf"])
+        mock_settings = MagicMock()
+        mock_settings.llm = MagicMock()
+        mock_settings.llm.complete.return_value = SimpleNamespace(text=NO_ANSWER_VI)
+        mock_settings.llm.stream_complete.return_value = [
+            SimpleNamespace(delta=NO_ANSWER_VI[:12]),
+            SimpleNamespace(delta=NO_ANSWER_VI[12:]),
+        ]
+        user = SimpleNamespace(is_authenticated=True, is_active=True, is_superuser=True, id=1)
+
+        with (
+            patch("backend.services.rag_service.is_ai_configured", return_value=True),
+            patch("backend.services.rag_service.setup_llamaindex"),
+            patch("backend.services.rag_service.sync_documents_if_needed"),
+            patch("backend.services.rag_service.get_index", return_value=mock_index),
+            patch("backend.services.rag_service.get_vector_collection", return_value=mock_collection),
+            patch("backend.services.rag_service.Settings", mock_settings),
+            patch("backend.services.sql_document_source.is_postgres_source", return_value=False),
+            patch("backend.services.business_knowledge.match_business_sources", return_value=[]),
+            patch("backend.services.faq_response_cache.get_cached_answer", return_value=None),
+        ):
+            result = ask_document(
+                "Cách nấu phở bò ngon?",
+                user=user,
+                filename="quyet_dinh.pdf",
+                language="vi",
+            )
+            self.assertEqual(result["answer"], NO_ANSWER_VI)
+            self.assertEqual(result["sources"], [])
+
+            raw_sse = "".join(
+                ask_document_stream(
+                    "Cách nấu phở bò ngon?",
+                    user=user,
+                    filename="quyet_dinh.pdf",
+                    language="vi",
+                )
+            )
+            sources_events = []
+            done_payload = None
+            for frame in raw_sse.strip().split("\n\n"):
+                lines = frame.strip().splitlines()
+                if len(lines) >= 2 and lines[0].startswith("event:") and lines[1].startswith("data:"):
+                    ev = lines[0].split("event:", 1)[1].strip()
+                    data = json.loads(lines[1].split("data:", 1)[1].strip())
+                    if ev == "sources":
+                        sources_events.append(data)
+                    elif ev == "done":
+                        done_payload = data
+
+            self.assertIsNotNone(done_payload)
+            self.assertEqual(done_payload["answer"], NO_ANSWER_VI)
+            self.assertEqual(done_payload["sources"], [])
+            self.assertGreaterEqual(len(sources_events), 1)
+            self.assertEqual(sources_events[-1], [])
+
+    def test_validate_upload_allows_legacy_doc_extension(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from backend.api.views import _validate_upload
+
+        self.assertEqual(_validate_upload(SimpleUploadedFile("legacy.doc", b"abc")), "")
+
+    def test_domain_ocr_and_classify_prompts_follow_nd30_and_qlvb_categories(self):
+        from backend.services.rag_service import VISION_OCR_PROMPT, classify_document
+
+        self.assertIn("Quốc hiệu", VISION_OCR_PROMPT)
+        self.assertIn("Số, ký hiệu văn bản", VISION_OCR_PROMPT)
+        self.assertIn("Trích yếu", VISION_OCR_PROMPT)
+        self.assertIn("Nghị định 30/2020/NĐ-CP", VISION_OCR_PROMPT)
+
+        mock_llm = MagicMock()
+        mock_llm.complete.return_value = "Quyết định"
+        with patch("backend.services.rag_service.Settings") as mock_settings:
+            mock_settings.llm = mock_llm
+            result = classify_document("Quyết định số 12/QĐ-UBND ban hành quy chế nội bộ")
+
+        self.assertEqual(result, "Quyết định")
+        prompt_sent = mock_llm.complete.call_args[0][0]
+        self.assertIn("Quyết định", prompt_sent)
+        self.assertIn("Công văn", prompt_sent)
+        self.assertNotIn("Vật lý", prompt_sent)
+        self.assertNotIn("Hóa học", prompt_sent)
+
+    def test_extract_targets_matches_doc_code_without_hardcoded_demo_folder(self):
+        from backend.services.rag_service import extract_targets_from_question
+
+        with patch(
+            "backend.services.rag_service._get_scoped_indexed_filenames",
+            return_value=["123_QD_UBND_quy_che.pdf", "45_CV_VP_bao_cao.pdf"],
+        ):
+            self.assertEqual(
+                extract_targets_from_question("Cho tôi xem quyết định số 123/QĐ-UBND"),
+                ["123_QD_UBND_quy_che.pdf"],
+            )
+            self.assertEqual(
+                extract_targets_from_question("Thư mục 1, item 1 nói gì"),
+                [],
+            )
+
+    def test_unpinned_drafting_gates_noisy_low_dense_hybrid_hits_to_soft_fallback(self):
+        from backend.services.rag_service import SOFT_FALLBACK_NOTE_VI, ask_document
+
+        noisy_dense_node = SimpleNamespace(
+            text="Công văn 09/CV-KH đề nghị phối hợp báo cáo tiến độ dự án quý I.",
+            metadata={
+                "file_name": "09_CV_KH.pdf",
+                "doc_code": "09/CV-KH",
+                "chunk_id": "1-1",
+                "parent_context": "Công văn 09/CV-KH đề nghị phối hợp báo cáo tiến độ dự án quý I.",
+            },
+            score=0.45,
+        )
+        noisy_kw_node = SimpleNamespace(
+            text="Công văn 09/CV-KH đề nghị phối hợp báo cáo tiến độ dự án quý I.",
+            metadata={
+                "file_name": "09_CV_KH.pdf",
+                "doc_code": "09/CV-KH",
+                "chunk_id": "1-1",
+                "parent_context": "Công văn 09/CV-KH đề nghị phối hợp báo cáo tiến độ dự án quý I.",
+            },
+            score=0.80,
+        )
+        ranked = _rerank_hybrid_nodes(
+            [noisy_dense_node],
+            [noisy_kw_node],
+            "Soạn công văn đôn đốc nộp báo cáo tháng",
+        )
+        self.assertAlmostEqual(ranked[0].node.metadata["dense_score"], 0.45)
+
+        mock_retriever = MagicMock()
+        mock_retriever.retrieve.return_value = [ranked[0]]
+        mock_index = MagicMock()
+        mock_index.as_retriever.return_value = mock_retriever
+        mock_llm = MagicMock()
+        mock_llm.complete.return_value = (
+            "1. **Tiêu đề / Chủ đề:** Công văn đôn đốc nộp báo cáo tháng\n"
+            "2. **Kính gửi:** Các phòng ban chuyên môn."
+        )
+
+        with (
+            patch("backend.services.ai_access.has_permission_codename", return_value=True),
+            patch("backend.services.sql_document_source.is_postgres_source", return_value=True),
+            patch("backend.services.sql_document_source.accessible_document_keys", return_value={"vanbandi:9"}),
+            patch("backend.services.business_knowledge.match_business_sources", return_value=[]),
+            patch("backend.services.rag_service.setup_llamaindex"),
+            patch("backend.services.rag_service.get_index", return_value=mock_index),
+            patch("backend.services.faq_response_cache.get_cached_answer", return_value=None),
+            patch("backend.services.rag_service.Settings") as mock_settings,
+        ):
+            mock_settings.llm = mock_llm
+            result = ask_document(
+                "Soạn công văn đôn đốc nộp báo cáo tháng",
+                user=SimpleNamespace(is_authenticated=True, id=1),
+                filename=None,
+                language="vi",
+            )
+
+        self.assertEqual(result["sources"], [])
+        self.assertIn(SOFT_FALLBACK_NOTE_VI, result["answer"])
+        prompt_sent = mock_llm.complete.call_args[0][0]
+        self.assertIn(SOFT_FALLBACK_NOTE_VI, prompt_sent)
+        self.assertIn("(/resources)", prompt_sent)
+        self.assertNotIn("09_CV_KH.pdf", prompt_sent)
+
+    def test_hieu_luc_lifecycle_propagates_across_prefix_context_sources_and_prompts(self):
+        from backend.services.rag_service import (
+            SECRETARY_SYSTEM_PROMPT,
+            SECRETARY_SYSTEM_PROMPT_EN,
+            build_context_from_sources,
+            build_contextual_prefix,
+            public_sources,
+        )
+
+        prefix = build_contextual_prefix(
+            file_name="01/QC — Quy chế cũ",
+            hieu_luc="HET_HIEU_LUC",
+            ngay_het_hieu_luc="2025-12-31",
+            page=1,
+        )
+        self.assertIn("Hết hiệu lực", prefix)
+        self.assertIn("2025-12-31", prefix)
+
+        sources = [
+            {
+                "file_name": "01/QC — Quy chế cũ",
+                "context": "Nội dung điều 1",
+                "hieu_luc": "HET_HIEU_LUC",
+                "ngay_het_hieu_luc": "2025-12-31",
+            },
+            {
+                "file_name": "02/QD — Quy chế sửa đổi",
+                "context": "Nội dung điều 2",
+                "hieu_luc": "CON_HIEU_LUC_1_PHAN",
+                "ngay_het_hieu_luc": "2026-06-30",
+            },
+        ]
+        rendered_ctx = build_context_from_sources(sources)
+        self.assertIn("[CẢNH BÁO: VĂN BẢN ĐÃ HẾT HIỆU LỰC - hết hạn: 2025-12-31]", rendered_ctx)
+        self.assertIn("[LƯU Ý: VĂN BẢN CÒN HIỆU LỰC MỘT PHẦN - hết hạn: 2026-06-30]", rendered_ctx)
+
+        exported = public_sources(sources)
+        self.assertEqual(exported[0]["hieu_luc"], "HET_HIEU_LUC")
+        self.assertEqual(exported[0]["ngay_het_hieu_luc"], "2025-12-31")
+        self.assertEqual(exported[1]["hieu_luc"], "CON_HIEU_LUC_1_PHAN")
+        self.assertIn("Kiểm soát hiệu lực văn bản", SECRETARY_SYSTEM_PROMPT)
+        self.assertIn("Document Validity Control", SECRETARY_SYSTEM_PROMPT_EN)
+
+    def test_sync_documents_prunes_orphan_kb_vectors_and_clears_faq_cache(self):
+        from backend.services.rag_service import sync_documents_if_needed
+
+        mock_collection = MagicMock()
+        mock_collection.indexed_filenames.return_value = {"kept.pdf", "orphan.gif"}
+        mock_cursor = MagicMock()
+        mock_cursor.__enter__.return_value = mock_cursor
+        mock_cursor.__exit__.return_value = False
+
+        with (
+            patch("django.db.connection.cursor", return_value=mock_cursor),
+            patch("backend.services.rag_service.get_vector_collection", return_value=mock_collection),
+            patch("backend.services.document_service.load_registry", return_value=[{"filename": "kept.pdf", "category": "Quyết định"}]),
+            patch("backend.services.faq_response_cache.clear_faq_cache") as mock_clear_cache,
+        ):
+            sync_documents_if_needed()
+
+        mock_collection.delete.assert_called_once_with(
+            where={"$and": [{"file_name": "orphan.gif"}, {"sql_doc_key": {"$exists": False}}]}
+        )
+        mock_clear_cache.assert_called_once_with()
 
 
 
