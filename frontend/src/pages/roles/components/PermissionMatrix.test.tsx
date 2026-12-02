@@ -59,7 +59,7 @@ describe('PermissionMatrix', () => {
     render(
       <PermissionMatrix
         permissions={[
-          { id: 20, codename: 'export_cbnv', name: 'Xuất danh bạ CBNV', module_ten: 'CBNV' },
+          { id: 20, codename: 'export_cbnv', name: 'Xuất Excel danh sách CBNV', module_ten: 'CBNV' },
           { id: 21, codename: 'change_hieu_luc_vanbanden', name: 'Đổi hiệu lực văn bản đến', module_ten: 'Văn bản đến' },
         ]}
         selectedIds={new Set()}
@@ -67,9 +67,22 @@ describe('PermissionMatrix', () => {
       />,
     );
 
-    expect(screen.getByText('Export employee directory')).toBeInTheDocument();
+    expect(screen.getByText('Export employee list to Excel')).toBeInTheDocument();
     expect(screen.getByText('Change validity of incoming documents')).toBeInTheDocument();
     expect(screen.getByText('2. Incoming documents')).toBeInTheDocument();
+  });
+
+  it('labels the employee export permission with the same name as the database', () => {
+    render(
+      <PermissionMatrix
+        permissions={[{ id: 20, codename: 'export_cbnv', name: 'Nhãn API', module_ten: 'CBNV' }]}
+        selectedIds={new Set()}
+        onToggle={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Xuất Excel danh sách CBNV')).toBeInTheDocument();
+    expect(screen.queryByText(/danh bạ/i)).not.toBeInTheDocument();
   });
 
   it('groups permissions by module and shows every permission', () => {

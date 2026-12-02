@@ -109,7 +109,7 @@
       "delete_cbnv": "Xóa CBNV",
       "approve_password_reset_cbnv": "Duyệt yêu cầu đổi mật khẩu",
       "import_cbnv": "Import file CBNV",
-      "export_cbnv": "Xuất danh bạ CBNV",
+      "export_cbnv": "Xuất Excel danh sách CBNV",
       "view_vanbanden": "Xem danh sách/chi tiết văn bản đến",
       "add_vanbanden": "Thêm văn bản đến",
       "change_vanbanden": "Sửa văn bản đến",
