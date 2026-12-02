@@ -1,43 +1,76 @@
-name: Signing scheduler
+name: Signing manual recovery
 
+# Lịch tự động (:15 nhắc hạn ký, */10 gửi lại outbox) chạy độc lập trên từng máy chủ qua Celery Beat
+# (backend/config/celery.py + qlvb-celery-beat.service). Workflow này chỉ dùng để chạy thủ công khi cần.
 on:
-  schedule:
-    # Nhắc hạn ký: mỗi giờ (phút 15). Chạy lặp không gửi trùng.
-    - cron: "15 * * * *"
-    # Gửi lại thông báo Trình ký còn CHO_GUI/THAT_BAI: mỗi 10 phút.
-    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Môi trường chạy (staging từ nhánh staging, production từ nhánh main)"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      command:
+        description: "Lệnh Trình ký cần chạy"
+        required: true
+        default: "gui_thong_bao_trinh_ky"
+        type: choice
+        options:
+          - gui_thong_bao_trinh_ky
+          - nhac_han_trinh_ky
 
 permissions: {}
 
 concurrency:
-  group: signing-scheduler-${{ github.event.schedule }}
+  group: signing-manual-${{ inputs.target }}-${{ inputs.command }}
   cancel-in-progress: false
 
 jobs:
   run-signing-command:
-    name: Run scheduled signing command
+    if: (inputs.target == 'staging' && github.ref == 'refs/heads/staging') || (inputs.target == 'production' && github.ref == 'refs/heads/main')
+    name: Run signing command (${{ inputs.target }} / ${{ inputs.command }})
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - name: Run management command on the current release
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          SCHEDULE: ${{ github.event.schedule }}
+          TARGET_ENV: ${{ inputs.target }}
+          COMMAND: ${{ inputs.command }}
+          STAGING_HOST: ${{ secrets.DEPLOY_HOST }}
+          STAGING_USER: ${{ secrets.DEPLOY_USER }}
+          STAGING_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          STAGING_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          PROD_HOST: ${{ secrets.PROD_DEPLOY_HOST }}
+          PROD_USER: ${{ secrets.PROD_DEPLOY_USER }}
+          PROD_SSH_PRIVATE_KEY: ${{ secrets.PROD_DEPLOY_SSH_PRIVATE_KEY }}
+          PROD_KNOWN_HOSTS: ${{ secrets.PROD_DEPLOY_KNOWN_HOSTS }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$TARGET_ENV" == "production" ]]; then
+            DEPLOY_HOST="$PROD_HOST"
+            DEPLOY_USER="$PROD_USER"
+            DEPLOY_SSH_PRIVATE_KEY="$PROD_SSH_PRIVATE_KEY"
+            DEPLOY_KNOWN_HOSTS="$PROD_KNOWN_HOSTS"
+            SSH_PORT=2151
+          else
+            DEPLOY_HOST="$STAGING_HOST"
+            DEPLOY_USER="$STAGING_USER"
+            DEPLOY_SSH_PRIVATE_KEY="$STAGING_SSH_PRIVATE_KEY"
+            DEPLOY_KNOWN_HOSTS="$STAGING_KNOWN_HOSTS"
+            SSH_PORT=2150
+          fi
           test -n "$DEPLOY_HOST"
           test -n "$DEPLOY_USER"
           test -n "$DEPLOY_SSH_PRIVATE_KEY"
           test -n "$DEPLOY_KNOWN_HOSTS"
 
-          case "$SCHEDULE" in
-            "15 * * * *") COMMAND=nhac_han_trinh_ky ;;
-            "*/10 * * * *") COMMAND=gui_thong_bao_trinh_ky ;;
-            *) echo "::error::Unknown schedule"; exit 1 ;;
+          case "$COMMAND" in
+            nhac_han_trinh_ky|gui_thong_bao_trinh_ky) ;;
+            *) echo "::error::Unsupported command: $COMMAND"; exit 1 ;;
           esac
 
           install -m 700 -d "$HOME/.ssh"
@@ -46,7 +79,7 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-          ssh -i "$HOME/.ssh/id_ed25519" -p 2150 \
+          ssh -i "$HOME/.ssh/id_ed25519" -p "$SSH_PORT" \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
             "$DEPLOY_USER@$DEPLOY_HOST" "SIGNING_COMMAND=$COMMAND bash -s" <<'REMOTE_SCRIPT'

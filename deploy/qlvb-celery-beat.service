@@ -1,0 +1,21 @@
+[Unit]
+Description=QLVB Celery beat scheduler
+After=network-online.target qlvb-backend.service qlvb-celery-worker.service
+Wants=network-online.target
+PartOf=qlvb-backend.service
+
+[Service]
+Type=simple
+User=qlvb
+Group=qlvb
+WorkingDirectory=/srv/qlvb/current/backend
+EnvironmentFile=/etc/qlvb/backend.env
+ExecStartPre=/usr/bin/test -n ${REDIS_URL}
+ExecStart=/srv/qlvb/current/venv/bin/celery -A config beat --loglevel=INFO --schedule=/srv/qlvb/shared/celerybeat/celerybeat-schedule
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+UMask=0027
+
+[Install]
+WantedBy=qlvb-backend.service

@@ -1,13 +1,18 @@
-name: Birthday email scheduler
+name: Birthday email manual recovery
 
+# Lịch tự động hằng ngày (07:00 & 07:37 giờ VN) chạy độc lập trên từng máy chủ qua Celery Beat
+# (backend/config/celery.py + qlvb-celery-beat.service). Workflow này chỉ dùng để chạy bù thủ công.
 on:
-  schedule:
-    # 07:00 Asia/Ho_Chi_Minh (UTC+7).
-    - cron: "0 0 * * *"
-    # Secondary pass at 07:37; catches a missed primary run when this schedule fires.
-    - cron: "37 0 * * *"
   workflow_dispatch:
     inputs:
+      target:
+        description: "Môi trường cần chạy gửi bù (staging hoặc production)"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
       username:
         description: "Tài khoản cần gửi bù (để trống để recovery toàn ngày)"
         required: false
@@ -22,21 +27,39 @@ permissions:
 
 jobs:
   send-birthday-emails:
-    if: github.ref == 'refs/heads/staging'
-    name: Send scheduled birthday emails
+    if: (inputs.target == 'staging' && github.ref == 'refs/heads/staging') || (inputs.target == 'production' && github.ref == 'refs/heads/main')
+    name: Run manual birthday email recovery (${{ inputs.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - name: Run mail task on the current release
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET_ENV: ${{ inputs.target }}
+          STAGING_HOST: ${{ secrets.DEPLOY_HOST }}
+          STAGING_USER: ${{ secrets.DEPLOY_USER }}
+          STAGING_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          STAGING_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          PROD_HOST: ${{ secrets.PROD_DEPLOY_HOST }}
+          PROD_USER: ${{ secrets.PROD_DEPLOY_USER }}
+          PROD_SSH_PRIVATE_KEY: ${{ secrets.PROD_DEPLOY_SSH_PRIVATE_KEY }}
+          PROD_KNOWN_HOSTS: ${{ secrets.PROD_DEPLOY_KNOWN_HOSTS }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$TARGET_ENV" == "production" ]]; then
+            DEPLOY_HOST="$PROD_HOST"
+            DEPLOY_USER="$PROD_USER"
+            DEPLOY_SSH_PRIVATE_KEY="$PROD_SSH_PRIVATE_KEY"
+            DEPLOY_KNOWN_HOSTS="$PROD_KNOWN_HOSTS"
+            SSH_PORT=2151
+          else
+            DEPLOY_HOST="$STAGING_HOST"
+            DEPLOY_USER="$STAGING_USER"
+            DEPLOY_SSH_PRIVATE_KEY="$STAGING_SSH_PRIVATE_KEY"
+            DEPLOY_KNOWN_HOSTS="$STAGING_KNOWN_HOSTS"
+            SSH_PORT=2150
+          fi
           test -n "$DEPLOY_HOST"
           test -n "$DEPLOY_USER"
           test -n "$DEPLOY_SSH_PRIVATE_KEY"
@@ -48,34 +71,17 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-          trigger_source=SCHEDULED
+          trigger_source=RECOVERY
           scheduled_slot=-
-          target_username=
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            event_schedule=$(jq -r '.schedule // ""' "$GITHUB_EVENT_PATH")
-            if [[ "$event_schedule" == "37 0 * * *" ]]; then
-              trigger_source=RECOVERY
-              scheduled_slot=07:37
-            elif [[ "$event_schedule" == "0 0 * * *" ]]; then
-              scheduled_slot=07:00
-            else
-              echo "Unsupported birthday email schedule: $event_schedule" >&2
-              exit 1
-            fi
-            created_at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
-            target_date=$(TZ=Asia/Ho_Chi_Minh date --date="$created_at" +%F)
-          else
-            trigger_source=RECOVERY
-            target_username=$(jq -r '.inputs.username // "" | strings' "$GITHUB_EVENT_PATH")
-            target_date=$(jq -er '.inputs.date | strings' "$GITHUB_EVENT_PATH")
-          fi
+          target_username=$(jq -r '.inputs.username // "" | strings' "$GITHUB_EVENT_PATH")
+          target_date=$(jq -er '.inputs.date | strings' "$GITHUB_EVENT_PATH")
           if [[ -n "$target_username" ]]; then
             [[ "$target_username" =~ ^[A-Za-z0-9_.@+-]{1,150}$ ]]
           fi
           [[ "$target_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
           [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
           remote_command="bash -s -- '$trigger_source' '$target_username' '$target_date' '$scheduled_slot' '$GITHUB_RUN_ID' '$GITHUB_RUN_ATTEMPT'"
-          ssh -i "$HOME/.ssh/id_ed25519" -p 2150 \
+          ssh -i "$HOME/.ssh/id_ed25519" -p "$SSH_PORT" \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
             "$DEPLOY_USER@$DEPLOY_HOST" "$remote_command" <<'REMOTE_SCRIPT'
