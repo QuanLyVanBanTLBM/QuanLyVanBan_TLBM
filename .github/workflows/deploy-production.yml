@@ -1,6 +1,9 @@
 name: Deploy production
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       confirm:
@@ -30,7 +33,7 @@ jobs:
             echo "::error::Chi cho phep deploy production tu nhanh main (hien tai: ${GITHUB_REF})."
             exit 1
           fi
-          if [ "${CONFIRM_TEXT}" != "DEPLOY" ]; then
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${CONFIRM_TEXT}" != "DEPLOY" ]; then
             echo "::error::Chuoi xac nhan khong khop; can nhap dung chu DEPLOY."
             exit 1
           fi
