@@ -31,6 +31,20 @@ class BirthdaySchedulerConfigurationTests(unittest.TestCase):
         self.assertIn('flock --wait 3600 "$BASE/.deploy.lock"', workflow)
         self.assertNotRegex(workflow, r"(?m)^concurrency:")
 
+    def test_workflows_target_both_staging_and_production(self):
+        signing_workflow_path = WORKFLOW_PATH.with_name("signing-scheduler.yml")
+        for path in (WORKFLOW_PATH, signing_workflow_path):
+            workflow = path.read_text(encoding="utf-8")
+            self.assertIn("fail-fast: false", workflow, msg=path.name)
+            self.assertIn("target: staging", workflow, msg=path.name)
+            self.assertIn('ssh_port: "2150"', workflow, msg=path.name)
+            self.assertIn("host_secret: DEPLOY_HOST", workflow, msg=path.name)
+            self.assertIn("enabled_var: ENABLE_STAGING_SCHEDULERS", workflow, msg=path.name)
+            self.assertIn("target: production", workflow, msg=path.name)
+            self.assertIn('ssh_port: "2151"', workflow, msg=path.name)
+            self.assertIn("host_secret: PROD_DEPLOY_HOST", workflow, msg=path.name)
+            self.assertIn("enabled_var: ENABLE_PROD_SCHEDULERS", workflow, msg=path.name)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,16 +15,37 @@ concurrency:
 
 jobs:
   run-signing-command:
-    name: Run scheduled signing command
+    if: github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main'
+    name: Run scheduled signing command (${{ matrix.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: staging
+            ssh_port: "2150"
+            enabled_var: ENABLE_STAGING_SCHEDULERS
+            host_secret: DEPLOY_HOST
+            user_secret: DEPLOY_USER
+            key_secret: DEPLOY_SSH_PRIVATE_KEY
+            known_hosts_secret: DEPLOY_KNOWN_HOSTS
+          - target: production
+            ssh_port: "2151"
+            enabled_var: ENABLE_PROD_SCHEDULERS
+            host_secret: PROD_DEPLOY_HOST
+            user_secret: PROD_DEPLOY_USER
+            key_secret: PROD_DEPLOY_SSH_PRIVATE_KEY
+            known_hosts_secret: PROD_DEPLOY_KNOWN_HOSTS
     steps:
       - name: Run management command on the current release
+        if: vars[matrix.enabled_var] != 'false'
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ secrets[matrix.host_secret] }}
+          DEPLOY_USER: ${{ secrets[matrix.user_secret] }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets[matrix.key_secret] }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets[matrix.known_hosts_secret] }}
+          SSH_PORT: ${{ matrix.ssh_port }}
           SCHEDULE: ${{ github.event.schedule }}
         shell: bash
         run: |
@@ -33,6 +54,7 @@ jobs:
           test -n "$DEPLOY_USER"
           test -n "$DEPLOY_SSH_PRIVATE_KEY"
           test -n "$DEPLOY_KNOWN_HOSTS"
+          [[ "$SSH_PORT" =~ ^[0-9]+$ ]]
 
           case "$SCHEDULE" in
             "15 * * * *") COMMAND=nhac_han_trinh_ky ;;
@@ -46,7 +68,7 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-          ssh -i "$HOME/.ssh/id_ed25519" -p 2150 \
+          ssh -i "$HOME/.ssh/id_ed25519" -p "$SSH_PORT" \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
             "$DEPLOY_USER@$DEPLOY_HOST" "SIGNING_COMMAND=$COMMAND bash -s" <<'REMOTE_SCRIPT'

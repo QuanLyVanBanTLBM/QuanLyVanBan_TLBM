@@ -8,6 +8,15 @@ on:
     - cron: "37 0 * * *"
   workflow_dispatch:
     inputs:
+      target:
+        description: "Môi trường chạy gửi bù (staging, production, hoặc all)"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+          - all
       username:
         description: "Tài khoản cần gửi bù (để trống để recovery toàn ngày)"
         required: false
@@ -22,17 +31,37 @@ permissions:
 
 jobs:
   send-birthday-emails:
-    if: github.ref == 'refs/heads/staging'
-    name: Send scheduled birthday emails
+    if: github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main'
+    name: Send scheduled birthday emails (${{ matrix.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: staging
+            ssh_port: "2150"
+            enabled_var: ENABLE_STAGING_SCHEDULERS
+            host_secret: DEPLOY_HOST
+            user_secret: DEPLOY_USER
+            key_secret: DEPLOY_SSH_PRIVATE_KEY
+            known_hosts_secret: DEPLOY_KNOWN_HOSTS
+          - target: production
+            ssh_port: "2151"
+            enabled_var: ENABLE_PROD_SCHEDULERS
+            host_secret: PROD_DEPLOY_HOST
+            user_secret: PROD_DEPLOY_USER
+            key_secret: PROD_DEPLOY_SSH_PRIVATE_KEY
+            known_hosts_secret: PROD_DEPLOY_KNOWN_HOSTS
     steps:
       - name: Run mail task on the current release
+        if: (github.event_name == 'schedule' && vars[matrix.enabled_var] != 'false') || (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == matrix.target))
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ secrets[matrix.host_secret] }}
+          DEPLOY_USER: ${{ secrets[matrix.user_secret] }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets[matrix.key_secret] }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets[matrix.known_hosts_secret] }}
+          SSH_PORT: ${{ matrix.ssh_port }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
@@ -41,6 +70,7 @@ jobs:
           test -n "$DEPLOY_USER"
           test -n "$DEPLOY_SSH_PRIVATE_KEY"
           test -n "$DEPLOY_KNOWN_HOSTS"
+          [[ "$SSH_PORT" =~ ^[0-9]+$ ]]
 
           install -m 700 -d "$HOME/.ssh"
           printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_ed25519"
@@ -75,7 +105,7 @@ jobs:
           [[ "$target_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
           [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
           remote_command="bash -s -- '$trigger_source' '$target_username' '$target_date' '$scheduled_slot' '$GITHUB_RUN_ID' '$GITHUB_RUN_ATTEMPT'"
-          ssh -i "$HOME/.ssh/id_ed25519" -p 2150 \
+          ssh -i "$HOME/.ssh/id_ed25519" -p "$SSH_PORT" \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
             "$DEPLOY_USER@$DEPLOY_HOST" "$remote_command" <<'REMOTE_SCRIPT'
