@@ -40,7 +40,6 @@
       "employee": "Employee",
       "unit": "Unit / Department",
       "position": "Position",
-      "birthday": "Birthday",
       "phone": "Phone Number",
       "status": "Status",
       "actions": "Actions"

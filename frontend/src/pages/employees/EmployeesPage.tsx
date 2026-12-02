@@ -390,7 +390,6 @@ export default function EmployeesPage() {
                 <th className="py-3 px-4">{t('employees.table.employee')}</th>
                 <th className="py-3 px-4">{t('employees.table.unit')}</th>
                 <th className="py-3 px-4">{t('employees.table.position')}</th>
-                <th className="py-3 px-4">{t('employees.table.birthday')}</th>
                 <th className="py-3 px-4">{t('employees.table.phone')}</th>
                 <th className="py-3 px-4 text-center">{t('employees.table.status')}</th>
                 <th className="py-3 px-4 text-right">{t('employees.table.actions')}</th>
@@ -399,7 +398,7 @@ export default function EmployeesPage() {
             <tbody className="employees-page__table-body divide-y divide-border">
               {isLoading ? (
                 <tr className="employees-page__empty-row">
-                  <td colSpan={8} className="py-12 text-center text-muted">
+                  <td colSpan={7} className="py-12 text-center text-muted">
                     <div className="inline-flex items-center gap-2">
                       <i className="fa-solid fa-spinner fa-spin text-primary text-lg" />
                       <span>{t('employees.messages.loading')}</span>
@@ -408,7 +407,7 @@ export default function EmployeesPage() {
                 </tr>
               ) : employees.length === 0 ? (
                 <tr className="employees-page__empty-row">
-                  <td colSpan={8} className="py-12 text-center text-muted">
+                  <td colSpan={7} className="py-12 text-center text-muted">
                     <div className="space-y-2">
                       <div className="w-12 h-12 rounded-full bg-surface-elevated text-muted flex items-center justify-center mx-auto text-xl">
                         <i className="fa-solid fa-user-slash" />
@@ -526,21 +525,6 @@ export default function EmployeesPage() {
                             )}
                           </>
                         )}
-                      </td>
-
-                      {/* Ngày sinh */}
-                      <td className="employees-page__cell employees-page__cell--birthday py-3.5 px-4" data-label={t('employees.table.birthday')}>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-medium text-main">{emp.ngay_sinh || '—'}</span>
-                          {emp.is_birthday_masked && (
-                            <span
-                              className="text-warning text-[10px]"
-                              title={t('employees.hints.birthdayMaskedTooltip')}
-                            >
-                              <i className="fa-solid fa-lock" />
-                            </span>
-                          )}
-                        </div>
                       </td>
 
                       {/* SĐT */}
