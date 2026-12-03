@@ -16,10 +16,10 @@ import { authService } from '@lib/authService';
 import { usePermissions } from '@lib/permissions';
 import { formatDate } from '@lib/dateUtils';
 import { ConfirmationModal } from './ConfirmationModal';
-import { DropdownSearchInput } from './DropdownSearchInput';
+import { MultiSelectChecklistBox } from './MultiSelectChecklistBox';
 import { downloadBlob, apiClient } from '@lib/apiClient';
 import { getAbsoluteFileUrl } from '@lib/fileUtils';
-import { filterOrganizationUnits } from '@lib/resourceSearch';
+import { filterOrganizationUnits, filterResourceTypes } from '@lib/resourceSearch';
 import { FilePreviewModal } from './FilePreviewModal';
 
 export interface ResourceFormData {
@@ -272,6 +272,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
     };
   });
 
+  const [typeSelectSearch, setTypeSelectSearch] = useState('');
   const [deptScopeSearch, setDeptScopeSearch] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [existingFiles, setExistingFiles] = useState<
@@ -296,6 +297,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
       prevInitialDataIdRef.current = initialData?.id;
 
       if (justOpened) {
+        setTypeSelectSearch('');
         setDeptScopeSearch('');
         if (initialData) {
           const initialVisibleDepts =
@@ -546,8 +548,37 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
     return types.filter((t) => t.dm_tai_lieu === Number(formData.dm_tai_lieu));
   }, [types, formData.dm_tai_lieu]);
 
-  const filteredInternalUnits = useMemo(
-    () => filterOrganizationUnits(unitsList, deptScopeSearch),
+  const availableTypeItems = useMemo(
+    () => availableTypes.map((type) => ({ id: type.id, label: type.ten_loai })),
+    [availableTypes]
+  );
+
+  const filteredTypeItems = useMemo(
+    () =>
+      filterResourceTypes(availableTypes, typeSelectSearch).map((type) => ({
+        id: type.id,
+        label: type.ten_loai,
+      })),
+    [availableTypes, typeSelectSearch]
+  );
+
+  const internalUnitItems = useMemo(
+    () =>
+      unitsList.map((unit) => ({
+        id: unit.id,
+        label: unit.ten,
+        title: unit.khoi_ten ? `${unit.ten} (${unit.khoi_ten})` : unit.ten,
+      })),
+    [unitsList]
+  );
+
+  const filteredInternalUnitItems = useMemo(
+    () =>
+      filterOrganizationUnits(unitsList, deptScopeSearch).map((unit) => ({
+        id: unit.id,
+        label: unit.ten,
+        title: unit.khoi_ten ? `${unit.ten} (${unit.khoi_ten})` : unit.ten,
+      })),
     [unitsList, deptScopeSearch]
   );
 
@@ -559,6 +590,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
     setIsDirty(true);
     setIsCategoryDropdownOpen(false);
     setCategorySearch('');
+    setTypeSelectSearch('');
     setFormData((prev) => ({
       ...prev,
       dm_tai_lieu: catId,
@@ -569,46 +601,36 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
     }
   };
 
-  // Xử lý toggle checkbox Loại tài liệu (Multi-select)
-  const handleTypeToggle = (typeId: number) => {
+  // Helper dùng chung cho toggle 1 mục hoặc Chọn tất cả / Bỏ chọn tất cả của các danh sách Multi-select
+  const handleMultiSelectToggle = (field: 'loai_tai_lieu' | 'don_vi_hien_thi', itemId: number) => {
     setIsDirty(true);
     setFormData((prev) => {
-      const exists = prev.loai_tai_lieu.includes(typeId);
-      const next = exists
-        ? prev.loai_tai_lieu.filter((id) => id !== typeId)
-        : [...prev.loai_tai_lieu, typeId];
-      return { ...prev, loai_tai_lieu: next };
+      const current = prev[field];
+      const next = current.includes(itemId)
+        ? current.filter((id) => id !== itemId)
+        : [...current, itemId];
+      return { ...prev, [field]: next };
     });
-    if (errors.loai_tai_lieu) {
-      setErrors((prev) => ({ ...prev, loai_tai_lieu: '' }));
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: '' }));
     }
   };
 
-  // Xử lý toggle checkbox phòng ban hiển thị nội bộ (Multi-select)
-  const handleInternalDeptToggle = (unitId: number) => {
+  const handleMultiSelectToggleAll = (
+    field: 'loai_tai_lieu' | 'don_vi_hien_thi',
+    allIds: number[]
+  ) => {
+    if (allIds.length === 0) return;
     setIsDirty(true);
     setFormData((prev) => {
-      const exists = prev.don_vi_hien_thi.includes(unitId);
-      const next = exists
-        ? prev.don_vi_hien_thi.filter((id) => id !== unitId)
-        : [...prev.don_vi_hien_thi, unitId];
-      return { ...prev, don_vi_hien_thi: next };
+      const allSelected = allIds.every((id) => prev[field].includes(id));
+      return {
+        ...prev,
+        [field]: allSelected ? [] : allIds,
+      };
     });
-    if (errors.don_vi_hien_thi) {
-      setErrors((prev) => ({ ...prev, don_vi_hien_thi: '' }));
-    }
-  };
-
-  const handleToggleAllInternalDepts = () => {
-    if (unitsList.length === 0) return;
-    setIsDirty(true);
-    const allSelected = unitsList.every((u) => formData.don_vi_hien_thi.includes(u.id));
-    setFormData((prev) => ({
-      ...prev,
-      don_vi_hien_thi: allSelected ? [] : unitsList.map((u) => u.id),
-    }));
-    if (errors.don_vi_hien_thi) {
-      setErrors((prev) => ({ ...prev, don_vi_hien_thi: '' }));
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: '' }));
     }
   };
 
@@ -1053,47 +1075,37 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
 
             {/* Loại tài liệu (*) (Multi-select) */}
             <div id="field-loai_tai_lieu">
-              <label className="text-xs font-semibold text-main block mb-1">
-                {t('resourceManagement.fieldType')} <span className="text-danger">*</span>
-                <span className="text-muted font-normal text-xs ml-1">{t('resourceManagement.selectOneOrMoreTypes')}</span>
-              </label>
-
-              {!formData.dm_tai_lieu ? (
-                <div className="p-3 rounded-lg bg-surface border border-dashed border-border-subtle text-xs text-muted italic">
-                  {t('resourceManagement.selectFolderFirstPrompt')}
-                </div>
-              ) : availableTypes.length === 0 ? (
-                <div className="p-3 rounded-lg bg-surface border border-dashed border-border-subtle text-xs text-muted italic">
-                  {t('resourceManagement.folderHasNoTypes')}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 rounded-lg bg-surface border border-border-subtle max-h-36 overflow-y-auto">
-                  {availableTypes.map((type) => {
-                    const isChecked = formData.loai_tai_lieu.includes(type.id);
-                    return (
-                      <label
-                        key={type.id}
-                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs cursor-pointer select-none transition-colors ${
-                          isChecked
-                            ? 'bg-primary-subtle text-primary font-semibold'
-                            : 'hover:bg-surface-elevated text-secondary'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => handleTypeToggle(type.id)}
-                          className="rounded border-border-subtle text-primary focus:ring-0 cursor-pointer"
-                        />
-                        <span className="truncate">{type.ten_loai}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-              {errors.loai_tai_lieu && (
-                <p className="text-danger text-xs mt-1 font-medium">{errors.loai_tai_lieu}</p>
-              )}
+              <MultiSelectChecklistBox
+                title={t('resourceManagement.fieldType')}
+                subtitle={t('resourceManagement.selectOneOrMoreTypes')}
+                required={true}
+                items={availableTypeItems}
+                filteredItems={filteredTypeItems}
+                selectedIds={formData.loai_tai_lieu}
+                selectedCountLabel={t('resourceManagement.subtypesCount', {
+                  count: formData.loai_tai_lieu.length,
+                })}
+                selectAllLabel={t('resourceManagement.selectAll')}
+                deselectAllLabel={t('resourceManagement.deselectAll')}
+                searchValue={typeSelectSearch}
+                onSearchChange={setTypeSelectSearch}
+                searchPlaceholder={t('resourceManagement.typeSearchPlaceholder')}
+                clearSearchLabel={t('resourceManagement.clearSearch')}
+                emptyListMessage={
+                  !formData.dm_tai_lieu
+                    ? t('resourceManagement.selectFolderFirstPrompt')
+                    : t('resourceManagement.folderHasNoTypes')
+                }
+                noMatchingMessage={t('resourceManagement.noMatchingTypes')}
+                onToggleItem={(id) => handleMultiSelectToggle('loai_tai_lieu', id)}
+                onToggleAll={() =>
+                  handleMultiSelectToggleAll(
+                    'loai_tai_lieu',
+                    availableTypes.map((type) => type.id)
+                  )
+                }
+                error={errors.loai_tai_lieu}
+              />
             </div>
           </div>
 
@@ -1526,87 +1538,34 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                 </label>
               </div>
               {formData.hien_thi === 'NOI_BO_PHONG_BAN' && (
-                <div className="mt-2.5 p-3 rounded-xl bg-surface border border-border-subtle space-y-2.5 animate-fade-in">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-xs font-semibold text-main truncate">
-                        {t('resourceManagement.scopeAllowedDeptsLabel')} <span className="text-danger">*</span>
-                      </span>
-                      {formData.don_vi_hien_thi.length > 0 && (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary-subtle text-primary shrink-0">
-                          {t('resourceManagement.scopeAllowedDeptsCount', { count: formData.don_vi_hien_thi.length })}
-                        </span>
-                      )}
-                    </div>
-                    {unitsList.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleToggleAllInternalDepts}
-                        className="text-xs text-primary hover:underline font-semibold shrink-0 cursor-pointer"
-                      >
-                        {unitsList.every((u) => formData.don_vi_hien_thi.includes(u.id))
-                          ? t('resourceManagement.deselectAll')
-                          : t('resourceManagement.selectAll')}
-                      </button>
-                    )}
-                  </div>
-
-                  {unitsList.length === 0 ? (
-                    <div className="p-3 rounded-lg bg-surface-elevated border border-dashed border-border-subtle text-xs text-muted italic">
-                      {t('resourceManagement.scopeDeptsLoading')}
-                    </div>
-                  ) : (
-                    <>
-                      <DropdownSearchInput
-                        value={deptScopeSearch}
-                        onChange={setDeptScopeSearch}
-                        placeholder={t('resourceManagement.scopeSearchDeptsPlaceholder')}
-                        clearLabel={t('resourceManagement.clearSearch')}
-                        inputClassName="bg-surface-elevated"
-                      />
-
-                      {filteredInternalUnits.length === 0 ? (
-                        <div className="p-3 rounded-lg bg-surface-elevated border border-dashed border-border-subtle text-xs text-muted text-center">
-                          {t('resourceManagement.scopeNoMatchingDepts')}
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-0.5 custom-scrollbar">
-                          {filteredInternalUnits.map((unit) => {
-                            const isChecked = formData.don_vi_hien_thi.includes(unit.id);
-                            return (
-                              <label
-                                key={unit.id}
-                                title={unit.khoi_ten ? `${unit.ten} (${unit.khoi_ten})` : unit.ten}
-                                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer select-none transition-colors border ${
-                                  isChecked
-                                    ? 'bg-primary-subtle text-primary font-semibold border-primary/25'
-                                    : 'bg-surface-elevated/40 border-transparent hover:bg-surface-elevated text-secondary'
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => handleInternalDeptToggle(unit.id)}
-                                  className="rounded border-border-subtle text-primary focus:ring-0 cursor-pointer shrink-0"
-                                />
-                                <span className="truncate">{unit.ten}</span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </>
-                  )}
-
-                  <div className="px-2.5 py-1.5 rounded-lg bg-primary-subtle/40 border border-primary/20 text-[11px] text-secondary flex items-start gap-1.5">
-                    <i className="fa-solid fa-circle-info text-primary mt-0.5 shrink-0" />
-                    <span>{t('resourceManagement.scopeInternalMultiHelp')}</span>
-                  </div>
-
-                  {errors.don_vi_hien_thi && (
-                    <p className="text-danger text-xs font-medium">{errors.don_vi_hien_thi}</p>
-                  )}
-                </div>
+                <MultiSelectChecklistBox
+                  title={t('resourceManagement.scopeAllowedDeptsLabel')}
+                  required={true}
+                  items={internalUnitItems}
+                  filteredItems={filteredInternalUnitItems}
+                  selectedIds={formData.don_vi_hien_thi}
+                  selectedCountLabel={t('resourceManagement.scopeAllowedDeptsCount', {
+                    count: formData.don_vi_hien_thi.length,
+                  })}
+                  selectAllLabel={t('resourceManagement.selectAll')}
+                  deselectAllLabel={t('resourceManagement.deselectAll')}
+                  searchValue={deptScopeSearch}
+                  onSearchChange={setDeptScopeSearch}
+                  searchPlaceholder={t('resourceManagement.scopeSearchDeptsPlaceholder')}
+                  clearSearchLabel={t('resourceManagement.clearSearch')}
+                  emptyListMessage={t('resourceManagement.scopeDeptsLoading')}
+                  noMatchingMessage={t('resourceManagement.scopeNoMatchingDepts')}
+                  onToggleItem={(id) => handleMultiSelectToggle('don_vi_hien_thi', id)}
+                  onToggleAll={() =>
+                    handleMultiSelectToggleAll(
+                      'don_vi_hien_thi',
+                      unitsList.map((u) => u.id)
+                    )
+                  }
+                  helpText={t('resourceManagement.scopeInternalMultiHelp')}
+                  error={errors.don_vi_hien_thi}
+                  wrapperClassName="mt-2.5 animate-fade-in"
+                />
               )}
             </div>
           </div>

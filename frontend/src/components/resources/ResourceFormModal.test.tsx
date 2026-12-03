@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ResourceFormModal } from './ResourceFormModal';
 import { ResourceItem, ResourceCategory, ResourceType } from '@app-types/resource';
 import { Unit } from '@app-types/organization';
@@ -226,9 +226,11 @@ describe('ResourceFormModal Component', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ban Công nghệ thông tin' }));
     expect(screen.getByText('3 phòng ban')).toBeInTheDocument();
 
+    const deptScopeContainer = document.getElementById('field-don_vi_hien_thi') as HTMLElement;
+
     // Xóa tìm kiếm và kiểm tra nút Bỏ chọn tất cả -> báo lỗi khi Lưu nếu chưa chọn đơn vị nào
-    fireEvent.click(screen.getByRole('button', { name: 'Xóa tìm kiếm' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Bỏ chọn tất cả' }));
+    fireEvent.click(within(deptScopeContainer).getByRole('button', { name: 'Xóa tìm kiếm' }));
+    fireEvent.click(within(deptScopeContainer).getByRole('button', { name: 'Bỏ chọn tất cả' }));
     expect(screen.queryByText('3 phòng ban')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cập nhật thay đổi' }));
@@ -236,7 +238,7 @@ describe('ResourceFormModal Component', () => {
     expect(onSubmit).not.toHaveBeenCalled();
 
     // Chọn tất cả rồi Lưu -> FormData và payload gửi đầy đủ cả 3 phòng ban
-    fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả' }));
+    fireEvent.click(within(deptScopeContainer).getByRole('button', { name: 'Chọn tất cả' }));
     expect(screen.getByText('3 phòng ban')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cập nhật thay đổi' }));
@@ -384,5 +386,59 @@ describe('ResourceFormModal Component', () => {
     const listbox = screen.getByRole('listbox');
     expect(listbox).toBeInTheDocument();
     expect(listbox.textContent).not.toContain('-- Chọn hoặc tìm kiếm phòng');
+  });
+
+  it('renders document type selector with internal-style multi-select search, count badge, select-all toggle, and resets search when switching folder', () => {
+    const multiCategories: ResourceCategory[] = [
+      { id: 1, stt_uu_tien: 1, ten_tai_lieu: 'Thư mục 1' },
+      { id: 2, stt_uu_tien: 2, ten_tai_lieu: 'Thư mục 2' },
+    ];
+    const multiTypes: ResourceType[] = [
+      { id: 1, dm_tai_lieu: 1, ten_loai: 'Biểu mẫu thanh toán', is_public: true },
+      { id: 2, dm_tai_lieu: 1, ten_loai: 'Quy trình nội bộ', is_public: true },
+      { id: 3, dm_tai_lieu: 2, ten_loai: 'Hướng dẫn nghiệp vụ', is_public: true },
+    ];
+
+    render(
+      <ResourceFormModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        categories={multiCategories}
+        types={multiTypes}
+      />
+    );
+
+    const typeField = document.getElementById('field-loai_tai_lieu') as HTMLElement;
+    expect(within(typeField).getByText('Loại tài liệu')).toBeInTheDocument();
+    expect(within(typeField).getByText('(chọn một hoặc nhiều loại)')).toBeInTheDocument();
+
+    // Lọc không dấu chỉ còn "Quy trình nội bộ"
+    const typeSearch = within(typeField).getByPlaceholderText('Tìm tên loại tài liệu...');
+    fireEvent.change(typeSearch, { target: { value: 'quy trinh' } });
+    expect(within(typeField).queryByRole('checkbox', { name: 'Biểu mẫu thanh toán' })).not.toBeInTheDocument();
+    fireEvent.click(within(typeField).getByRole('checkbox', { name: 'Quy trình nội bộ' }));
+    expect(within(typeField).getByText('1 loại')).toBeInTheDocument();
+
+    // Tìm chuỗi không khớp -> hiện thông báo trống
+    fireEvent.change(typeSearch, { target: { value: 'khong ton tai' } });
+    expect(within(typeField).getByText('Không tìm thấy loại tài liệu nào phù hợp')).toBeInTheDocument();
+
+    // Xóa tìm kiếm và thử Chọn tất cả / Bỏ chọn tất cả
+    fireEvent.click(within(typeField).getByRole('button', { name: 'Xóa tìm kiếm' }));
+    fireEvent.click(within(typeField).getByRole('button', { name: 'Chọn tất cả' }));
+    expect(within(typeField).getByText('2 loại')).toBeInTheDocument();
+
+    fireEvent.click(within(typeField).getByRole('button', { name: 'Bỏ chọn tất cả' }));
+    expect(within(typeField).queryByText('2 loại')).not.toBeInTheDocument();
+
+    // Đổi thư mục -> từ khóa tìm kiếm loại tài liệu được làm sạch
+    fireEvent.change(within(typeField).getByPlaceholderText('Tìm tên loại tài liệu...'), {
+      target: { value: 'quy trinh' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Thư mục \*/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Thư mục 2/i }));
+    expect(within(typeField).getByPlaceholderText('Tìm tên loại tài liệu...')).toHaveValue('');
+    expect(within(typeField).getByRole('checkbox', { name: 'Hướng dẫn nghiệp vụ' })).toBeInTheDocument();
   });
 });
