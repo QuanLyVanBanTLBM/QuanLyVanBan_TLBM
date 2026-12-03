@@ -32,6 +32,15 @@ export interface DocumentRecipient {
 }
 
 /**
+ * Nhóm quyền được xem văn bản hạn chế (nhom_quyen).
+ */
+export interface DocumentRecipientGroup {
+  id: number;
+  name: string;
+  ma_nhom_quyen?: string | null;
+}
+
+/**
  * Thông tin văn bản hiển thị trên bảng danh sách (GET /api/documents/).
  * Khớp 100% với DocumentListSerializer.
  */
@@ -59,6 +68,8 @@ export interface DocumentItem {
   thay_the_cho?: string[];
   bi_thay_boi?: string[];
   hien_thi: boolean;
+  quan_trong?: boolean;
+  is_read?: boolean;
   pham_vi?: 'NOI_BO' | 'HAN_CHE';
   pham_vi_display?: string;
   nguoi_tao_name?: string | null;
@@ -90,6 +101,8 @@ export interface DocumentDetail extends DocumentItem {
   don_vi_nhan?: string | null;
   nguoi_nhan_list?: DocumentRecipient[];
   nguoi_nhan?: (number | string | { id: number | string } | DocumentRecipient)[];
+  nhom_quyen_list?: DocumentRecipientGroup[];
+  nhom_quyen?: number[];
   updated_at: string;
 }
 

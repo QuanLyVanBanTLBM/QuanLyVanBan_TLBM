@@ -482,6 +482,12 @@ class BaseVanBan(models.Model):
         default=False,
         db_default=False,
     )
+    quan_trong = models.BooleanField(
+        "Văn bản quan trọng",
+        default=False,
+        db_default=False,
+        help_text="Đánh dấu văn bản quan trọng để nổi bật tông nền đỏ trên danh sách.",
+    )
 
     # ── Audit ──────────────────────────────────────────────────────
     nguoi_tao = models.ForeignKey(
@@ -587,6 +593,14 @@ class VanBanDen(BaseVanBan):
         related_name="vanbanden_received",
         blank=True,
         help_text="Cán bộ nhân viên nhận văn bản đến.",
+    )
+    nhom_quyen = models.ManyToManyField(
+        "auth.Group",
+        through="VanBanDenNhomQuyen",
+        verbose_name="Nhóm quyền được xem",
+        related_name="vanbanden_restricted_access",
+        blank=True,
+        help_text="Nhóm quyền bổ sung được phép xem văn bản đến hạn chế.",
     )
 
     def save(self, *args, **kwargs):
@@ -769,6 +783,39 @@ class VanBanDenDonViNhan(models.Model):
         return f"{self.vanbanden_id} - {self.donvi_id}"
 
 
+class VanBanDenNhomQuyen(models.Model):
+    """
+    Bảng liên kết nhóm quyền được xem văn bản đến hạn chế (documents_vanbanden_nhomquyen).
+    Khớp DDL: vanbanden_id, group_id, PK (vanbanden_id, group_id).
+    """
+
+    pk = models.CompositePrimaryKey("vanbanden", "group")
+    vanbanden = models.ForeignKey(
+        VanBanDen,
+        on_delete=models.CASCADE,
+        db_column="vanbanden_id",
+        related_name="nhomquyen_links",
+    )
+    group = models.ForeignKey(
+        "auth.Group",
+        on_delete=models.CASCADE,
+        db_column="group_id",
+        db_index=False,
+        related_name="+",
+    )
+
+    class Meta:
+        db_table = "documents_vanbanden_nhomquyen"
+        verbose_name = "Nhóm quyền văn bản đến"
+        verbose_name_plural = "Nhóm quyền văn bản đến"
+        indexes = [
+            models.Index(fields=["group"], name="idx_vanbanden_nhomquyen_group"),
+        ]
+
+    def __str__(self):
+        return f"{self.vanbanden_id} - {self.group_id}"
+
+
 # ═══════════════════════════════════════════════════════════════════
 # 2. Văn bản Đi (documents_vanbandi)
 # ═══════════════════════════════════════════════════════════════════
@@ -800,6 +847,14 @@ class VanBanDi(BaseVanBan):
         related_name="vanbandi_received",
         blank=True,
         help_text="Cán bộ nhân viên nhận văn bản đi.",
+    )
+    nhom_quyen = models.ManyToManyField(
+        "auth.Group",
+        through="VanBanDiNhomQuyen",
+        verbose_name="Nhóm quyền được xem",
+        related_name="vanbandi_restricted_access",
+        blank=True,
+        help_text="Nhóm quyền bổ sung được phép xem văn bản đi hạn chế.",
     )
 
     @property
@@ -911,6 +966,39 @@ class VanBanDiNguoiNhan(models.Model):
 
     def __str__(self):
         return f"{self.vanbandi_id} - {self.employee_id}"
+
+
+class VanBanDiNhomQuyen(models.Model):
+    """
+    Bảng liên kết nhóm quyền được xem văn bản đi hạn chế (documents_vanbandi_nhomquyen).
+    Khớp DDL: vanbandi_id, group_id, PK (vanbandi_id, group_id).
+    """
+
+    pk = models.CompositePrimaryKey("vanbandi", "group")
+    vanbandi = models.ForeignKey(
+        VanBanDi,
+        on_delete=models.CASCADE,
+        db_column="vanbandi_id",
+        related_name="nhomquyen_links",
+    )
+    group = models.ForeignKey(
+        "auth.Group",
+        on_delete=models.CASCADE,
+        db_column="group_id",
+        db_index=False,
+        related_name="+",
+    )
+
+    class Meta:
+        db_table = "documents_vanbandi_nhomquyen"
+        verbose_name = "Nhóm quyền văn bản đi"
+        verbose_name_plural = "Nhóm quyền văn bản đi"
+        indexes = [
+            models.Index(fields=["group"], name="idx_vanbandi_nhomquyen_group"),
+        ]
+
+    def __str__(self):
+        return f"{self.vanbandi_id} - {self.group_id}"
 
 
 class VanBanDiHoSo(models.Model):

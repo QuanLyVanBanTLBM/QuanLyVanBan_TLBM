@@ -3,7 +3,7 @@ import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import apiClient, { ApiError } from '@lib/apiClient';
 import { authService } from '@lib/authService';
-import { DocumentDetail, DocumentItem, DocumentStatus, PaginatedResponse } from '@app-types/document';
+import { DocumentDetail, DocumentItem, DocumentRecipientGroup, DocumentStatus, PaginatedResponse } from '@app-types/document';
 import { Button, Select, SelectOption } from '@components/common';
 import AlertModal from '@components/common/AlertModal';
 import { useTranslation } from '@i18n/translate';
@@ -70,10 +70,12 @@ interface FormState {
   pham_vi: 'NOI_BO' | 'HAN_CHE';
   hien_thi: boolean;
   gui_mail_toan_he_thong: boolean;
+  quan_trong: boolean;
   nguoi_nhan: (number | string)[];
+  nhom_quyen: number[];
 }
 
-interface DocumentFormInput extends Partial<DocumentDetail> {
+interface DocumentFormInput extends Omit<Partial<DocumentDetail>, 'nhom_quyen'> {
   soHieu?: string;
   soDen?: number;
   ngayDen?: string;
@@ -93,8 +95,10 @@ interface DocumentFormInput extends Partial<DocumentDetail> {
   linkThayThe?: string;
   ghiChu?: string;
   guiMailToanHeThong?: boolean;
+  quan_trong?: boolean;
   pham_vi?: 'NOI_BO' | 'HAN_CHE';
   nguoi_nhan?: (number | string | { id: number })[];
+  nhom_quyen?: (number | string | { id: number })[];
   don_vi_nhan?: string;
 }
 
@@ -300,7 +304,9 @@ function buildInitialForm(initDocInput?: InitialDocType | DocumentFormInput | nu
       pham_vi: isMat ? 'HAN_CHE' : 'NOI_BO',
       hien_thi: true,
       gui_mail_toan_he_thong: false,
+      quan_trong: false,
       nguoi_nhan: [],
+      nhom_quyen: [],
     };
   }
 
@@ -309,6 +315,21 @@ function buildInitialForm(initDocInput?: InitialDocType | DocumentFormInput | nu
     initDoc.nguoi_nhan.forEach((u: unknown) => recipients.push(typeof u === 'object' && u !== null && 'id' in u ? (u as { id: number | string }).id : (u as number | string)));
   } else if (Array.isArray(initDoc.nguoi_nhan_list)) {
     initDoc.nguoi_nhan_list.forEach((u: unknown) => { if (typeof u === 'object' && u !== null && 'id' in u) recipients.push((u as { id: number | string }).id); });
+  }
+
+  const recipientGroupIds: number[] = [];
+  if (Array.isArray(initDoc.nhom_quyen)) {
+    initDoc.nhom_quyen.forEach((g: unknown) => {
+      const id = typeof g === 'object' && g !== null && 'id' in g ? Number((g as { id: number | string }).id) : Number(g);
+      if (Number.isInteger(id) && id > 0 && !recipientGroupIds.includes(id)) recipientGroupIds.push(id);
+    });
+  } else if (Array.isArray(initDoc.nhom_quyen_list)) {
+    initDoc.nhom_quyen_list.forEach((g: unknown) => {
+      if (typeof g === 'object' && g !== null && 'id' in g) {
+        const id = Number((g as { id: number | string }).id);
+        if (Number.isInteger(id) && id > 0 && !recipientGroupIds.includes(id)) recipientGroupIds.push(id);
+      }
+    });
   }
 
   return {
@@ -333,7 +354,9 @@ function buildInitialForm(initDocInput?: InitialDocType | DocumentFormInput | nu
     pham_vi: isMat ? 'HAN_CHE' : (initDoc.pham_vi === 'HAN_CHE' ? 'HAN_CHE' : 'NOI_BO'),
     hien_thi: initDoc.hien_thi !== undefined ? Boolean(initDoc.hien_thi) : true,
     gui_mail_toan_he_thong: isMat ? false : Boolean(initDoc.gui_mail_toan_he_thong ?? initDoc.guiMailToanHeThong),
+    quan_trong: Boolean(initDoc.quan_trong),
     nguoi_nhan: recipients,
+    nhom_quyen: recipientGroupIds,
   };
 }
 
@@ -499,6 +522,13 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
   const [staffSearch, setStaffSearch] = useState('');
   const staffDropdownRef = useRef<HTMLDivElement | null>(null);
 
+  // Bộ chọn Nhóm quyền được xem cho Văn bản Hạn chế (đồng bộ động từ danh mục phân quyền auth_group)
+  const [recipientGroups, setRecipientGroups] = useState<DocumentRecipientGroup[]>([]);
+  const [isRecipientGroupsLoading, setIsRecipientGroupsLoading] = useState(false);
+  const [isRecipientGroupDropdownOpen, setIsRecipientGroupDropdownOpen] = useState(false);
+  const [recipientGroupSearch, setRecipientGroupSearch] = useState('');
+  const recipientGroupDropdownRef = useRef<HTMLDivElement | null>(null);
+
   const filePattern = /\.(pdf|docx?|png|jpe?g)$/i;
   const maxFiles = 10;
 
@@ -536,6 +566,8 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
       setIsHieuLucDropdownOpen(false);
       setIsStaffDropdownOpen(false);
       setStaffSearch('');
+      setIsRecipientGroupDropdownOpen(false);
+      setRecipientGroupSearch('');
     }
   }
 
@@ -818,6 +850,17 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
             if (detail.chuc_vu) {
               setForm(prev => ({ ...prev, chuc_vu: detail.chuc_vu || prev.chuc_vu }));
             }
+            // 6. Đồng bộ cờ Văn bản quan trọng và danh sách Nhóm quyền được xem
+            const detailGroupIds: number[] = Array.isArray(detail.nhom_quyen_list)
+              ? detail.nhom_quyen_list.map(g => Number(g.id)).filter(id => Number.isInteger(id) && id > 0)
+              : Array.isArray(detail.nhom_quyen)
+              ? detail.nhom_quyen.map(g => Number(g)).filter(id => Number.isInteger(id) && id > 0)
+              : [];
+            setForm(prev => ({
+              ...prev,
+              quan_trong: detail.quan_trong !== undefined ? Boolean(detail.quan_trong) : prev.quan_trong,
+              nhom_quyen: ('nhom_quyen_list' in detail || 'nhom_quyen' in detail) ? detailGroupIds : prev.nhom_quyen,
+            }));
           })
           .catch(() => undefined);
         }
@@ -905,6 +948,50 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
     }
   }
 
+  // Nạp danh sách nhóm quyền động từ danh mục phân quyền (auth_group) mỗi khi mở form ở phạm vi Hạn chế
+  useEffect(() => {
+    let cancelled = false;
+    if (!open || !isRestrictedRecipients) return;
+    Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setIsRecipientGroupsLoading(true);
+      try {
+        const res = await apiClient.get<DocumentRecipientGroup[] | PaginatedResponse<DocumentRecipientGroup>>(
+          '/api/documents/recipient-groups/'
+        );
+        if (cancelled) return;
+        const items = Array.isArray(res) ? res : res?.results || [];
+        setRecipientGroups(items);
+      } catch {
+        if (!cancelled) setRecipientGroups([]);
+      } finally {
+        if (!cancelled) setIsRecipientGroupsLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isRestrictedRecipients]);
+
+  const filteredRecipientGroups = useMemo(() => {
+    if (!recipientGroupSearch.trim()) return recipientGroups;
+    const term = recipientGroupSearch.trim().toLowerCase();
+    return recipientGroups.filter((g) => {
+      const name = (g.name || '').toLowerCase();
+      const code = (g.ma_nhom_quyen || '').toLowerCase();
+      return name.includes(term) || code.includes(term);
+    });
+  }, [recipientGroups, recipientGroupSearch]);
+
+  function handleToggleRecipientGroup(groupId: number) {
+    setForm((prev) => ({
+      ...prev,
+      nhom_quyen: prev.nhom_quyen.includes(groupId)
+        ? prev.nhom_quyen.filter((id) => id !== groupId)
+        : [...prev.nhom_quyen, groupId],
+    }));
+  }
+
   // Đóng dropdown gợi ý khi click ra ngoài
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -925,6 +1012,9 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
       }
       if (staffDropdownRef.current && !staffDropdownRef.current.contains(e.target as Node)) {
         setIsStaffDropdownOpen(false);
+      }
+      if (recipientGroupDropdownRef.current && !recipientGroupDropdownRef.current.contains(e.target as Node)) {
+        setIsRecipientGroupDropdownOpen(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -1376,6 +1466,7 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
       payload.append('pham_vi', form.loai === 'MAT' ? 'HAN_CHE' : (form.pham_vi || 'NOI_BO'));
       payload.append('hien_thi', form.hien_thi ? 'true' : 'false');
       payload.append('gui_mail_toan_he_thong', (form.loai === 'MAT' || form.pham_vi === 'HAN_CHE') ? 'false' : (form.gui_mail_toan_he_thong ? 'true' : 'false'));
+      payload.append('quan_trong', form.quan_trong ? 'true' : 'false');
 
       const origDate = initial ? ((initial as Partial<DocumentDetail>).ngay_den || (initial as Partial<DocumentDetail>).ngay_ban_hanh) : null;
       if (form.loai === 'DI') {
@@ -1426,6 +1517,19 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
       }
 
       payload.append('don_vi_nhan', selectedRecipientUnits.join(', '));
+
+      if (isRestrictedRecipients) {
+        const validGroupIds = Array.isArray(form.nhom_quyen)
+          ? form.nhom_quyen.filter((gid) => Number.isInteger(Number(gid)) && Number(gid) > 0)
+          : [];
+        if (validGroupIds.length > 0) {
+          validGroupIds.forEach((groupId) => {
+            payload.append('nhom_quyen', String(groupId));
+          });
+        } else {
+          payload.append('nhom_quyen', '');
+        }
+      }
 
       if (deletedAttachmentIds.length > 0) {
         deletedAttachmentIds.forEach(id => {
@@ -1800,6 +1904,7 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
                             setForm((prev) => ({
                               ...prev,
                               pham_vi: 'NOI_BO',
+                              nhom_quyen: [],
                             }));
                             setReplacementSuggestions([]);
                             setIsScopeDropdownOpen(false);
@@ -1863,7 +1968,7 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
                         setForm((prev) => ({
                           ...prev,
                           pham_vi: val,
-                          ...(val === 'HAN_CHE' ? { gui_mail_toan_he_thong: false } : {}),
+                          ...(val === 'HAN_CHE' ? { gui_mail_toan_he_thong: false } : { nhom_quyen: [] }),
                         }));
                         setReplacementSuggestions([]);
                       }}
@@ -3017,6 +3122,191 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
               </div>
             </div>
 
+            {/* Nhóm quyền được xem (Tùy chọn bổ sung — chỉ áp dụng cho Văn bản Hạn chế) */}
+            {isRestrictedRecipients && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-secondary flex items-center gap-1.5">
+                    <i className="fa-solid fa-users-gear text-primary text-xs" />
+                    <span>{t('documents_ui.formModal.recipientGroups') || 'Nhóm quyền được xem'}</span>
+                    <span className="text-[11px] text-muted font-normal">
+                      {t('documents_ui.formModal.recipientGroupsOptional') || '(Tùy chọn bổ sung)'}
+                    </span>
+                    {form.nhom_quyen.length > 0 && (
+                      <span className="text-[11px] text-primary font-medium">
+                        ({t('documents_ui.formModal.selectedRecipientGroupsCount', { count: String(form.nhom_quyen.length) }) || `${form.nhom_quyen.length} nhóm quyền`})
+                      </span>
+                    )}
+                  </label>
+                  {form.nhom_quyen.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setForm((prev) => ({ ...prev, nhom_quyen: [] }))}
+                      className="text-[11px] text-muted hover:text-rose-500 transition-colors cursor-pointer"
+                    >
+                      {t('documents_ui.formModal.deselectAll') || 'Bỏ chọn tất cả'}
+                    </button>
+                  )}
+                </div>
+
+                {isRecipientGroupsLoading ? (
+                  <div className="w-full h-10 text-sm bg-surface border border-border-subtle rounded-xl px-3 py-2 text-muted flex items-center justify-between select-none">
+                    <div className="flex items-center gap-2">
+                      <i className="fa-solid fa-circle-notch fa-spin text-primary text-xs" />
+                      <span className="text-xs">{t('documents_ui.formModal.loadingRecipientGroups') || 'Đang tải danh sách nhóm quyền...'}</span>
+                    </div>
+                    <i className="fa-solid fa-chevron-down text-muted/60 text-xs shrink-0" />
+                  </div>
+                ) : (
+                  <div className="relative" ref={recipientGroupDropdownRef}>
+                    <button
+                      type="button"
+                      data-testid="recipient-groups-trigger"
+                      onClick={() => setIsRecipientGroupDropdownOpen((prev) => !prev)}
+                      className={`w-full h-10 text-sm bg-surface border rounded-xl px-3 py-2 flex items-center justify-between text-left focus:outline-none transition-fast cursor-pointer ${
+                        isRecipientGroupDropdownOpen
+                          ? 'border-primary ring-1 ring-primary'
+                          : 'border-border-subtle hover:border-border-subtle/80'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 truncate min-w-0">
+                        {form.nhom_quyen.length > 0 ? (
+                          <>
+                            <span className="inline-flex items-center justify-center bg-primary/10 text-primary font-semibold text-xs px-2 py-0.5 rounded-full shrink-0">
+                              {form.nhom_quyen.length}
+                            </span>
+                            <span className="truncate text-main text-xs font-medium">
+                              {recipientGroups
+                                .filter((g) => form.nhom_quyen.includes(g.id))
+                                .map((g) => g.name)
+                                .join(', ') || `${form.nhom_quyen.length} nhóm quyền`}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-muted text-xs truncate">
+                            {t('documents_ui.formModal.selectRecipientGroups') || '-- Chọn nhóm quyền được xem (tùy chọn) --'}
+                          </span>
+                        )}
+                      </div>
+                      <i
+                        className={`fa-solid fa-chevron-down text-muted text-xs transition-transform duration-200 ml-2 shrink-0 ${
+                          isRecipientGroupDropdownOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {isRecipientGroupDropdownOpen && (
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-surface border border-border-subtle rounded-xl shadow-2xl z-30 overflow-hidden animate-fadeIn">
+                        <div className="p-2 border-b border-border-subtle/70 bg-canvas/40">
+                          <div className="relative">
+                            <i className="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-muted text-xs pointer-events-none" />
+                            <input
+                              type="text"
+                              value={recipientGroupSearch}
+                              onChange={(e) => setRecipientGroupSearch(e.target.value)}
+                              placeholder={t('documents_ui.formModal.searchRecipientGroupsPlaceholder') || 'Gõ tên hoặc mã nhóm quyền để tìm...'}
+                              className="w-full text-xs bg-surface border border-border-subtle rounded-lg pl-7 pr-7 py-1.5 text-main placeholder:text-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-fast"
+                            />
+                            {recipientGroupSearch && (
+                              <button
+                                type="button"
+                                onClick={() => setRecipientGroupSearch('')}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-main text-xs cursor-pointer"
+                              >
+                                <i className="fa-solid fa-xmark text-[10px]" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="max-h-52 overflow-y-auto p-1 space-y-0.5 custom-scrollbar">
+                          {filteredRecipientGroups.map((group) => {
+                            const isSelected = form.nhom_quyen.includes(group.id);
+                            return (
+                              <label
+                                key={group.id}
+                                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-fast cursor-pointer ${
+                                  isSelected ? 'bg-primary/10 text-primary font-semibold' : 'hover:bg-hover text-secondary hover:text-main'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0 pr-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    aria-label={group.name}
+                                    onChange={() => handleToggleRecipientGroup(group.id)}
+                                    className="rounded border-border-subtle text-primary focus:ring-primary cursor-pointer shrink-0"
+                                  />
+                                  <i className="fa-solid fa-users-gear text-[11px] text-primary/70 shrink-0" />
+                                  <span className="truncate">{group.name}</span>
+                                  {group.ma_nhom_quyen && (
+                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface border border-border-subtle text-muted shrink-0">
+                                      {group.ma_nhom_quyen}
+                                    </span>
+                                  )}
+                                </div>
+                                {isSelected && <i className="fa-solid fa-check text-xs text-primary shrink-0" />}
+                              </label>
+                            );
+                          })}
+                          {filteredRecipientGroups.length === 0 && (
+                            <div className="px-3 py-3 text-center text-xs text-muted">
+                              {recipientGroups.length === 0
+                                ? (t('documents_ui.formModal.noRecipientGroups') || 'Chưa có nhóm quyền nào trong hệ thống')
+                                : (t('documents_ui.formModal.noMatchingRecipientGroups') || 'Không tìm thấy nhóm quyền nào khớp')}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="p-2 border-t border-border-subtle/70 bg-canvas/40 flex items-center justify-between">
+                          <span className="text-[11px] text-muted">
+                            {t('documents_ui.formModal.selectedRecipientGroupsCount', { count: String(form.nhom_quyen.length) }) || `${form.nhom_quyen.length} nhóm quyền`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsRecipientGroupDropdownOpen(false);
+                              setRecipientGroupSearch('');
+                            }}
+                            className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-fast cursor-pointer shadow-xs"
+                          >
+                            Xong
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Selected role group chips */}
+                {form.nhom_quyen.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {form.nhom_quyen.map((groupId) => {
+                      const matched = recipientGroups.find((g) => g.id === groupId);
+                      const label = matched ? matched.name : `#${groupId}`;
+                      return (
+                        <span
+                          key={groupId}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-primary-subtle text-primary border border-primary/25"
+                        >
+                          <i className="fa-solid fa-users-gear text-[10px]" />
+                          <span>{label}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRecipientGroup(groupId)}
+                            className="hover:text-rose-600 transition-colors cursor-pointer"
+                            aria-label={`Remove ${label}`}
+                          >
+                            <i className="fa-solid fa-xmark text-[10px]" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Existing Attachments if editing */}
             {existingAttachments.length > 0 && (
               <div>
@@ -3207,7 +3497,7 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
               </div>
 
               {/* Toggle Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
                 {/* Hiển thị */}
                 <label className="flex items-start gap-3 p-3 rounded-xl border border-border-subtle bg-surface hover:bg-hover/50 cursor-pointer transition-fast">
                   <input
@@ -3220,6 +3510,37 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
                     <span className="text-xs font-bold text-main block">{t('documents_ui.formModal.displayOnSystem') || 'Hiển thị trên hệ thống'}</span>
                     <span className="text-xs text-muted block leading-snug">
                       {t('documents_ui.formModal.displayOnSystemDesc') || 'Cho phép cán bộ nhân viên tra cứu và xem văn bản này'}
+                    </span>
+                  </div>
+                </label>
+
+                {/* Văn bản quan trọng (Áp dụng cho cả VB thường và VB hạn chế của hệ Đến/Đi) */}
+                <label
+                  className={`flex items-start gap-3 p-3 rounded-xl border transition-fast ${
+                    form.quan_trong
+                      ? 'border-rose-500/40 bg-rose-50/70 dark:bg-rose-950/30'
+                      : 'border-border-subtle bg-surface'
+                  } ${canEditGeneral ? 'hover:bg-hover/50 cursor-pointer' : 'opacity-65 cursor-not-allowed'}`}
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="quan-trong-checkbox"
+                    disabled={!canEditGeneral}
+                    checked={form.quan_trong}
+                    onChange={e => {
+                      if (canEditGeneral) {
+                        setForm({ ...form, quan_trong: e.target.checked });
+                      }
+                    }}
+                    className="mt-0.5 rounded border-rose-400 text-rose-600 focus:ring-rose-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+                      <i className="fa-solid fa-star text-[11px] text-rose-600 dark:text-rose-400" />
+                      <span>{t('documents_ui.formModal.importantDocLabel') || 'Văn bản quan trọng'}</span>
+                    </span>
+                    <span className="text-xs text-muted block leading-snug">
+                      {t('documents_ui.formModal.importantDocDesc') || 'Đánh dấu nổi bật tông nền đỏ trên danh sách (giữ nguyên cả khi hết hiệu lực)'}
                     </span>
                   </div>
                 </label>
