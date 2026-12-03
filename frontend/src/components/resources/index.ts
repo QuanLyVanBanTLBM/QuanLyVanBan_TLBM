@@ -6,3 +6,4 @@ export * from './ConfirmationModal';
 export * from './Toast';
 export * from './FilePreviewModal';
 export * from './DropdownSearchInput';
+export * from './MultiSelectChecklistBox';

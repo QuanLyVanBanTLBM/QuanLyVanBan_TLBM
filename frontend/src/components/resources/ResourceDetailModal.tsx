@@ -436,14 +436,27 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
                 </span>
               </div>
 
-              {/* Đơn vị sở hữu */}
+              {/* Đơn vị áp dụng / Các phòng ban được hiển thị */}
               <div>
                 <span className="text-xs text-muted block mb-0.5">{t('resourceManagement.fieldScope')}</span>
-                <span className="text-main">
-                  {item.don_vi_name
-                    ? item.don_vi_name
-                    : (item.don_vi_id ? `Đơn vị #${item.don_vi_id}` : t('resourceManagement.headquarters'))}
-                </span>
+                {item.hien_thi === 'NOI_BO_PHONG_BAN' && item.don_vi_hien_thi_names && item.don_vi_hien_thi_names.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5 mt-0.5">
+                    {item.don_vi_hien_thi_names.map((unitName) => (
+                      <span
+                        key={unitName}
+                        className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-surface-elevated border border-border-subtle text-main"
+                      >
+                        {unitName}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="text-main">
+                    {item.don_vi_name
+                      ? item.don_vi_name
+                      : (item.don_vi_id ? `Đơn vị #${item.don_vi_id}` : t('resourceManagement.headquarters'))}
+                  </span>
+                )}
               </div>
 
               {/* Người tạo */}
