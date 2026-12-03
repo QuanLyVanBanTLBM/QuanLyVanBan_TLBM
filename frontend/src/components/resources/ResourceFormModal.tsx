@@ -16,8 +16,10 @@ import { authService } from '@lib/authService';
 import { usePermissions } from '@lib/permissions';
 import { formatDate } from '@lib/dateUtils';
 import { ConfirmationModal } from './ConfirmationModal';
+import { DropdownSearchInput } from './DropdownSearchInput';
 import { downloadBlob, apiClient } from '@lib/apiClient';
 import { getAbsoluteFileUrl } from '@lib/fileUtils';
+import { filterOrganizationUnits } from '@lib/resourceSearch';
 import { FilePreviewModal } from './FilePreviewModal';
 
 export interface ResourceFormData {
@@ -34,6 +36,7 @@ export interface ResourceFormData {
   link_thay_the: string;
   ghi_chu: string;
   hien_thi: HienThiType;
+  don_vi_hien_thi: number[];
   file?: File | null;
   files?: File[];
   deleted_attachment_ids?: number[];
@@ -263,11 +266,13 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
       link_thay_the: '',
       ghi_chu: '',
       hien_thi: 'TAT_CA',
+      don_vi_hien_thi: [],
       file: null,
       files: [],
     };
   });
 
+  const [deptScopeSearch, setDeptScopeSearch] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [existingFiles, setExistingFiles] = useState<
     { id?: number; name: string; size?: number; path?: string }[]
@@ -291,7 +296,14 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
       prevInitialDataIdRef.current = initialData?.id;
 
       if (justOpened) {
+        setDeptScopeSearch('');
         if (initialData) {
+          const initialVisibleDepts =
+            initialData.hien_thi === 'NOI_BO_PHONG_BAN'
+              ? (initialData.don_vi_hien_thi && initialData.don_vi_hien_thi.length > 0
+                  ? initialData.don_vi_hien_thi
+                  : (initialData.don_vi_id ? [initialData.don_vi_id] : []))
+              : [];
           setFormData({
             dm_tai_lieu: initialData.dm_tai_lieu,
             loai_tai_lieu: initialData.loai_tai_lieu || [],
@@ -310,6 +322,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
             link_thay_the: initialData.link_thay_the || '',
             ghi_chu: initialData.ghi_chu || '',
             hien_thi: initialData.hien_thi || 'TAT_CA',
+            don_vi_hien_thi: initialVisibleDepts,
             file: null,
             files: [],
           });
@@ -354,6 +367,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
             link_thay_the: '',
             ghi_chu: '',
             hien_thi: 'TAT_CA',
+            don_vi_hien_thi: [],
             file: null,
             files: [],
           });
@@ -532,6 +546,11 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
     return types.filter((t) => t.dm_tai_lieu === Number(formData.dm_tai_lieu));
   }, [types, formData.dm_tai_lieu]);
 
+  const filteredInternalUnits = useMemo(
+    () => filterOrganizationUnits(unitsList, deptScopeSearch),
+    [unitsList, deptScopeSearch]
+  );
+
   if (!isOpen) return null;
   if (typeof document === 'undefined') return null;
 
@@ -562,6 +581,34 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
     });
     if (errors.loai_tai_lieu) {
       setErrors((prev) => ({ ...prev, loai_tai_lieu: '' }));
+    }
+  };
+
+  // Xử lý toggle checkbox phòng ban hiển thị nội bộ (Multi-select)
+  const handleInternalDeptToggle = (unitId: number) => {
+    setIsDirty(true);
+    setFormData((prev) => {
+      const exists = prev.don_vi_hien_thi.includes(unitId);
+      const next = exists
+        ? prev.don_vi_hien_thi.filter((id) => id !== unitId)
+        : [...prev.don_vi_hien_thi, unitId];
+      return { ...prev, don_vi_hien_thi: next };
+    });
+    if (errors.don_vi_hien_thi) {
+      setErrors((prev) => ({ ...prev, don_vi_hien_thi: '' }));
+    }
+  };
+
+  const handleToggleAllInternalDepts = () => {
+    if (unitsList.length === 0) return;
+    setIsDirty(true);
+    const allSelected = unitsList.every((u) => formData.don_vi_hien_thi.includes(u.id));
+    setFormData((prev) => ({
+      ...prev,
+      don_vi_hien_thi: allSelected ? [] : unitsList.map((u) => u.id),
+    }));
+    if (errors.don_vi_hien_thi) {
+      setErrors((prev) => ({ ...prev, don_vi_hien_thi: '' }));
     }
   };
 
@@ -781,6 +828,11 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
       }
     }
 
+    // Bắt buộc chọn ít nhất 1 phòng ban hiển thị khi áp dụng Nội bộ phòng ban
+    if (formData.hien_thi === 'NOI_BO_PHONG_BAN' && formData.don_vi_hien_thi.length === 0) {
+      newErrors.don_vi_hien_thi = t('resourceManagement.valSelectInternalDepts');
+    }
+
     // Bắt buộc có tệp khi tạo mới
     const totalFilesCount = selectedFiles.length + existingFiles.length;
     if (!isEditMode && totalFilesCount === 0) {
@@ -794,7 +846,9 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
     if (firstErrorKey) {
       const errorEl = document.getElementById(`field-${firstErrorKey}`);
       if (errorEl) {
-        errorEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (typeof errorEl.scrollIntoView === 'function') {
+          errorEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
         errorEl.focus();
       }
     }
@@ -825,6 +879,11 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
     data.append('noi_ban_hanh', formData.noi_ban_hanh.trim());
     data.append('hieu_luc', formData.hieu_luc);
     data.append('hien_thi', formData.hien_thi);
+    if (formData.hien_thi === 'NOI_BO_PHONG_BAN') {
+      formData.don_vi_hien_thi.forEach((deptId) => {
+        data.append('don_vi_hien_thi', String(deptId));
+      });
+    }
     data.append('ghi_chu', formData.ghi_chu.trim());
 
     const isReplaced = formData.hieu_luc === 'HET_VA_THAY_THE';
@@ -859,6 +918,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
         ngay_dang: effectiveDate,
         ngay_het_hieu_luc: effectiveExpDate,
         link_thay_the: effectiveReplLink,
+        don_vi_hien_thi: formData.hien_thi === 'NOI_BO_PHONG_BAN' ? formData.don_vi_hien_thi : [],
         files: selectedFiles,
         deleted_attachment_ids: deletedAttachmentIds,
       },
@@ -1411,7 +1471,7 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
             )}
 
             {/* Phạm vi áp dụng */}
-            <div>
+            <div id="field-don_vi_hien_thi">
               <label className="text-xs font-semibold text-main block mb-1">
                 {t('resourceManagement.fieldScope')}
               </label>
@@ -1424,7 +1484,11 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                     checked={formData.hien_thi === 'TAT_CA'}
                     onChange={() => {
                       setIsDirty(true);
-                      setFormData((prev) => ({ ...prev, hien_thi: 'TAT_CA' }));
+                      setDeptScopeSearch('');
+                      setFormData((prev) => ({ ...prev, hien_thi: 'TAT_CA', don_vi_hien_thi: [] }));
+                      if (errors.don_vi_hien_thi) {
+                        setErrors((prev) => ({ ...prev, don_vi_hien_thi: '' }));
+                      }
                     }}
                     className="text-primary focus:ring-0 cursor-pointer"
                   />
@@ -1438,7 +1502,23 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                     checked={formData.hien_thi === 'NOI_BO_PHONG_BAN'}
                     onChange={() => {
                       setIsDirty(true);
-                      setFormData((prev) => ({ ...prev, hien_thi: 'NOI_BO_PHONG_BAN' }));
+                      setDeptScopeSearch('');
+                      setFormData((prev) => {
+                        let nextDepts = prev.don_vi_hien_thi;
+                        if (nextDepts.length === 0) {
+                          const fallbackId = prev.don_vi_id || matchedUnitByTen?.id || defaultDonViId;
+                          if (
+                            fallbackId &&
+                            (unitsList.length === 0 || unitsList.some((u) => u.id === fallbackId))
+                          ) {
+                            nextDepts = [fallbackId];
+                          }
+                        }
+                        return { ...prev, hien_thi: 'NOI_BO_PHONG_BAN', don_vi_hien_thi: nextDepts };
+                      });
+                      if (errors.don_vi_hien_thi) {
+                        setErrors((prev) => ({ ...prev, don_vi_hien_thi: '' }));
+                      }
                     }}
                     className="text-primary focus:ring-0 cursor-pointer"
                   />
@@ -1446,13 +1526,86 @@ export const ResourceFormModal: React.FC<ResourceFormModalProps> = ({
                 </label>
               </div>
               {formData.hien_thi === 'NOI_BO_PHONG_BAN' && (
-                <div className="mt-2.5 px-3 py-2 bg-primary-subtle/50 border border-primary/25 rounded-lg text-xs text-secondary flex items-start gap-2 animate-fade-in">
-                  <i className="fa-solid fa-circle-info text-primary mt-0.5 shrink-0" />
-                  <span>
-                    {formData.noi_ban_hanh
-                      ? t('resourceManagement.scopeInternalDeptHelp', { unit: formData.noi_ban_hanh })
-                      : t('resourceManagement.scopeInternalDeptHelpEmpty')}
-                  </span>
+                <div className="mt-2.5 p-3 rounded-xl bg-surface border border-border-subtle space-y-2.5 animate-fade-in">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs font-semibold text-main truncate">
+                        {t('resourceManagement.scopeAllowedDeptsLabel')} <span className="text-danger">*</span>
+                      </span>
+                      {formData.don_vi_hien_thi.length > 0 && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary-subtle text-primary shrink-0">
+                          {t('resourceManagement.scopeAllowedDeptsCount', { count: formData.don_vi_hien_thi.length })}
+                        </span>
+                      )}
+                    </div>
+                    {unitsList.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleToggleAllInternalDepts}
+                        className="text-xs text-primary hover:underline font-semibold shrink-0 cursor-pointer"
+                      >
+                        {unitsList.every((u) => formData.don_vi_hien_thi.includes(u.id))
+                          ? t('resourceManagement.deselectAll')
+                          : t('resourceManagement.selectAll')}
+                      </button>
+                    )}
+                  </div>
+
+                  {unitsList.length === 0 ? (
+                    <div className="p-3 rounded-lg bg-surface-elevated border border-dashed border-border-subtle text-xs text-muted italic">
+                      {t('resourceManagement.scopeDeptsLoading')}
+                    </div>
+                  ) : (
+                    <>
+                      <DropdownSearchInput
+                        value={deptScopeSearch}
+                        onChange={setDeptScopeSearch}
+                        placeholder={t('resourceManagement.scopeSearchDeptsPlaceholder')}
+                        clearLabel={t('resourceManagement.clearSearch')}
+                        inputClassName="bg-surface-elevated"
+                      />
+
+                      {filteredInternalUnits.length === 0 ? (
+                        <div className="p-3 rounded-lg bg-surface-elevated border border-dashed border-border-subtle text-xs text-muted text-center">
+                          {t('resourceManagement.scopeNoMatchingDepts')}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-0.5 custom-scrollbar">
+                          {filteredInternalUnits.map((unit) => {
+                            const isChecked = formData.don_vi_hien_thi.includes(unit.id);
+                            return (
+                              <label
+                                key={unit.id}
+                                title={unit.khoi_ten ? `${unit.ten} (${unit.khoi_ten})` : unit.ten}
+                                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer select-none transition-colors border ${
+                                  isChecked
+                                    ? 'bg-primary-subtle text-primary font-semibold border-primary/25'
+                                    : 'bg-surface-elevated/40 border-transparent hover:bg-surface-elevated text-secondary'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => handleInternalDeptToggle(unit.id)}
+                                  className="rounded border-border-subtle text-primary focus:ring-0 cursor-pointer shrink-0"
+                                />
+                                <span className="truncate">{unit.ten}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  <div className="px-2.5 py-1.5 rounded-lg bg-primary-subtle/40 border border-primary/20 text-[11px] text-secondary flex items-start gap-1.5">
+                    <i className="fa-solid fa-circle-info text-primary mt-0.5 shrink-0" />
+                    <span>{t('resourceManagement.scopeInternalMultiHelp')}</span>
+                  </div>
+
+                  {errors.don_vi_hien_thi && (
+                    <p className="text-danger text-xs font-medium">{errors.don_vi_hien_thi}</p>
+                  )}
                 </div>
               )}
             </div>

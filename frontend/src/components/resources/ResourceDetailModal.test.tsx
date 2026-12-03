@@ -220,4 +220,25 @@ describe('ResourceDetailModal Component', () => {
     expect(screen.getByText('Hết hiệu lực và thay thế')).toBeInTheDocument();
     expect(screen.queryByText('Hết hiệu lực')).not.toBeInTheDocument();
   });
+
+  it('renders multiple allowed department badges when hien_thi is NOI_BO_PHONG_BAN', () => {
+    const internalDoc: ResourceItem = {
+      ...baseDoc,
+      hien_thi: 'NOI_BO_PHONG_BAN',
+      don_vi_hien_thi: [1, 2],
+      don_vi_hien_thi_names: ['Hội đồng quản trị', 'Phòng Nhân sự'],
+    };
+
+    render(
+      <ResourceDetailModal
+        isOpen={true}
+        onClose={vi.fn()}
+        item={internalDoc}
+      />
+    );
+
+    expect(screen.getByText('Nội bộ (Chỉ cán bộ nhân viên)')).toBeInTheDocument();
+    expect(screen.getByText('Hội đồng quản trị')).toBeInTheDocument();
+    expect(screen.getByText('Phòng Nhân sự')).toBeInTheDocument();
+  });
 });

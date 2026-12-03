@@ -142,13 +142,129 @@ describe('ResourceFormModal Component', () => {
     expect(expDateInput.value).toBeTruthy();
   });
 
-  it('displays department helper notice when Internal Scope is selected with an issuing unit', () => {
+  it('shows multi-department picker when Internal Scope is selected, pre-checks editing units, searches, toggles all, and validates selection', async () => {
+    const mockUnits: Unit[] = [
+      {
+        id: 10,
+        khoi: 1,
+        khoi_ten: 'Khối Kiểm soát',
+        ten: 'Ban Kiểm toán nội bộ',
+        stt_uu_tien: 1,
+        dia_chi: null,
+        dien_thoai: null,
+        email: null,
+        is_public: true,
+        ghi_chu: null,
+      },
+      {
+        id: 20,
+        khoi: 2,
+        khoi_ten: 'Khối Hỗ trợ',
+        ten: 'Phòng Nhân sự',
+        stt_uu_tien: 2,
+        dia_chi: null,
+        dien_thoai: null,
+        email: null,
+        is_public: true,
+        ghi_chu: null,
+      },
+      {
+        id: 30,
+        khoi: 2,
+        khoi_ten: 'Khối Hỗ trợ',
+        ten: 'Ban Công nghệ thông tin',
+        stt_uu_tien: 3,
+        dia_chi: null,
+        dien_thoai: null,
+        email: null,
+        is_public: true,
+        ghi_chu: null,
+      },
+    ];
+    const onSubmit = vi.fn();
+
+    render(
+      <ResourceFormModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+        categories={mockCategories}
+        types={mockTypes}
+        units={mockUnits}
+        initialData={{
+          id: 99,
+          dm_tai_lieu: 1,
+          loai_tai_lieu: [1],
+          tieu_de: 'Tài liệu nội bộ',
+          ngay_dang: '2026-01-01',
+          noi_ban_hanh: 'Ban Kiểm toán nội bộ',
+          don_vi_id: 10,
+          don_vi_hien_thi: [10, 20],
+          don_vi_hien_thi_names: ['Ban Kiểm toán nội bộ', 'Phòng Nhân sự'],
+          hieu_luc: 'CON_HIEU_LUC',
+          file_dinh_kem: '/media/test.pdf',
+          hien_thi: 'NOI_BO_PHONG_BAN',
+          can_edit: true,
+        }}
+      />
+    );
+
+    expect(screen.getByText('Chọn các phòng ban được hiển thị')).toBeInTheDocument();
+    expect(screen.getByText('2 phòng ban')).toBeInTheDocument();
+
+    const cbAudit = screen.getByRole('checkbox', { name: 'Ban Kiểm toán nội bộ' }) as HTMLInputElement;
+    const cbHr = screen.getByRole('checkbox', { name: 'Phòng Nhân sự' }) as HTMLInputElement;
+    const cbIt = screen.getByRole('checkbox', { name: 'Ban Công nghệ thông tin' }) as HTMLInputElement;
+    expect(cbAudit.checked).toBe(true);
+    expect(cbHr.checked).toBe(true);
+    expect(cbIt.checked).toBe(false);
+
+    // Lọc không dấu chỉ còn Ban Công nghệ thông tin rồi tick chọn thêm
+    const deptSearchInput = screen.getByPlaceholderText('Tìm nhanh phòng ban...');
+    fireEvent.change(deptSearchInput, { target: { value: 'cong nghe' } });
+    expect(screen.queryByRole('checkbox', { name: 'Phòng Nhân sự' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ban Công nghệ thông tin' }));
+    expect(screen.getByText('3 phòng ban')).toBeInTheDocument();
+
+    // Xóa tìm kiếm và kiểm tra nút Bỏ chọn tất cả -> báo lỗi khi Lưu nếu chưa chọn đơn vị nào
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa tìm kiếm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ chọn tất cả' }));
+    expect(screen.queryByText('3 phòng ban')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cập nhật thay đổi' }));
+    expect(screen.getByText('Vui lòng chọn ít nhất một phòng ban được hiển thị')).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    // Chọn tất cả rồi Lưu -> FormData và payload gửi đầy đủ cả 3 phòng ban
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả' }));
+    expect(screen.getByText('3 phòng ban')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cập nhật thay đổi' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    const submitArg = onSubmit.mock.calls[0][0];
+    expect(submitArg.payload.hien_thi).toBe('NOI_BO_PHONG_BAN');
+    expect(submitArg.payload.don_vi_hien_thi).toEqual([10, 20, 30]);
+    expect(submitArg.formData.getAll('don_vi_hien_thi')).toEqual(['10', '20', '30']);
+  });
+
+  it('auto-selects issuing unit when toggling Internal Scope in Add Mode and clears when switching back to All Departments', () => {
     const mockUnits: Unit[] = [
       {
         id: 10,
         khoi: 1,
         ten: 'Ban Kiểm toán nội bộ',
         stt_uu_tien: 1,
+        dia_chi: null,
+        dien_thoai: null,
+        email: null,
+        is_public: true,
+        ghi_chu: null,
+      },
+      {
+        id: 20,
+        khoi: 1,
+        ten: 'Phòng Nhân sự',
+        stt_uu_tien: 2,
         dia_chi: null,
         dien_thoai: null,
         email: null,
@@ -165,23 +281,23 @@ describe('ResourceFormModal Component', () => {
         categories={mockCategories}
         types={mockTypes}
         units={mockUnits}
-        initialData={{
-          id: 99,
-          dm_tai_lieu: 1,
-          loai_tai_lieu: [1],
-          tieu_de: 'Tài liệu nội bộ',
-          ngay_dang: '2026-01-01',
-          noi_ban_hanh: 'Ban Kiểm toán nội bộ',
-          don_vi_id: 10,
-          hieu_luc: 'CON_HIEU_LUC',
-          file_dinh_kem: '/media/test.pdf',
-          hien_thi: 'NOI_BO_PHONG_BAN',
-        }}
       />
     );
 
-    // Kiểm tra thông báo phạm vi nội bộ hiển thị đúng đơn vị ban hành
-    expect(screen.getByText(/Tài liệu chỉ hiển thị cho cán bộ nhân viên thuộc đơn vị: Ban Kiểm toán nội bộ/i)).toBeInTheDocument();
+    // Chọn Nơi ban hành là Ban Kiểm toán nội bộ
+    const authorityBtn = screen.getByRole('button', { name: /Chọn hoặc tìm kiếm phòng ban ban hành/i });
+    fireEvent.click(authorityBtn);
+    fireEvent.click(screen.getByRole('option', { name: /Ban Kiểm toán nội bộ/i }));
+
+    // Chuyển sang Nội bộ phòng ban -> tự tick sẵn Ban Kiểm toán nội bộ
+    fireEvent.click(screen.getByRole('radio', { name: 'Nội bộ phòng ban' }));
+    const cbAudit = screen.getByRole('checkbox', { name: 'Ban Kiểm toán nội bộ' }) as HTMLInputElement;
+    expect(cbAudit.checked).toBe(true);
+    expect(screen.getByText('1 phòng ban')).toBeInTheDocument();
+
+    // Chuyển lại Tất cả phòng ban -> ẩn danh sách và làm sạch lựa chọn
+    fireEvent.click(screen.getByRole('radio', { name: 'Tất cả phòng ban' }));
+    expect(screen.queryByText('Chọn các phòng ban được hiển thị')).not.toBeInTheDocument();
   });
 
   it('formats posted date (ngay_dang) as dd/mm/yyyy in read-only input', () => {

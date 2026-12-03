@@ -772,6 +772,18 @@ CREATE TABLE records_chitiettailieu_loaitailieu (
     )
 );
 
+-- Phòng ban được phép xem tài liệu nội bộ (M2M khi hien_thi = 'NOI_BO_PHONG_BAN')
+CREATE TABLE records_chitiettailieu_donvi (
+    chitiettailieu_id BIGINT NOT NULL REFERENCES records_chitiettailieu (id) ON DELETE CASCADE,
+    donvi_id BIGINT NOT NULL REFERENCES organizations_donvi (id) ON DELETE RESTRICT,
+    PRIMARY KEY (
+        chitiettailieu_id,
+        donvi_id
+    )
+);
+
+CREATE INDEX idx_chitiettailieu_donvi_unit ON records_chitiettailieu_donvi (donvi_id);
+
 -- Tệp đính kèm Chi tiết tài liệu (1-N, Hướng A theo Thầy Duy chốt)
 CREATE TABLE records_chitiettailieu_attachment (
     id BIGSERIAL PRIMARY KEY,
@@ -3140,12 +3152,35 @@ CREATE VIEW ai_tailieu WITH (security_barrier) AS
                   OR (
                       t.hien_thi::text = 'NOI_BO_PHONG_BAN'
                       AND (
-                          t.don_vi_id = e.don_vi_id
-                          OR EXISTS (
+                          EXISTS (
                               SELECT 1
-                              FROM accounts_employee_assignment a
-                              WHERE a.employee_id = e.id
-                                AND a.don_vi_id = t.don_vi_id
+                              FROM records_chitiettailieu_donvi td
+                              WHERE td.chitiettailieu_id = t.id
+                                AND (
+                                    td.donvi_id = e.don_vi_id
+                                    OR EXISTS (
+                                        SELECT 1
+                                        FROM accounts_employee_assignment a
+                                        WHERE a.employee_id = e.id
+                                          AND a.don_vi_id = td.donvi_id
+                                    )
+                                )
+                          )
+                          OR (
+                              NOT EXISTS (
+                                  SELECT 1
+                                  FROM records_chitiettailieu_donvi td_any
+                                  WHERE td_any.chitiettailieu_id = t.id
+                              )
+                              AND (
+                                  t.don_vi_id = e.don_vi_id
+                                  OR EXISTS (
+                                      SELECT 1
+                                      FROM accounts_employee_assignment a
+                                      WHERE a.employee_id = e.id
+                                        AND a.don_vi_id = t.don_vi_id
+                                  )
+                              )
                           )
                       )
                   )
@@ -3169,7 +3204,7 @@ BEGIN
         -- granting the view-only contract.
         REVOKE SELECT (id, don_vi_id, is_active, trang_thai, is_superuser) ON accounts_employee FROM qlvb_readonly;
         REVOKE SELECT (id, ten) ON organizations_donvi FROM qlvb_readonly;
-        REVOKE SELECT ON accounts_employee, organizations_donvi, records_chitiettailieu FROM qlvb_readonly;
+        REVOKE SELECT ON accounts_employee, organizations_donvi, records_chitiettailieu, records_chitiettailieu_donvi FROM qlvb_readonly;
         REVOKE SELECT ON
             ai_vanbanden_nguoinhan,
             ai_vanbanden_donvinhan,
