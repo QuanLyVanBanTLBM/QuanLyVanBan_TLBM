@@ -513,7 +513,8 @@ class ExcelAutoHierarchyAndValidationTests(TestCase):
         self.assertIn("Ngày hết hiệu lực", headers)
         self.assertIn("Đơn vị nhận / chủ trì", headers)
         self.assertIn("Cán bộ nhận / xử lý", headers)
-        self.assertEqual(len(headers), 20)
+        self.assertIn("Quan trọng", headers)
+        self.assertEqual(len(headers), 21)
 
         nam_col_idx = headers.index("Năm") + 1
         het_col_idx = headers.index("Ngày hết hiệu lực") + 1

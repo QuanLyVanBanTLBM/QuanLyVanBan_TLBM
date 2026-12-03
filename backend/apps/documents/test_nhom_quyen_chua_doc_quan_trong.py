@@ -1,7 +1,7 @@
 import shutil
 import tempfile
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
+from django.contrib.auth.models import Group, Permission
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -95,10 +95,11 @@ class DocumentIssue869FeaturesTests(TestCase):
             if perm:
                 self.hieu_luc_only_user.user_permissions.add(perm)
 
-        self.grp_ban_giam_doc = GroupInfo.objects.create(
+        self.grp_info = GroupInfo.objects.create(
             name="Ban Giám đốc 869",
             ma_nhom_quyen="BGD_869",
         )
+        self.grp_ban_giam_doc = Group.objects.get(pk=self.grp_info.pk)
         self.group_member.groups.add(self.grp_ban_giam_doc)
 
     # ── 1. Endpoint recipient-groups & dynamic sync ────────────────────
