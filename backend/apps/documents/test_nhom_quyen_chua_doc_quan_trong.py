@@ -161,10 +161,14 @@ class DocumentIssue869FeaturesTests(TestCase):
         doc_di.nhom_quyen.add(self.grp_ban_giam_doc)
 
         for doc, doc_type in ((doc_den, "vanbanden"), (doc_di, "vanbandi")):
-            # Người tạo, người nhận trực tiếp, thành viên nhóm quyền, admin đều thấy được
-            for allowed_user in (self.admin, self.creator, self.direct_recipient, self.group_member):
+            # Người tạo, người nhận trực tiếp và thành viên nhóm quyền đều thấy được
+            for allowed_user in (self.creator, self.direct_recipient, self.group_member):
                 self.assertTrue(la_nguoi_xem_duoc(allowed_user, doc))
                 self.assertTrue(van_ban_xem_duoc(allowed_user, doc_type).filter(pk=doc.pk).exists())
+
+            # Tuyệt đối không ngoại lệ cho superuser khi không phải người tạo / người nhận / thành viên nhóm quyền
+            self.assertFalse(la_nguoi_xem_duoc(self.admin, doc))
+            self.assertFalse(van_ban_xem_duoc(self.admin, doc_type).filter(pk=doc.pk).exists())
 
             # Người ngoài KHÔNG thấy và nhận 404 Masking + ghi BI_TU_CHOI
             self.assertFalse(la_nguoi_xem_duoc(self.outsider, doc))
@@ -250,7 +254,7 @@ class DocumentIssue869FeaturesTests(TestCase):
         # Người tạo mặc định is_read = True
         creator_client = APIClient()
         creator_client.force_authenticate(user=self.creator)
-        creator_list = creator_client.get("/api/documents/?loai=DEN&pham_vi=ALL")
+        creator_list = creator_client.get("/api/documents/?loai=DEN&q=READ&page_size=50")
         self.assertEqual(creator_list.status_code, 200)
         creator_map = {item["id"]: item["is_read"] for item in creator_list.data["results"]}
         self.assertTrue(creator_map[doc_noibo.id])
@@ -259,7 +263,7 @@ class DocumentIssue869FeaturesTests(TestCase):
         # Thành viên nhóm quyền chưa đọc cả 2 văn bản -> is_read = False
         member_client = APIClient()
         member_client.force_authenticate(user=self.group_member)
-        before_list = member_client.get("/api/documents/?loai=DEN&pham_vi=ALL")
+        before_list = member_client.get("/api/documents/?loai=DEN&q=READ&page_size=50")
         self.assertEqual(before_list.status_code, 200)
         before_map = {item["id"]: item["is_read"] for item in before_list.data["results"]}
         self.assertFalse(before_map[doc_noibo.id])
@@ -281,7 +285,7 @@ class DocumentIssue869FeaturesTests(TestCase):
                 user=self.group_member,
             ).exists()
         )
-        after_list = member_client.get("/api/documents/?loai=DEN&pham_vi=ALL")
+        after_list = member_client.get("/api/documents/?loai=DEN&q=READ&page_size=50")
         after_map = {item["id"]: item["is_read"] for item in after_list.data["results"]}
         self.assertTrue(after_map[doc_noibo.id])
         self.assertTrue(after_map[doc_hanche.id])
