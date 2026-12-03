@@ -392,21 +392,28 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
             ) : (
               /* Danh sách văn bản */
               documents.map((doc, index) => {
-                const isExpired = doc.hieu_luc === 'HET_HIEU_LUC';
+                const isExpired = doc.hieu_luc === 'HET_HIEU_LUC' || doc.hieu_luc === 'HET_VA_THAY_THE';
+                const isImportant = Boolean(doc.quan_trong);
                 const isActiveRow = activeMenuId === doc.id;
                 const isNearBottom = documents.length >= 5 && index >= documents.length - 2 && index >= 3;
                 const { canView, canEdit, canDelete, canViewHistory, isOnlyHieuLuc } = getDocPermissions(doc);
+                const isUnread = doc.is_read === false && canView;
 
-                // Tông màu hàng theo yêu cầu:
-                // - Toàn bộ hàng trắng đồng nhất, di chuột vào sáng trắng/xám nhẹ
-                // - Trừ văn bản hết hiệu lực để màu xám cho dễ nhận biết
-                const rowHighlightClass = isExpired
+                // Tông màu hàng theo thứ tự ưu tiên:
+                // 1. Văn bản quan trọng -> tông nền đỏ (giữ nguyên cả khi đã hết hiệu lực vì vẫn còn nhãn Hết hiệu lực)
+                // 2. Văn bản không quan trọng nhưng đã hết hiệu lực -> tông nền xám
+                // 3. Mặc định -> nền trắng/surface
+                const rowHighlightClass = isImportant
+                  ? 'bg-rose-50/90 dark:bg-rose-950/35 hover:bg-rose-100/90 dark:hover:bg-rose-900/45 hover:shadow-[0_6px_20px_rgba(225,29,72,0.12)] dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.5)] hover:-translate-y-[1.5px] hover:relative hover:z-20'
+                  : isExpired
                   ? 'bg-slate-100/90 dark:bg-slate-800/40 text-muted hover:bg-slate-200/90 hover:shadow-md hover:relative hover:z-20 hover:-translate-y-[1px]'
                   : 'bg-white dark:bg-surface hover:bg-blue-50/80 dark:hover:bg-slate-800/80 hover:shadow-[0_6px_20px_rgba(37,99,235,0.09)] dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.5)] hover:-translate-y-[1.5px] hover:relative hover:z-20';
 
                 return (
                   <tr
                     key={doc.id}
+                    data-important={isImportant ? 'true' : 'false'}
+                    data-unread={isUnread ? 'true' : 'false'}
                     onClick={() => {
                       if (canView) onViewDetail(doc.id);
                     }}
@@ -423,7 +430,17 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                     {/* 2. Số, ký hiệu */}
                     <td className="px-4 py-3.5 font-semibold text-main whitespace-nowrap text-sm">
                       <div className="flex flex-col items-start gap-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {isUnread && (
+                            <span
+                              data-testid={`unread-indicator-${doc.id}`}
+                              className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary/15 text-primary border border-primary/30 shrink-0"
+                              title={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
+                              aria-label={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
+                            >
+                              <i className="fa-solid fa-envelope text-[10px]" />
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={(e) => {
@@ -433,12 +450,21 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                                 e.stopPropagation();
                               }
                             }}
-                            className={`text-left font-semibold ${canView ? 'text-main group-hover:text-primary cursor-pointer' : 'text-muted cursor-default'} transition-colors flex items-center gap-1.5`}
+                            className={`text-left ${isUnread ? 'font-bold' : 'font-semibold'} ${canView ? 'text-main group-hover:text-primary cursor-pointer' : 'text-muted cursor-default'} transition-colors flex items-center gap-1.5`}
                             title={canView ? (t('documents_ui.table.clickDocToView') || 'Bấm để xem chi tiết văn bản') : (t('documents_ui.table.noViewPermission') || 'Bạn không có quyền xem chi tiết văn bản này')}
                           >
                             <i className={`fa-solid fa-file-contract ${canView ? 'text-primary/70 group-hover:text-primary group-hover:scale-110' : 'text-muted'} text-xs shrink-0 transition-transform duration-150`} />
                             <span>{doc.so_hieu}</span>
                           </button>
+                          {isImportant && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-rose-600/15 text-rose-700 dark:text-rose-300 border border-rose-500/35 shrink-0 cursor-default"
+                              title={t('documents_ui.table.importantTooltip') || 'Văn bản quan trọng'}
+                            >
+                              <i className="fa-solid fa-star text-[10px] text-rose-600 dark:text-rose-400" />
+                              <span>{t('documents_ui.table.importantBadge') || 'Quan trọng'}</span>
+                            </span>
+                          )}
                           {doc.pham_vi === 'HAN_CHE' && (
                             <span
                               className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25 shrink-0 transition-all duration-150 hover:-translate-y-[0.5px] hover:shadow-xs cursor-default"
@@ -483,7 +509,7 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                     {/* 4. Trích yếu nội dung */}
                     <td className="px-4 py-3.5">
                       <div
-                        className="line-clamp-2 text-main group-hover:text-primary dark:group-hover:text-blue-300 text-sm leading-relaxed transition-colors"
+                        className={`line-clamp-2 ${isUnread ? 'font-semibold text-main' : 'text-main'} group-hover:text-primary dark:group-hover:text-blue-300 text-sm leading-relaxed transition-colors`}
                         title={doc.trich_yeu}
                       >
                         {doc.trich_yeu}
@@ -734,17 +760,23 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
           </div>
         ) : (
           documents.map((doc, index) => {
-            const isExpired = doc.hieu_luc === 'HET_HIEU_LUC';
+            const isExpired = doc.hieu_luc === 'HET_HIEU_LUC' || doc.hieu_luc === 'HET_VA_THAY_THE';
+            const isImportant = Boolean(doc.quan_trong);
             const { canView, canEdit, canDelete, canViewHistory, isOnlyHieuLuc } = getDocPermissions(doc);
+            const isUnread = doc.is_read === false && canView;
 
             return (
               <div
                 key={`mobile-${doc.id}`}
+                data-important={isImportant ? 'true' : 'false'}
+                data-unread={isUnread ? 'true' : 'false'}
                 onClick={() => {
                   if (canView) onViewDetail(doc.id);
                 }}
                 className={`border rounded-xl p-3.5 shadow-sm transition-all ${canView ? 'cursor-pointer hover:border-primary/50' : 'cursor-default'} ${
-                  isExpired
+                  isImportant
+                    ? 'bg-rose-50/90 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800/60'
+                    : isExpired
                     ? 'bg-slate-50/90 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/60'
                     : 'bg-white dark:bg-surface border-border-subtle'
                 }`}
@@ -772,9 +804,28 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                         </>
                       );
                     })()}
-                    <span className="text-sm font-semibold text-main truncate hover:text-primary">
+                    {isUnread && (
+                      <span
+                        data-testid={`unread-indicator-mobile-${doc.id}`}
+                        className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary/15 text-primary border border-primary/30 shrink-0"
+                        title={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
+                        aria-label={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
+                      >
+                        <i className="fa-solid fa-envelope text-[10px]" />
+                      </span>
+                    )}
+                    <span className={`text-sm ${isUnread ? 'font-bold' : 'font-semibold'} text-main truncate hover:text-primary`}>
                       {doc.so_hieu}
                     </span>
+                    {isImportant && (
+                      <span
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.2 rounded bg-rose-600/15 text-rose-700 dark:text-rose-300 border border-rose-500/35"
+                        title={t('documents_ui.table.importantTooltip') || 'Văn bản quan trọng'}
+                      >
+                        <i className="fa-solid fa-star text-[9px]" />
+                        {t('documents_ui.table.importantBadge') || 'Quan trọng'}
+                      </span>
+                    )}
                     {doc.pham_vi === 'HAN_CHE' && (
                       <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25">
                         <i className="fa-solid fa-shield-halved text-[9px]" />
@@ -807,7 +858,7 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                 </div>
 
                 {/* Trích yếu */}
-                <p className="text-xs text-main font-medium line-clamp-3 leading-relaxed mt-2" title={doc.trich_yeu}>
+                <p className={`text-xs text-main ${isUnread ? 'font-bold' : 'font-medium'} line-clamp-3 leading-relaxed mt-2`} title={doc.trich_yeu}>
                   {doc.trich_yeu}
                 </p>
 

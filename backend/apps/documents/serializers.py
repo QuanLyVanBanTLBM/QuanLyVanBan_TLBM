@@ -8,6 +8,7 @@ Hỗ trợ:
 """
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.db import models
 from django.utils import timezone
 from rest_framework import serializers
@@ -21,14 +22,17 @@ from .models import (
     PhamVi,
     VanBanDen,
     VanBanDenAttachment,
+    VanBanDenNhomQuyen,
     VanBanDi,
     VanBanDiAttachment,
+    VanBanDiNhomQuyen,
     VanBanMat,
     VanBanMatAttachment,
     DocumentViewLog,
     DocumentAccessLog,
     Folder,
     FolderFile,
+    canonical_document_kind,
     get_document_model,
 )
 
@@ -46,6 +50,60 @@ class TolerantPrimaryKeyRelatedField(serializers.PrimaryKeyRelatedField):
             return super().to_internal_value(data)
         except serializers.ValidationError:
             return None
+
+
+class GroupPrimaryKeyRelatedField(serializers.PrimaryKeyRelatedField):
+    """
+    Trường chọn Nhóm quyền (auth_group):
+    - Bỏ qua chuỗi rỗng "" khi FormData gửi danh sách rỗng để xóa hết nhóm quyền.
+    - Từ chối (ValidationError) nếu truyền ID nhóm quyền không tồn tại trong DB.
+    """
+
+    def to_internal_value(self, data):
+        if data is None or (isinstance(data, str) and not data.strip()):
+            return None
+        return super().to_internal_value(data)
+
+
+def _compute_is_read(obj, context):
+    """Trả về True nếu người dùng hiện tại là người tạo hoặc đã xem văn bản (có trong DocumentViewLog)."""
+    request = context.get("request") if context else None
+    user = getattr(request, "user", None) if request else None
+    if not user or not user.is_authenticated:
+        return True
+    if getattr(obj, "nguoi_tao_id", None) == user.pk:
+        return True
+    read_doc_ids = context.get("read_doc_ids") if context else None
+    if read_doc_ids is not None:
+        return obj.pk in read_doc_ids
+    doc_kind = canonical_document_kind(getattr(obj, "document_kind", "vanbanden"))
+    return DocumentViewLog.objects.filter(
+        document_type=doc_kind,
+        document_id=obj.pk,
+        user=user,
+    ).exists()
+
+
+def _serialize_nhom_quyen_list(obj):
+    """Trả danh sách nhóm quyền được gán cho văn bản hạn chế [{id, name, ma_nhom_quyen}]."""
+    if not hasattr(obj, "nhom_quyen"):
+        return []
+    group_ids = list(obj.nhom_quyen.values_list("id", flat=True))
+    if not group_ids:
+        return []
+    try:
+        from authorization.models import GroupInfo
+
+        return list(
+            GroupInfo.objects.filter(id__in=group_ids)
+            .order_by("name")
+            .values("id", "name", "ma_nhom_quyen")
+        )
+    except Exception:
+        return [
+            {"id": g.id, "name": g.name, "ma_nhom_quyen": None}
+            for g in obj.nhom_quyen.order_by("name")
+        ]
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -193,6 +251,8 @@ class DocumentListSerializer(serializers.Serializer):
     danh_muc_ho_so = serializers.SerializerMethodField()
     ten_loai_van_ban = serializers.SerializerMethodField()
     hien_thi = serializers.BooleanField(read_only=True)
+    quan_trong = serializers.BooleanField(read_only=True, default=False)
+    is_read = serializers.SerializerMethodField()
     nguoi_tao_name = serializers.SerializerMethodField()
     nguoi_tao_username = serializers.CharField(source="nguoi_tao.username", read_only=True, default=None)
     can_view = serializers.SerializerMethodField()
@@ -270,6 +330,9 @@ class DocumentListSerializer(serializers.Serializer):
             return 1
         # Với Văn bản Đến và Văn bản Đi: Giữ nguyên 100% logic cũ, lấy trực tiếp trường so_thu_tu có sẵn
         return getattr(obj, "so_thu_tu", None)
+
+    def get_is_read(self, obj):
+        return _compute_is_read(obj, self.context)
 
     def get_can_view(self, obj):
         request = self.context.get("request")
@@ -421,6 +484,8 @@ class DocumentDetailSerializer(serializers.Serializer):
     ghi_chu = serializers.CharField(read_only=True, default="")
     hien_thi = serializers.BooleanField(read_only=True)
     gui_mail_toan_he_thong = serializers.BooleanField(read_only=True)
+    quan_trong = serializers.BooleanField(read_only=True, default=False)
+    is_read = serializers.SerializerMethodField()
     attachments = serializers.SerializerMethodField()
     nguoi_tao_name = serializers.SerializerMethodField()
     nguoi_tao_username = serializers.CharField(source="nguoi_tao.username", read_only=True, default=None)
@@ -432,6 +497,8 @@ class DocumentDetailSerializer(serializers.Serializer):
     can_view_read_log = serializers.SerializerMethodField()
     can_send_mail_all = serializers.SerializerMethodField()
     nguoi_nhan_list = serializers.SerializerMethodField()
+    nhom_quyen = serializers.SerializerMethodField()
+    nhom_quyen_list = serializers.SerializerMethodField()
     don_vi_nhan = serializers.SerializerMethodField()
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
@@ -516,6 +583,9 @@ class DocumentDetailSerializer(serializers.Serializer):
                 return qs.filter(id__lte=obj.id).count() or 1
             return 1
         return getattr(obj, "so_thu_tu", None)
+
+    def get_is_read(self, obj):
+        return _compute_is_read(obj, self.context)
 
     def get_can_view(self, obj):
         request = self.context.get("request")
@@ -604,6 +674,14 @@ class DocumentDetailSerializer(serializers.Serializer):
             full_name = obj.nguoi_tao.get_full_name()
             return full_name if full_name else obj.nguoi_tao.username
         return None
+
+    def get_nhom_quyen(self, obj):
+        if hasattr(obj, "nhom_quyen"):
+            return list(obj.nhom_quyen.values_list("id", flat=True))
+        return []
+
+    def get_nhom_quyen_list(self, obj):
+        return _serialize_nhom_quyen_list(obj)
 
     def get_nguoi_nhan_list(self, obj):
         if hasattr(obj, "nguoi_nhan"):
@@ -707,15 +785,24 @@ class DocumentCreateUpdateSerializer(serializers.Serializer):
     pham_vi = serializers.ChoiceField(choices=PhamVi.choices, default=PhamVi.NOI_BO, required=False)
     hien_thi = serializers.BooleanField(default=True)
     gui_mail_toan_he_thong = serializers.BooleanField(default=False)
+    quan_trong = serializers.BooleanField(default=False, required=False)
     don_vi_nhan = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
     nguoi_nhan = TolerantPrimaryKeyRelatedField(
         many=True,
         queryset=User.objects.all(),
         required=False,
     )
+    nhom_quyen = GroupPrimaryKeyRelatedField(
+        many=True,
+        queryset=Group.objects.all(),
+        required=False,
+    )
 
     def validate_nguoi_nhan(self, value):
         return [u for u in value if u is not None]
+
+    def validate_nhom_quyen(self, value):
+        return [g for g in value if g is not None]
 
     def validate(self, attrs):
         loai = attrs.get("loai") or (getattr(self.instance, "loai", None) if self.instance else LoaiVanBan.DEN)
@@ -902,6 +989,12 @@ class DocumentCreateUpdateSerializer(serializers.Serializer):
                     raise serializers.ValidationError(
                         {"nguoi_nhan": "Khi chuyển sang phạm vi Hạn chế, bắt buộc phải chọn ít nhất một người nhận."}
                     )
+        else:
+            # Phạm vi Nội bộ: không cho phép gán nhóm quyền phân phối văn bản hạn chế
+            if attrs.get("nhom_quyen"):
+                raise serializers.ValidationError(
+                    {"nhom_quyen": "Phân phối theo nhóm quyền chỉ áp dụng cho văn bản phạm vi Hạn chế."}
+                )
 
         return attrs
 
@@ -1055,6 +1148,7 @@ class DocumentCreateUpdateSerializer(serializers.Serializer):
 
         don_vi_nhan = validated_data.pop("don_vi_nhan", None)
         nguoi_nhan = validated_data.pop("nguoi_nhan", [])
+        nhom_quyen = validated_data.pop("nhom_quyen", [])
         danh_muc_ho_so = validated_data.pop("danh_muc_ho_so", None)
         ten_loai_van_ban = validated_data.pop("ten_loai_van_ban", None)
         loai = validated_data.pop("loai", LoaiVanBan.DEN)
@@ -1116,6 +1210,9 @@ class DocumentCreateUpdateSerializer(serializers.Serializer):
         if nguoi_nhan:
             instance.nguoi_nhan.set(nguoi_nhan)
 
+        if nhom_quyen and (getattr(instance, "pham_vi", None) == PhamVi.HAN_CHE or loai == LoaiVanBan.MAT):
+            instance.nhom_quyen.set(nhom_quyen)
+
         # Ghi log THEM_NGUOI_XEM ban đầu cho văn bản hạn chế
         if getattr(instance, "pham_vi", None) == PhamVi.HAN_CHE or loai == LoaiVanBan.MAT:
             creator = validated_data.get("nguoi_tao") or getattr(instance, "nguoi_tao", None)
@@ -1139,6 +1236,7 @@ class DocumentCreateUpdateSerializer(serializers.Serializer):
 
         don_vi_nhan = validated_data.pop("don_vi_nhan", None)
         nguoi_nhan = validated_data.pop("nguoi_nhan", None)
+        nhom_quyen = validated_data.pop("nhom_quyen", None)
         danh_muc_ho_so = validated_data.pop("danh_muc_ho_so", None)
         ten_loai_van_ban = validated_data.pop("ten_loai_van_ban", None)
         noi_ban_hanh = validated_data.pop("noi_ban_hanh", None) if getattr(instance, "document_kind", "") == "vanbandi" else None
@@ -1212,6 +1310,9 @@ class DocumentCreateUpdateSerializer(serializers.Serializer):
             else:
                 instance.nguoi_nhan.set(nguoi_nhan)
 
+        if nhom_quyen is not None and (getattr(instance, "pham_vi", None) == PhamVi.HAN_CHE or getattr(instance, "loai", None) == "MAT"):
+            instance.nhom_quyen.set(nhom_quyen)
+
         if instance.link_thay_the:
             from .services import sync_replacement_document
             sync_replacement_document(instance)
@@ -1245,7 +1346,15 @@ def _validate_replacement_link(attrs, instance=None):
 class VanBanDenSerializer(serializers.ModelSerializer):
     loai_display = serializers.CharField(source="get_loai_display", read_only=True)
     hieu_luc_display = serializers.CharField(source="get_hieu_luc_display", read_only=True)
+    is_read = serializers.SerializerMethodField()
+    nhom_quyen_list = serializers.SerializerMethodField()
     attachments = serializers.SerializerMethodField()
+
+    def get_is_read(self, obj):
+        return _compute_is_read(obj, self.context)
+
+    def get_nhom_quyen_list(self, obj):
+        return _serialize_nhom_quyen_list(obj)
 
     def get_attachments(self, obj):
         if hasattr(obj, "attachments"):
@@ -1257,6 +1366,11 @@ class VanBanDenSerializer(serializers.ModelSerializer):
         _validate_replacement_link(attrs, self.instance)
         _validate_hieu_luc_permission(attrs, instance=self.instance, request=self.context.get("request"), loai="DEN")
         _validate_send_mail_permission(attrs, instance=self.instance, request=self.context.get("request"), loai="DEN")
+        effective_pham_vi = attrs.get("pham_vi", getattr(self.instance, "pham_vi", PhamVi.NOI_BO))
+        if effective_pham_vi != PhamVi.HAN_CHE and attrs.get("nhom_quyen"):
+            raise serializers.ValidationError({
+                "nhom_quyen": "Chỉ văn bản Hạn chế mới được phép gán nhóm quyền được xem."
+            })
         return attrs
 
     def update(self, instance, validated_data):
@@ -1273,7 +1387,15 @@ class VanBanDenSerializer(serializers.ModelSerializer):
 class VanBanDiSerializer(serializers.ModelSerializer):
     loai_display = serializers.CharField(source="get_loai_display", read_only=True)
     hieu_luc_display = serializers.CharField(source="get_hieu_luc_display", read_only=True)
+    is_read = serializers.SerializerMethodField()
+    nhom_quyen_list = serializers.SerializerMethodField()
     attachments = serializers.SerializerMethodField()
+
+    def get_is_read(self, obj):
+        return _compute_is_read(obj, self.context)
+
+    def get_nhom_quyen_list(self, obj):
+        return _serialize_nhom_quyen_list(obj)
 
     def get_attachments(self, obj):
         if hasattr(obj, "attachments"):
@@ -1285,6 +1407,11 @@ class VanBanDiSerializer(serializers.ModelSerializer):
         _validate_replacement_link(attrs, self.instance)
         _validate_hieu_luc_permission(attrs, instance=self.instance, request=self.context.get("request"), loai="DI")
         _validate_send_mail_permission(attrs, instance=self.instance, request=self.context.get("request"), loai="DI")
+        effective_pham_vi = attrs.get("pham_vi", getattr(self.instance, "pham_vi", PhamVi.NOI_BO))
+        if effective_pham_vi != PhamVi.HAN_CHE and attrs.get("nhom_quyen"):
+            raise serializers.ValidationError({
+                "nhom_quyen": "Chỉ văn bản Hạn chế mới được phép gán nhóm quyền được xem."
+            })
         return attrs
 
     def update(self, instance, validated_data):

@@ -154,6 +154,7 @@ class ExcelAutoHierarchyAndValidationTests(TestCase):
             "Tệp đính kèm",
             "Link văn bản thay thế",
             "Ghi chú",
+            "Quan trọng",
         ]
 
         for loai, pham_vi, expected_title in templates_to_test:
@@ -164,15 +165,25 @@ class ExcelAutoHierarchyAndValidationTests(TestCase):
             self.assertEqual(ws.title, expected_title)
             headers = [cell.value for cell in ws[1] if cell.value]
 
-            self.assertEqual(len(headers), 18, f"Template {loai}-{pham_vi} phải có đúng 18 cột (thực tế: {len(headers)})")
+            expected_len = 20 if pham_vi == "HAN_CHE" else 19
+            self.assertEqual(
+                len(headers),
+                expected_len,
+                f"Template {loai}-{pham_vi} phải có đúng {expected_len} cột (thực tế: {len(headers)})",
+            )
             self.assertEqual(headers[0], "Năm", f"Cột đầu tiên của {loai}-{pham_vi} phải là 'Năm'")
             self.assertEqual(headers[1], "Số, ký hiệu VB", f"Cột thứ 2 của {loai}-{pham_vi} phải là 'Số, ký hiệu VB'")
 
             for col in expected_cols:
                 self.assertIn(col, headers, f"Thiếu cột '{col}' trong template {loai}-{pham_vi}")
 
+            if pham_vi == "HAN_CHE":
+                self.assertIn("Nhóm quyền", headers, f"Template {loai}-HAN_CHE phải có cột 'Nhóm quyền'")
+            else:
+                self.assertNotIn("Nhóm quyền", headers, f"Template {loai}-NOI_BO không được có cột 'Nhóm quyền'")
+
             # Kiểm tra tooltip comment cho các cột quan trọng
-            for col_name in [
+            tooltip_cols = [
                 "Năm",
                 "Danh mục hồ sơ (Số ký hiệu)",
                 "Loại văn bản",
@@ -182,7 +193,11 @@ class ExcelAutoHierarchyAndValidationTests(TestCase):
                 "Chức vụ",
                 "Tệp đính kèm",
                 "Ngày hết hiệu lực",
-            ]:
+                "Quan trọng",
+            ]
+            if pham_vi == "HAN_CHE":
+                tooltip_cols.append("Nhóm quyền")
+            for col_name in tooltip_cols:
                 col_idx = headers.index(col_name) + 1
                 cell = ws.cell(row=1, column=col_idx)
                 self.assertIsNotNone(cell.comment, f"Cột '{col_name}' thiếu tooltip comment trong {loai}-{pham_vi}")
@@ -733,3 +748,143 @@ class ExcelAutoHierarchyAndValidationTests(TestCase):
             res_bad = import_from_excel(self._to_stream(wb_bad), "DI", self.admin, pham_vi="NOI_BO")
             self.assertEqual(res_bad["created"], 0, (bad_year, res_bad))
             self.assertTrue(any("Năm" in e["message"] for e in res_bad["errors"]), (bad_year, res_bad))
+
+    def test_11_excel_quan_trong_column_import_export_and_fail_fast(self):
+        """Kiểm tra cột 'Quan trọng': để trống -> False, 'Quan trọng' -> True, 'Không quan trọng' -> False, sai chuỗi -> chặn Fail-Fast."""
+        wb = openpyxl.load_workbook(generate_excel_template("DEN", "NOI_BO"))
+        ws = wb.active
+        ws.append([
+            2026, "QT-BLANK/2026", "Nội bộ", "15/10/2026 08:00:00", "15/10/2026",
+            "Văn bản để trống cột quan trọng", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
+            "", "", "Nguyễn Văn A", "Giám đốc", "Còn hiệu lực", "", "qt1.pdf", "", "", "",
+        ])
+        ws.append([
+            2026, "QT-TRUE/2026", "Nội bộ", "15/10/2026 08:05:00", "15/10/2026",
+            "Văn bản đánh dấu quan trọng", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
+            "", "", "Nguyễn Văn A", "Giám đốc", "Còn hiệu lực", "", "qt2.pdf", "", "", "Quan trọng",
+        ])
+        ws.append([
+            2026, "QT-FALSE/2026", "Nội bộ", "15/10/2026 08:10:00", "15/10/2026",
+            "Văn bản ghi rõ không quan trọng", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
+            "", "", "Nguyễn Văn A", "Giám đốc", "Còn hiệu lực", "", "qt3.pdf", "", "", "Không quan trọng",
+        ])
+
+        res = import_from_excel(self._to_stream(wb), "DEN", self.admin, pham_vi="NOI_BO")
+        self.assertEqual(res["created"], 3, res)
+        self.assertFalse(VanBanDen.objects.get(so_hieu="QT-BLANK/2026").quan_trong)
+        self.assertTrue(VanBanDen.objects.get(so_hieu="QT-TRUE/2026").quan_trong)
+        self.assertFalse(VanBanDen.objects.get(so_hieu="QT-FALSE/2026").quan_trong)
+
+        # Kiểm tra Fail-Fast khi nhập sai giá trị cột Quan trọng
+        wb_bad = openpyxl.load_workbook(generate_excel_template("DEN", "NOI_BO"))
+        wb_bad.active.append([
+            2026, "QT-ERR/2026", "Nội bộ", "15/10/2026 08:15:00", "15/10/2026",
+            "Sai giá trị quan trọng", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
+            "", "", "Nguyễn Văn A", "Giám đốc", "Còn hiệu lực", "", "qt_err.pdf", "", "", "Rất khẩn cấp",
+        ])
+        res_bad = import_from_excel(self._to_stream(wb_bad), "DEN", self.admin, pham_vi="NOI_BO")
+        self.assertEqual(res_bad["created"], 0, res_bad)
+        self.assertTrue(any("Quan trọng" in e["message"] for e in res_bad["errors"]), res_bad)
+
+        # Kiểm tra xuất Excel có cột 'Quan trọng' với đúng nhãn
+        exported = export_to_excel(
+            VanBanDen.objects.filter(so_hieu__in=["QT-TRUE/2026", "QT-FALSE/2026"]).order_by("so_hieu"),
+            "DEN",
+            pham_vi="NOI_BO",
+        )
+        ewb = openpyxl.load_workbook(exported)
+        ews = ewb.active
+        eheaders = [c.value for c in ews[1] if c.value]
+        self.assertIn("Quan trọng", eheaders)
+        self.assertNotIn("Nhóm quyền", eheaders)
+        qt_col = eheaders.index("Quan trọng") + 1
+        so_col = eheaders.index("Số, ký hiệu VB") + 1
+        exported_map = {ews.cell(row=r, column=so_col).value: ews.cell(row=r, column=qt_col).value for r in range(2, ews.max_row + 1)}
+        self.assertEqual(exported_map["QT-TRUE/2026"], "Quan trọng")
+        self.assertEqual(exported_map["QT-FALSE/2026"], "Không quan trọng")
+
+    def test_12_excel_nhom_quyen_han_che_fail_fast_and_dynamic_sync(self):
+        """Cột 'Nhóm quyền' cho VB Hạn chế: trống OK, sai tên -> Fail-Fast, tạo mới trong auth_group -> import thành công; VB Nội bộ cấm nhập."""
+        from authorization.models import GroupInfo
+
+        # 1. Để trống cột Nhóm quyền cho VB hạn chế (đủ đơn vị nhận + cán bộ) -> thành công
+        wb_empty = openpyxl.load_workbook(generate_excel_template("DEN", "HAN_CHE"))
+        wb_empty.active.append([
+            2026, "HC-NQ-EMPTY/2026", "Hạn chế", "15/10/2026 09:00:00", "15/10/2026",
+            "VB hạn chế không gán nhóm quyền", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
+            "Ban công nghệ thông tin", "chuyenvien_cntt", "Nguyễn Văn A", "Giám đốc",
+            "Còn hiệu lực", "", "hc1.pdf", "", "", "Quan trọng", "",
+        ])
+        res_empty = import_from_excel(self._to_stream(wb_empty), "DEN", self.admin, pham_vi="HAN_CHE")
+        self.assertEqual(res_empty["created"], 1, res_empty)
+        doc_empty = VanBanDen.objects.get(so_hieu="HC-NQ-EMPTY/2026")
+        self.assertTrue(doc_empty.quan_trong)
+        self.assertEqual(doc_empty.nhom_quyen.count(), 0)
+
+        # 2. Nhập tên nhóm quyền chưa tồn tại -> Fail-Fast chặn toàn bộ file
+        wb_missing = openpyxl.load_workbook(generate_excel_template("DI", "HAN_CHE"))
+        wb_missing.active.append([
+            2026, "HC-NQ-MISS/2026", "Hạn chế", "15/10/2026", "15/10/2026",
+            "VB hạn chế gán nhóm chưa tồn tại", "HS-HCQT", "Công văn", "Ban công nghệ thông tin",
+            "Ban công nghệ thông tin", "chuyenvien_cntt", "Nguyễn Văn A", "Giám đốc",
+            "Còn hiệu lực", "", "hc2.pdf", "", "", "", "Nhóm Kiểm Toán Đặc Biệt",
+        ])
+        res_missing = import_from_excel(self._to_stream(wb_missing), "DI", self.admin, pham_vi="HAN_CHE")
+        self.assertEqual(res_missing["created"], 0, res_missing)
+        self.assertTrue(
+            any("Nhóm Kiểm Toán Đặc Biệt" in e["message"] for e in res_missing["errors"]),
+            res_missing,
+        )
+        self.assertFalse(VanBanDi.objects.filter(so_hieu="HC-NQ-MISS/2026").exists())
+
+        # 3. Admin bổ sung nhóm quyền mới -> import lại khớp và liên kết tự động (cả theo tên lẫn ma_nhom_quyen)
+        grp_kt = GroupInfo.objects.create(name="Nhóm Kiểm Toán Đặc Biệt", ma_nhom_quyen="KT_DAC_BIET")
+        grp_bgd = GroupInfo.objects.create(name="Nhóm Lãnh Đạo Dự Án", ma_nhom_quyen="LD_DU_AN")
+
+        wb_ok = openpyxl.load_workbook(generate_excel_template("DI", "HAN_CHE"))
+        wb_ok.active.append([
+            2026, "HC-NQ-OK/2026", "Hạn chế", "15/10/2026", "15/10/2026",
+            "VB hạn chế gán 2 nhóm quyền", "HS-HCQT", "Công văn", "Ban công nghệ thông tin",
+            "Ban công nghệ thông tin", "chuyenvien_cntt", "Nguyễn Văn A", "Giám đốc",
+            "Còn hiệu lực", "", "hc3.pdf", "", "", "Quan trọng", "Nhóm Kiểm Toán Đặc Biệt; LD_DU_AN",
+        ])
+        res_ok = import_from_excel(self._to_stream(wb_ok), "DI", self.admin, pham_vi="HAN_CHE")
+        self.assertEqual(res_ok["created"], 1, res_ok)
+        doc_ok = VanBanDi.objects.get(so_hieu="HC-NQ-OK/2026")
+        self.assertEqual(set(doc_ok.nhom_quyen.values_list("id", flat=True)), {grp_kt.id, grp_bgd.id})
+
+        # 4. Vẫn khóa cứng quy tắc bắt buộc Đơn vị nhận & Cán bộ xử lý kể cả khi đã nhập Nhóm quyền
+        wb_no_unit = openpyxl.load_workbook(generate_excel_template("DEN", "HAN_CHE"))
+        wb_no_unit.active.append([
+            2026, "HC-NQ-NOUNIT/2026", "Hạn chế", "15/10/2026 09:00:00", "15/10/2026",
+            "Thiếu đơn vị nhận nhưng có nhóm quyền", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
+            "", "", "Nguyễn Văn A", "Giám đốc",
+            "Còn hiệu lực", "", "hc4.pdf", "", "", "", "Nhóm Kiểm Toán Đặc Biệt",
+        ])
+        res_no_unit = import_from_excel(self._to_stream(wb_no_unit), "DEN", self.admin, pham_vi="HAN_CHE")
+        self.assertEqual(res_no_unit["created"], 0, res_no_unit)
+
+        # 5. Văn bản Nội bộ KHÔNG được phép nhập giá trị vào cột Nhóm quyền
+        wb_noibo = openpyxl.load_workbook(generate_excel_template("DEN", "NOI_BO"))
+        ws_nb = wb_noibo.active
+        ws_nb.cell(row=1, column=20, value="Nhóm quyền")
+        ws_nb.append([
+            2026, "NB-NQ-BLOCK/2026", "Nội bộ", "15/10/2026 09:00:00", "15/10/2026",
+            "VB nội bộ cố tình gán nhóm quyền", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
+            "", "", "Nguyễn Văn A", "Giám đốc",
+            "Còn hiệu lực", "", "nb1.pdf", "", "", "", "Nhóm Kiểm Toán Đặc Biệt",
+        ])
+        res_nb = import_from_excel(self._to_stream(wb_noibo), "DEN", self.admin, pham_vi="NOI_BO")
+        self.assertEqual(res_nb["created"], 0, res_nb)
+        self.assertTrue(any("Nhóm quyền" in e["message"] for e in res_nb["errors"]), res_nb)
+
+        # 6. Export Excel cho HAN_CHE có cột Nhóm quyền chứa tên các nhóm đã gán
+        exported_hc = export_to_excel(VanBanDi.objects.filter(pk=doc_ok.pk), "DI", pham_vi="HAN_CHE")
+        ewb_hc = openpyxl.load_workbook(exported_hc)
+        ews_hc = ewb_hc.active
+        hc_headers = [c.value for c in ews_hc[1] if c.value]
+        self.assertIn("Nhóm quyền", hc_headers)
+        nq_col = hc_headers.index("Nhóm quyền") + 1
+        exported_groups = ews_hc.cell(row=2, column=nq_col).value or ""
+        self.assertIn("Nhóm Kiểm Toán Đặc Biệt", exported_groups)
+        self.assertIn("Nhóm Lãnh Đạo Dự Án", exported_groups)

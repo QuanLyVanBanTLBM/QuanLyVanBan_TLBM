@@ -821,6 +821,7 @@ CREATE TABLE documents_vanbanden (
     ghi_chu TEXT,
     hien_thi BOOLEAN NOT NULL DEFAULT TRUE,
     gui_mail_toan_he_thong BOOLEAN NOT NULL DEFAULT FALSE,
+    quan_trong BOOLEAN NOT NULL DEFAULT FALSE,
     pham_vi VARCHAR(20) NOT NULL DEFAULT 'NOI_BO', -- [BỎ MẬT] NOI_BO | HAN_CHE
     nguoi_tao_id BIGINT REFERENCES accounts_employee (id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -930,6 +931,15 @@ CREATE TABLE documents_vanbanden_nguoinhan (
     PRIMARY KEY (vanbanden_id, employee_id)
 );
 
+-- Nhóm quyền được xem văn bản đến hạn chế (M2M -> auth_group, tự động đồng bộ nhóm quyền)
+CREATE TABLE documents_vanbanden_nhomquyen (
+    vanbanden_id BIGINT NOT NULL REFERENCES documents_vanbanden (id) ON DELETE CASCADE,
+    group_id BIGINT NOT NULL REFERENCES auth_group (id) ON DELETE CASCADE,
+    PRIMARY KEY (vanbanden_id, group_id)
+);
+
+CREATE INDEX idx_vanbanden_nhomquyen_group ON documents_vanbanden_nhomquyen (group_id);
+
 -- Tệp đính kèm Văn bản Đến (1-N, Hướng A theo Thầy Duy chốt)
 CREATE TABLE documents_vanbanden_attachment (
     id BIGSERIAL PRIMARY KEY,
@@ -966,6 +976,7 @@ CREATE TABLE documents_vanbandi (
     ghi_chu TEXT,
     hien_thi BOOLEAN NOT NULL DEFAULT TRUE,
     gui_mail_toan_he_thong BOOLEAN NOT NULL DEFAULT FALSE,
+    quan_trong BOOLEAN NOT NULL DEFAULT FALSE,
     pham_vi VARCHAR(20) NOT NULL DEFAULT 'NOI_BO', -- [BỎ MẬT] NOI_BO | HAN_CHE
     nguoi_tao_id BIGINT REFERENCES accounts_employee (id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1083,6 +1094,15 @@ CREATE TABLE documents_vanbandi_nguoinhan (
     employee_id BIGINT NOT NULL REFERENCES accounts_employee (id) ON DELETE RESTRICT,
     PRIMARY KEY (vanbandi_id, employee_id)
 );
+
+-- Nhóm quyền được xem văn bản đi hạn chế (M2M -> auth_group, tự động đồng bộ nhóm quyền)
+CREATE TABLE documents_vanbandi_nhomquyen (
+    vanbandi_id BIGINT NOT NULL REFERENCES documents_vanbandi (id) ON DELETE CASCADE,
+    group_id BIGINT NOT NULL REFERENCES auth_group (id) ON DELETE CASCADE,
+    PRIMARY KEY (vanbandi_id, group_id)
+);
+
+CREATE INDEX idx_vanbandi_nhomquyen_group ON documents_vanbandi_nhomquyen (group_id);
 
 -- Tệp đính kèm Văn bản Đi (1-N, Hướng A theo Thầy Duy chốt)
 CREATE TABLE documents_vanbandi_attachment (
@@ -3043,6 +3063,13 @@ CREATE VIEW ai_vanbanden WITH (security_barrier) AS
                 WHERE nn.vanbanden_id = vb.id
                   AND nn.employee_id = NULLIF(current_setting('qlvb.employee_id', true), '')::bigint
             )
+            OR EXISTS (
+                SELECT 1
+                FROM documents_vanbanden_nhomquyen nq
+                JOIN accounts_employee_groups eg ON eg.group_id = nq.group_id
+                WHERE nq.vanbanden_id = vb.id
+                  AND eg.employee_id = NULLIF(current_setting('qlvb.employee_id', true), '')::bigint
+            )
             OR (NOT EXISTS (
                 SELECT 1 FROM documents_vanbanden_nguoinhan nn
                 WHERE nn.vanbanden_id = vb.id
@@ -3091,6 +3118,13 @@ CREATE VIEW ai_vanbandi WITH (security_barrier) AS
                 SELECT 1 FROM documents_vanbandi_nguoinhan nn
                 WHERE nn.vanbandi_id = vb.id
                   AND nn.employee_id = NULLIF(current_setting('qlvb.employee_id', true), '')::bigint
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM documents_vanbandi_nhomquyen nq
+                JOIN accounts_employee_groups eg ON eg.group_id = nq.group_id
+                WHERE nq.vanbandi_id = vb.id
+                  AND eg.employee_id = NULLIF(current_setting('qlvb.employee_id', true), '')::bigint
             )
             OR (NOT EXISTS (
                 SELECT 1 FROM documents_vanbandi_nguoinhan nn
@@ -3204,7 +3238,7 @@ BEGIN
         -- granting the view-only contract.
         REVOKE SELECT (id, don_vi_id, is_active, trang_thai, is_superuser) ON accounts_employee FROM qlvb_readonly;
         REVOKE SELECT (id, ten) ON organizations_donvi FROM qlvb_readonly;
-        REVOKE SELECT ON accounts_employee, organizations_donvi, records_chitiettailieu, records_chitiettailieu_donvi FROM qlvb_readonly;
+        REVOKE SELECT ON accounts_employee, organizations_donvi, records_chitiettailieu, records_chitiettailieu_donvi, documents_vanbanden_nhomquyen, documents_vanbandi_nhomquyen FROM qlvb_readonly;
         REVOKE SELECT ON
             ai_vanbanden_nguoinhan,
             ai_vanbanden_donvinhan,

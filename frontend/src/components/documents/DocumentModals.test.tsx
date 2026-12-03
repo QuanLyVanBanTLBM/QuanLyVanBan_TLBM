@@ -5,6 +5,7 @@ import DocumentDetailModal from './DocumentDetailModal';
 import DocumentViewersModal from './DocumentViewersModal';
 import DocumentFormModal, { InitialDocType } from './DocumentFormModal';
 import apiClient, { apiClientBlob, downloadBlob } from '@lib/apiClient';
+import { authService } from '@lib/authService';
 import { setLanguage } from '@i18n/translate';
 import { resetPermissionsCache } from '@lib/permissions';
 
@@ -979,6 +980,96 @@ describe('DocumentFormModal', () => {
       );
       expect(writeCall).toBeUndefined();
     } finally {
+      resetPermissionsCache();
+    }
+  });
+
+  it('hiển thị dropdown Nhóm quyền được xem chỉ khi phạm vi là Hạn chế và nạp động danh mục từ /api/documents/recipient-groups/', async () => {
+    const sessionSpy = vi.spyOn(authService, 'getSession').mockReturnValue({
+      username: 'admin',
+      fullName: 'Admin',
+      role: 'ADMIN',
+      roleTitle: 'Quản trị hệ thống',
+      token: 'test-token',
+    } as unknown as ReturnType<typeof authService.getSession>);
+    resetPermissionsCache();
+    try {
+      const getHandler = async (url: string) => {
+        if (url.includes('/auth/me/permissions/')) {
+          return { is_superuser: true, is_staff: true, permissions: ['add_vanbanden', 'add_han_che_vanbanden'] };
+        }
+        if (url.includes('/api/documents/recipient-groups/')) {
+          return [
+            { id: 10, name: 'Ban Giám đốc', ma_nhom_quyen: 'BGD' },
+            { id: 11, name: 'Nhóm Kiểm toán mới', ma_nhom_quyen: 'KT_NEW' },
+          ];
+        }
+        return [];
+      };
+      vi.mocked(apiClient.get).mockImplementation(getHandler);
+
+      render(<DocumentFormModal open={true} onClose={vi.fn()} onSaved={vi.fn()} defaultLoai="DEN" />);
+
+      // Khi phạm vi là Nội bộ: KHÔNG hiển thị chọn nhóm quyền, nhưng CÓ checkbox Văn bản quan trọng
+      expect(screen.queryByTestId('recipient-groups-trigger')).not.toBeInTheDocument();
+      expect(screen.getByTestId('quan-trong-checkbox')).toBeInTheDocument();
+
+      // Chuyển sang phạm vi Hạn chế -> hiển thị dropdown Nhóm quyền và nạp động 2 nhóm từ API
+      fireEvent.change(screen.getByLabelText('Phạm vi lưu hành'), { target: { value: 'HAN_CHE' } });
+
+      const trigger = await screen.findByTestId('recipient-groups-trigger');
+      expect(trigger).toBeInTheDocument();
+      fireEvent.click(trigger);
+
+      expect(await screen.findByText('Ban Giám đốc')).toBeInTheDocument();
+      expect(await screen.findByText('Nhóm Kiểm toán mới')).toBeInTheDocument();
+    } finally {
+      sessionSpy.mockRestore();
+      resetPermissionsCache();
+    }
+  });
+
+  it('khóa checkbox Văn bản quan trọng khi user chỉ có quyền đổi hiệu lực (change_hieu_luc_vanbanden)', async () => {
+    const sessionSpy = vi.spyOn(authService, 'getSession').mockReturnValue({
+      username: 'only_hl',
+      fullName: 'Only HL',
+      role: 'USER',
+      roleTitle: 'Cán bộ',
+      token: 'test-token',
+    } as unknown as ReturnType<typeof authService.getSession>);
+    resetPermissionsCache();
+    try {
+      const getHandler = async (url: string) => {
+        if (url.includes('/auth/me/permissions/')) {
+          return { is_superuser: false, is_staff: false, permissions: ['view_vanbanden', 'change_hieu_luc_vanbanden'] };
+        }
+        return [];
+      };
+      vi.mocked(apiClient.get).mockImplementation(getHandler);
+
+      const editingDoc: InitialDocType = {
+        id: 50,
+        loai: 'DEN',
+        so_hieu: '50/CV-HL',
+        trich_yeu: 'Văn bản chỉ được đổi hiệu lực',
+        hieu_luc: 'CON_HIEU_LUC',
+        pham_vi: 'NOI_BO',
+        quan_trong: true,
+        can_edit: false,
+        can_edit_full: false,
+        can_change_hieu_luc: true,
+        nguoi_tao_username: 'other_user',
+      };
+
+      render(<DocumentFormModal open={true} onClose={vi.fn()} initial={editingDoc} defaultLoai="DEN" />);
+
+      const checkbox = await screen.findByTestId('quan-trong-checkbox') as HTMLInputElement;
+      await waitFor(() => {
+        expect(checkbox.disabled).toBe(true);
+        expect(checkbox.checked).toBe(true);
+      });
+    } finally {
+      sessionSpy.mockRestore();
       resetPermissionsCache();
     }
   });
