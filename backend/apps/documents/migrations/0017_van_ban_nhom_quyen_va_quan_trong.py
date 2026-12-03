@@ -147,6 +147,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("auth", "0012_alter_user_first_name_max_length"),
+        ("authorization", "0005_align_rbac_structure_with_ddl"),
         ("documents", "0016_ai_rag_domain_standards"),
     ]
 
