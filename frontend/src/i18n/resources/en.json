@@ -348,6 +348,13 @@
     "exportFileName": "Document_List",
     "searchCategoryPlaceholder": "Search folder...",
     "noMatchingFolders": "No matching folders found",
-    "downloadAttachment": "Download attachment"
+    "downloadAttachment": "Download attachment",
+    "scopeAllowedDeptsLabel": "Select departments allowed to view",
+    "scopeAllowedDeptsCount": "{count} dept(s)",
+    "scopeSearchDeptsPlaceholder": "Quick search departments...",
+    "scopeNoMatchingDepts": "No matching departments found",
+    "scopeDeptsLoading": "No departments available",
+    "valSelectInternalDepts": "Please select at least one department allowed to view",
+    "scopeInternalMultiHelp": "Only employees belonging to the selected departments and the creator can view this document."
   }
 }

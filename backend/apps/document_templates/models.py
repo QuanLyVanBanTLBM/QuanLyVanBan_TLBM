@@ -169,6 +169,13 @@ class TaiLieuChiTiet(models.Model):
         db_index=True,
         verbose_name="Đơn vị sở hữu"
     )
+    don_vi_hien_thi = models.ManyToManyField(
+        'organizations.DonVi',
+        through='ChiTietTaiLieuDonVi',
+        blank=True,
+        related_name='tai_lieu_noi_bo_duoc_xem',
+        verbose_name="Phòng ban được hiển thị",
+    )
     nguoi_tao = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -266,6 +273,35 @@ class ChiTietTaiLieuLoaiTaiLieu(models.Model):
         db_table = "records_chitiettailieu_loaitailieu"
         verbose_name = "Chi tiết tài liệu - Loại tài liệu"
         verbose_name_plural = "Chi tiết tài liệu - Loại tài liệu"
+
+
+class ChiTietTaiLieuDonVi(models.Model):
+    """
+    Bảng nối Nhiều - Nhiều giữa Chi tiết tài liệu và Đơn vị được phép xem nội bộ
+    Khớp bảng records_chitiettailieu_donvi trong DDL (Khóa chính ghép)
+    """
+    pk = models.CompositePrimaryKey('chitiettailieu', 'donvi')
+    chitiettailieu = models.ForeignKey(
+        TaiLieuChiTiet,
+        on_delete=models.CASCADE,
+        db_column='chitiettailieu_id',
+        verbose_name="Chi tiết tài liệu",
+    )
+    donvi = models.ForeignKey(
+        'organizations.DonVi',
+        on_delete=models.RESTRICT,
+        db_column='donvi_id',
+        db_index=False,
+        verbose_name="Đơn vị được hiển thị",
+    )
+
+    class Meta:
+        db_table = "records_chitiettailieu_donvi"
+        indexes = [
+            models.Index(fields=['donvi'], name='idx_chitiettailieu_donvi_unit'),
+        ]
+        verbose_name = "Chi tiết tài liệu - Phòng ban hiển thị"
+        verbose_name_plural = "Chi tiết tài liệu - Phòng ban hiển thị"
 
 
 class ChiTietTaiLieuAttachment(models.Model):

@@ -8,6 +8,7 @@ from django.test import TestCase
 from accounts.models import Employee
 from document_templates.models import (
     ChiTietTaiLieuAttachment,
+    ChiTietTaiLieuDonVi,
     ChiTietTaiLieuLoaiTaiLieu,
     DanhMucTaiLieu,
     LoaiTaiLieu,
@@ -106,3 +107,43 @@ class DocumentTemplateDdlIntegrityTests(TestCase):
             with transaction.atomic():
                 with connection.cursor() as cursor:
                     cursor.execute("DELETE FROM records_tailieu WHERE id = %s", [self.category.pk])
+
+    def test_don_vi_hien_thi_through_table_has_composite_pk_and_cascades(self):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT ARRAY(
+                          SELECT att.attname
+                          FROM unnest(con.conkey) WITH ORDINALITY AS key(attnum, ord)
+                          JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = key.attnum
+                          ORDER BY key.ord
+                      )
+                   FROM pg_constraint con
+                   WHERE con.conrelid = 'records_chitiettailieu_donvi'::regclass
+                     AND con.contype = 'p'"""
+            )
+            self.assertEqual(tuple(cursor.fetchone()[0]), ("chitiettailieu_id", "donvi_id"))
+
+        row = ChiTietTaiLieuDonVi.objects.create(
+            chitiettailieu=self.document,
+            donvi=self.unit,
+        )
+        self.assertEqual(row.pk, (self.document.pk, self.unit.pk))
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                ChiTietTaiLieuDonVi.objects.create(
+                    chitiettailieu=self.document,
+                    donvi=self.unit,
+                )
+
+        # Không được xóa đơn vị đang được tham chiếu hiển thị nội bộ (ON DELETE RESTRICT)
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("DELETE FROM organizations_donvi WHERE id = %s", [self.unit.pk])
+
+        # Xóa tài liệu cha sẽ tự động xóa bản ghi liên kết phòng ban (ON DELETE CASCADE)
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM records_chitiettailieu WHERE id = %s", [self.document.pk])
+        self.assertFalse(
+            ChiTietTaiLieuDonVi.objects.filter(chitiettailieu_id=self.document.pk).exists()
+        )
