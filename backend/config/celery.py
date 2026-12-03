@@ -1,7 +1,10 @@
 import os
+from zoneinfo import ZoneInfo
 
 from celery import Celery
+from celery.beat import BeatLazyFunc
 from celery.schedules import crontab
+from django.utils import timezone
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
@@ -26,6 +29,12 @@ def _env_schedule_enabled(name: str, default: bool = True) -> bool:
     return default
 
 
+def _birthday_target_date() -> str:
+    return timezone.localdate(
+        timezone=ZoneInfo("Asia/Ho_Chi_Minh"),
+    ).isoformat()
+
+
 def build_periodic_beat_schedule() -> dict:
     """Tổng hợp toàn bộ lịch chạy định kỳ trên từng môi trường độc lập (Staging/Production)."""
     try:
@@ -41,12 +50,20 @@ def build_periodic_beat_schedule() -> dict:
         schedule[BIRTHDAY_PRIMARY_BEAT_ENTRY] = {
             "task": "birthdays.send_scheduled_birthday_emails",
             "schedule": crontab(hour=7, minute=0),
-            "kwargs": {"trigger_source": "SCHEDULED", "scheduled_slot": "07:00"},
+            "kwargs": {
+                "trigger_source": "SCHEDULED",
+                "scheduled_slot": "07:00",
+                "target_date": BeatLazyFunc(_birthday_target_date),
+            },
         }
         schedule[BIRTHDAY_RECOVERY_BEAT_ENTRY] = {
             "task": "birthdays.send_scheduled_birthday_emails",
             "schedule": crontab(hour=7, minute=37),
-            "kwargs": {"trigger_source": "RECOVERY", "scheduled_slot": "07:37"},
+            "kwargs": {
+                "trigger_source": "RECOVERY",
+                "scheduled_slot": "07:37",
+                "target_date": BeatLazyFunc(_birthday_target_date),
+            },
         }
 
     if _env_schedule_enabled("SIGNING_SCHEDULER_ENABLED", True):

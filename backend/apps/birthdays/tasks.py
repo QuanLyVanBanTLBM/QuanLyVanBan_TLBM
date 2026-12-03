@@ -21,11 +21,15 @@ logger = logging.getLogger(__name__)
 def send_scheduled_birthday_emails(
     trigger_source: str = "SCHEDULED",
     scheduled_slot: str | None = None,
+    *,
+    target_date: str | None = None,
 ) -> None:
     """Chạy lệnh gửi email sinh nhật theo lịch Celery Beat trên từng môi trường độc lập."""
     kwargs = {"trigger_source": trigger_source}
     if scheduled_slot:
         kwargs["scheduled_slot"] = scheduled_slot
+    if target_date is not None:
+        kwargs["date"] = target_date
     logger.info(
         "Celery Beat chạy gửi email sinh nhật (trigger=%s, slot=%s)",
         trigger_source,
