@@ -73,7 +73,8 @@ def load_photo(upload):
         return ImageOps.exif_transpose(image).convert("RGBA")
     except NewStaffError:
         raise
-    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+    # SyntaxError: Pillow ném khi đọc PNG hỏng khối dữ liệu ("broken PNG file")
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise NewStaffError("employees.messages.newStaffPhotoInvalid") from None
 
 
