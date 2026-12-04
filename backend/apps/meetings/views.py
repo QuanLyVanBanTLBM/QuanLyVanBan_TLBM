@@ -211,6 +211,18 @@ class MeetingBookingViewSet(viewsets.ModelViewSet):
     serializer_class = MeetingBookingSerializer
     permission_classes = [IsOwnerOrAdminForBooking]
     pagination_class = StandardPagination
+    MAX_CALENDAR_RANGE_DAYS = 62
+
+    @staticmethod
+    def _parse_iso_date(value, field_name):
+        from rest_framework.exceptions import ValidationError
+
+        try:
+            return datetime.strptime(value, "%Y-%m-%d").date()
+        except ValueError:
+            raise ValidationError({
+                field_name: "meetings.messages.invalidDateFormat"
+            })
 
     def get_queryset(self):
         from rest_framework.exceptions import ValidationError
@@ -280,38 +292,53 @@ class MeetingBookingViewSet(viewsets.ModelViewSet):
         # 3. Lọc theo ngày cụ thể (YYYY-MM-DD) an toàn: Sắp xếp lịch hiệu lực trước, lịch hủy xuống cuối
         date_str = self.request.query_params.get("date")
         if date_str:
-            try:
-                target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
-                qs = qs.filter(date=target_date).order_by("is_cancelled", "start_time", "end_time", "id")
-            except ValueError:
-                raise ValidationError({
-                    "date": "meetings.messages.invalidDateFormat"
-                })
+            target_date = self._parse_iso_date(date_str, "date")
+            qs = qs.filter(date=target_date).order_by("is_cancelled", "start_time", "end_time", "id")
 
         # 4. Lọc theo khoảng ngày (start_date, end_date) an toàn
         start_date = self.request.query_params.get("start_date")
         end_date = self.request.query_params.get("end_date")
         if start_date:
-            try:
-                sd = datetime.strptime(start_date, "%Y-%m-%d").date()
-                qs = qs.filter(date__gte=sd)
-            except ValueError:
-                raise ValidationError({
-                    "start_date": "meetings.messages.invalidDateFormat"
-                })
+            sd = self._parse_iso_date(start_date, "start_date")
+            qs = qs.filter(date__gte=sd)
         if end_date:
-            try:
-                ed = datetime.strptime(end_date, "%Y-%m-%d").date()
-                qs = qs.filter(date__lte=ed)
-            except ValueError:
-                raise ValidationError({
-                    "end_date": "meetings.messages.invalidDateFormat"
-                })
+            ed = self._parse_iso_date(end_date, "end_date")
+            qs = qs.filter(date__lte=ed)
 
         if not date_str:
             qs = qs.order_by("-date", "is_cancelled", "start_time", "end_time", "id")
 
         return qs
+
+    def list(self, request, *args, **kwargs):
+        from rest_framework.exceptions import ValidationError
+
+        queryset = self.filter_queryset(self.get_queryset())
+
+        # Hỗ trợ all=true cho tab Calendar khi đã giới hạn khoảng ngày (tối đa 62 ngày)
+        if request.query_params.get("all", "").lower() == "true":
+            start_date_str = request.query_params.get("start_date")
+            end_date_str = request.query_params.get("end_date")
+            if not start_date_str or not end_date_str:
+                raise ValidationError({
+                    "detail": "meetings.messages.calendarRangeRequired",
+                })
+            sd = self._parse_iso_date(start_date_str, "start_date")
+            ed = self._parse_iso_date(end_date_str, "end_date")
+            if ed < sd or (ed - sd).days > self.MAX_CALENDAR_RANGE_DAYS:
+                raise ValidationError({
+                    "detail": "meetings.messages.calendarRangeTooLarge",
+                })
+            serializer = self.get_serializer(queryset, many=True)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
     def create(self, request, *args, **kwargs):
         """

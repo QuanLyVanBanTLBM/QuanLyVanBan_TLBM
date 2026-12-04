@@ -917,4 +917,60 @@ describe('MeetingsPage Component (Issue #22)', () => {
     expect(leftContainer?.className).toContain('flex-1');
     expect(leftContainer?.className).toContain('min-w-0');
   });
+
+  it('switches to Calendar tab, opens detail modal on event click, and pre-fills date on quick add', async () => {
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const displayToday = `${todayStr.slice(8, 10)}/${todayStr.slice(5, 7)}/${todayStr.slice(0, 4)}`;
+
+    const todayBooking = {
+      ...mockBookings[0],
+      id: 301,
+      title: 'Họp giao ban trên Calendar',
+      date: todayStr,
+    };
+
+    getMockFn().mockImplementation((url: string) => {
+      if (url.includes('/api/auth/profile/')) return Promise.resolve(mockProfile);
+      if (url.includes('/api/auth/me/permissions/')) {
+        return Promise.resolve({
+          is_superuser: true,
+          permissions: ['add_phonghop', 'add_datphonghop', 'view_schedule_phonghop'],
+        });
+      }
+      if (url.includes('/api/meeting-rooms/')) return Promise.resolve({ results: mockRooms, count: 2 });
+      if (url.includes('start_date=')) return Promise.resolve([todayBooking]);
+      if (url.includes('/api/meeting-bookings/')) return Promise.resolve({ results: [todayBooking], count: 1 });
+      return Promise.resolve({});
+    });
+
+    render(
+      <MemoryRouter>
+        <MeetingsPage />
+      </MemoryRouter>
+    );
+
+    const calendarTabBtn = screen.getByRole('button', { name: /Lịch phòng họp \(Calendar\)/i });
+    fireEvent.click(calendarTabBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Họp giao ban trên Calendar')).toBeInTheDocument();
+    });
+
+    // Click event card opens MeetingDetailModal
+    fireEvent.click(screen.getByText('Họp giao ban trên Calendar'));
+    await waitFor(() => {
+      expect(screen.getByText('Chi tiết cuộc họp')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText('Đóng'));
+
+    // Click quick "+" button on today's cell opens BookingModal prefilled with today
+    const quickBookBtn = screen.getByRole('button', { name: `Đặt phòng ngày ${displayToday}` });
+    fireEvent.click(quickBookBtn);
+    await waitFor(() => {
+      expect(screen.getByText('Điền thông tin khung giờ và nội dung cuộc họp để khóa phòng')).toBeInTheDocument();
+    });
+    const dateInput = screen.getByLabelText(/Ngày họp/i) as HTMLInputElement;
+    expect(dateInput.value).toBe(todayStr);
+  });
 });

@@ -1,0 +1,79 @@
+import { describe, it, expect } from 'vitest';
+import { MeetingBooking } from '@app-types/meeting';
+import {
+  buildMonthGrid,
+  buildWeekDays,
+  getTimelineHourBounds,
+  layoutDayTimelineEvents,
+} from './meetingCalendar';
+
+const makeBooking = (
+  id: number,
+  start: string,
+  end: string,
+  trangThai: MeetingBooking['trang_thai'] = 'CONFIRMED'
+): MeetingBooking => ({
+  id,
+  room: id,
+  organizer: 1,
+  department: 1,
+  department_name: 'Phòng HC',
+  title: `Họp ${id}`,
+  date: '2026-11-02',
+  start_time: start,
+  end_time: end,
+  attendees_count: 5,
+  purpose: '',
+  trang_thai: trangThai,
+  created_at: '2026-11-01T08:00:00Z',
+});
+
+describe('meetingCalendar utilities', () => {
+  it('builds a Monday-to-Sunday month grid covering full weeks', () => {
+    // Tháng 11/2026: ngày 1/11 là Chủ nhật -> cần bù T2..T7 tuần trước (26/10..31/10)
+    const grid = buildMonthGrid(2026, 11);
+    expect(grid.startStr).toBe('2026-10-26');
+    expect(grid.endStr).toBe('2026-12-06');
+    expect(grid.cells.length).toBe(42);
+    expect(grid.cells[0].isCurrentMonth).toBe(false);
+    expect(grid.cells[6].dateStr).toBe('2026-11-01');
+    expect(grid.cells[6].isCurrentMonth).toBe(true);
+    expect(grid.cells[6].isWeekend).toBe(true);
+  });
+
+  it('builds 7-day Monday-to-Sunday week containing focus date', () => {
+    const week = buildWeekDays('2026-11-04'); // Thứ 4
+    expect(week.startStr).toBe('2026-11-02');
+    expect(week.endStr).toBe('2026-11-08');
+    expect(week.days).toHaveLength(7);
+  });
+
+  it('assigns parallel columns to overlapping events on timeline', () => {
+    const bookings = [
+      makeBooking(1, '09:00:00', '10:30:00'),
+      makeBooking(2, '09:30:00', '11:00:00'),
+      makeBooking(3, '13:00:00', '14:00:00'),
+    ];
+    const placed = layoutDayTimelineEvents(bookings, 7, 20);
+    expect(placed).toHaveLength(3);
+
+    const b1 = placed.find((p) => p.booking.id === 1)!;
+    const b2 = placed.find((p) => p.booking.id === 2)!;
+    const b3 = placed.find((p) => p.booking.id === 3)!;
+
+    expect(b1.totalColumns).toBe(2);
+    expect(b2.totalColumns).toBe(2);
+    expect(b1.column).not.toBe(b2.column);
+    expect(b3.totalColumns).toBe(1);
+    expect(b3.column).toBe(0);
+  });
+
+  it('expands timeline hour bounds when bookings fall outside 07:00-20:00', () => {
+    const bounds = getTimelineHourBounds([
+      makeBooking(1, '06:15:00', '07:30:00'),
+      makeBooking(2, '19:30:00', '21:15:00'),
+    ]);
+    expect(bounds.startHour).toBe(6);
+    expect(bounds.endHour).toBe(22);
+  });
+});
