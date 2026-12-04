@@ -1,5 +1,7 @@
 """Giới thiệu nhân sự mới (#872): gửi thư áp phích một lần và thông báo trên chuông trong 7 ngày."""
 import io
+import struct
+import zlib
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -22,6 +24,22 @@ def photo(fmt="PNG", size=(300, 400), name="chan-dung.png"):
     buffer = io.BytesIO()
     Image.new("RGB", size, (30, 60, 120)).save(buffer, format=fmt)
     return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/" + fmt.lower())
+
+
+def broken_png():
+    """PNG có phần đầu đúng nhưng dữ liệu ảnh bị cắt dở rồi tới một khối rác: Pillow ném SyntaxError khi đọc."""
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    pixels = zlib.compress((bytes(1) + bytes([16, 32, 48]) * 64) * 64)
+    content = (
+        bytes([137, 80, 78, 71, 13, 10, 26, 10])  # chữ ký tệp PNG
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", pixels[: len(pixels) // 2])
+        + chunk(bytes([1, 2, 3, 4]), b"rac")
+    )
+    return SimpleUploadedFile("hong.png", content, content_type="image/png")
 
 
 class NewStaffAnnouncementTests(TestCase):
@@ -108,6 +126,7 @@ class NewStaffAnnouncementTests(TestCase):
             ({"photo": None}, "employees.messages.newStaffPhotoRequired"),
             ({"photo": text_file}, "employees.messages.newStaffPhotoInvalid"),
             ({"photo": photo("GIF", name="a.gif")}, "employees.messages.newStaffPhotoInvalid"),
+            ({"photo": broken_png()}, "employees.messages.newStaffPhotoInvalid"),
             ({"photo": big_file}, "employees.messages.newStaffPhotoTooLarge"),
         ]
         for overrides, key in cases:
