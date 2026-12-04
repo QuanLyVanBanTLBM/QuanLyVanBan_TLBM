@@ -457,7 +457,7 @@ export default function EmployeesPage() {
                               {emp.ho_ten}
                             </span>
                             <span className="text-xs text-muted truncate block">
-                              @{emp.username} • {emp.email}
+                              {emp.email}
                             </span>
                           </div>
                         </div>
