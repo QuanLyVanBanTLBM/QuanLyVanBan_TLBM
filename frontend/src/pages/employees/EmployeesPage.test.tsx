@@ -185,6 +185,23 @@ describe('EmployeesPage Component (Issue #24)', () => {
     expect(await screen.findByText('20/05/----')).toBeInTheDocument();
   });
 
+  it('does not show the username in the employee list but keeps it in the detail modal', async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <EmployeesPage />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Nguyễn Văn Bình');
+    const table = container.querySelector('table.employees-page__table') as HTMLElement;
+    expect(within(table).getByText('binhnv@baolong.vn')).toBeInTheDocument();
+    expect(table.textContent).not.toContain('@binhnv');
+    expect(table.textContent).not.toContain('@hungtv');
+
+    fireEvent.click((await screen.findAllByTitle('Xem chi tiết'))[0]);
+    expect(await screen.findByText('@binhnv • binhnv@baolong.vn')).toBeInTheDocument();
+  });
+
   it('lets an admin enter a replacement birthday without preloading the hidden year', async () => {
     const { container } = render(
       <MemoryRouter>
