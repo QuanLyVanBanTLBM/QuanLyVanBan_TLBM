@@ -149,4 +149,29 @@ describe('NotificationStreams Component (Approvals Tab Replacement)', () => {
       expect(screen.getByText('1')).toBeInTheDocument();
     });
   });
+
+  it('lists newly introduced staff in their own tab', async () => {
+    mockedApiClient.mockImplementation(async (endpoint: string) => {
+      if (endpoint === '/api/accounts/new-staff/') {
+        return {
+          results: [
+            { id: 3, ho_ten: 'Nguyễn Văn An', chuc_vu: 'Chuyên viên', don_vi: 'Phòng Pháp chế', created_at: '2026-12-04T03:00:00Z' },
+          ],
+        };
+      }
+      return {};
+    });
+    render(
+      <MemoryRouter>
+        <NotificationStreams />
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(mockedApiClient).toHaveBeenCalledWith('/api/accounts/new-staff/'));
+
+    fireEvent.click(screen.getByRole('button', { name: /thông báo/i }));
+    fireEvent.click(screen.getByText('Nhân sự'));
+
+    expect(await screen.findByText('Chào mừng nhân sự mới: Nguyễn Văn An')).toBeInTheDocument();
+    expect(screen.getByText('Chuyên viên - Phòng Pháp chế')).toBeInTheDocument();
+  });
 });
