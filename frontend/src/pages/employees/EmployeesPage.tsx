@@ -153,8 +153,9 @@ export default function EmployeesPage() {
 
   // Thêm mới hoặc Cập nhật CBNV
   const handleSubmitEmployee = async (
-    payload: EmployeeCreatePayload | EmployeeUpdatePayload
-  ): Promise<{ temporary_password?: string | null } | void> => {
+    payload: EmployeeCreatePayload | EmployeeUpdatePayload,
+    options?: { keepOpen: boolean }
+  ): Promise<{ temporary_password?: string | null; id?: number } | void> => {
     setIsSubmitting(true);
     try {
       if (editingEmployee) {
@@ -167,6 +168,10 @@ export default function EmployeesPage() {
         const res = await apiClient.post<Employee>('/api/accounts/employees/', payload);
         showToast(t('employees.messages.createSuccess'));
         refreshList();
+        // Còn gửi thư giới thiệu: giữ cửa sổ mở để báo kết quả và gửi lại khi lỗi
+        if (options?.keepOpen) {
+          return { temporary_password: res.temporary_password, id: res.id };
+        }
         if (res.temporary_password) {
           return { temporary_password: res.temporary_password };
         }
@@ -650,6 +655,10 @@ export default function EmployeesPage() {
           setEditingEmployee(null);
         }}
         onSubmit={handleSubmitEmployee}
+        onSendIntro={isSystemAdmin ? async (employeeId, form) => {
+          await apiClient.post(`/api/accounts/employees/${employeeId}/announce/`, form);
+          showToast(t('employees.messages.newStaffSent'));
+        } : undefined}
         initialData={editingEmployee}
         units={units}
         positions={positions}
