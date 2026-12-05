@@ -1,0 +1,419 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MeetingBooking, MeetingRoom, BookingUser } from '@app-types/meeting';
+import { MeetingCalendarView } from './MeetingCalendarView';
+import { apiClient } from '@lib/apiClient';
+import { formatISODate } from '@lib/meetingCalendar';
+
+vi.mock('@lib/apiClient', () => {
+  const getMock = vi.fn();
+  const mockApi = vi.fn((url: string) => getMock(url)) as unknown as {
+    (url: string): Promise<unknown>;
+    get: ReturnType<typeof vi.fn>;
+  };
+  mockApi.get = getMock;
+  return {
+    apiClient: mockApi,
+    default: mockApi,
+    ApiError: class ApiError extends Error {
+      status: number;
+      constructor(status: number, message: string) {
+        super(message);
+        this.status = status;
+      }
+    },
+  };
+});
+
+describe('MeetingCalendarView', () => {
+  const today = new Date();
+  const todayStr = formatISODate(today);
+
+  const currentUser: BookingUser = {
+    id: 1,
+    username: 'user1',
+    ho_ten: 'Nguyễn Văn A',
+    don_vi_ten: 'Phòng Hành chính',
+    chuc_vu_ten: 'Chuyên viên',
+  };
+
+  const rooms: MeetingRoom[] = [
+    {
+      id: 1,
+      name: 'Phòng Hội thảo A',
+      location: 'Tầng 2, Tòa A',
+      capacity: 30,
+      amenities: 'Máy chiếu',
+      is_public: true,
+      trang_thai: 'AVAILABLE',
+      ghi_chu: '',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    },
+    {
+      id: 2,
+      name: 'Phòng Họp B',
+      location: 'Tầng 3, Tòa A',
+      capacity: 10,
+      amenities: '',
+      is_public: true,
+      trang_thai: 'AVAILABLE',
+      ghi_chu: '',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    },
+  ];
+
+  const bookings: MeetingBooking[] = [
+    {
+      id: 11,
+      room: 1,
+      room_detail: rooms[0],
+      organizer: 1,
+      organizer_detail: currentUser,
+      department: 1,
+      department_name: 'Phòng Hành chính',
+      title: 'Họp giao ban của tôi',
+      date: todayStr,
+      start_time: '09:00:00',
+      end_time: '10:30:00',
+      attendees_count: 8,
+      purpose: '',
+      trang_thai: 'CONFIRMED',
+      created_at: '2026-01-01T00:00:00Z',
+    },
+    {
+      id: 12,
+      room: 2,
+      room_detail: rooms[1],
+      organizer: 2,
+      organizer_detail: {
+        id: 2,
+        username: 'user2',
+        ho_ten: 'Trần Thị B',
+        don_vi_ten: 'Phòng Kỹ thuật',
+        chuc_vu_ten: 'Trưởng phòng',
+      },
+      department: 2,
+      department_name: 'Phòng Kỹ thuật',
+      title: 'Họp kỹ thuật đã hủy',
+      date: todayStr,
+      start_time: '14:00:00',
+      end_time: '15:00:00',
+      attendees_count: 5,
+      purpose: '',
+      trang_thai: 'CANCELLED',
+      created_at: '2026-01-01T00:00:00Z',
+    },
+  ];
+
+  const getMock = () => apiClient.get as unknown as ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getMock().mockResolvedValue(bookings);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('loads month bookings with all=true and displays both active and cancelled events', async () => {
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={vi.fn()}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+      expect(screen.getByText('Họp kỹ thuật đã hủy')).toBeInTheDocument();
+    });
+
+    expect(getMock()).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/meeting-bookings\/\?start_date=.*&end_date=.*&all=true/)
+    );
+  });
+
+  it('filters to only current user bookings when toggling "Chỉ lịch của tôi"', async () => {
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={vi.fn()}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Họp kỹ thuật đã hủy')).toBeInTheDocument();
+    });
+
+    const myOnlyCheckbox = screen.getByLabelText(/Chỉ lịch của tôi/i);
+    fireEvent.click(myOnlyCheckbox);
+
+    expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+    expect(screen.queryByText('Họp kỹ thuật đã hủy')).not.toBeInTheDocument();
+  });
+
+  it('filters rooms from sidebar checkboxes and searches bookings', async () => {
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={vi.fn()}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Bỏ chọn'));
+    expect(screen.getByText(/Chưa chọn phòng họp nào ở cột trái/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Chọn tất cả'));
+    expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText('Tìm theo tiêu đề, phòng, người đặt...');
+    fireEvent.change(searchInput, { target: { value: 'kỹ thuật' } });
+    expect(screen.queryByText('Họp giao ban của tôi')).not.toBeInTheDocument();
+    expect(screen.getByText('Họp kỹ thuật đã hủy')).toBeInTheDocument();
+  });
+
+  it('matches Vietnamese queries regardless of accents (e.g. "Phòng Ho", "ho", "hơ", "tang 2") and clears search', async () => {
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={vi.fn()}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByPlaceholderText('Tìm theo tiêu đề, phòng, người đặt...');
+
+    // "Phòng Ho" (không dấu ở "Ho") vẫn khớp "Phòng Hội thảo A" và "Phòng Họp B"
+    fireEvent.change(searchInput, { target: { value: 'Phòng Ho' } });
+    expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+    expect(screen.getByText('Họp kỹ thuật đã hủy')).toBeInTheDocument();
+    expect(screen.getByText('Đang hiển thị 2 cuộc họp')).toBeInTheDocument();
+
+    // Nhập "ho" hoặc "hơ" hoặc "hô" đều khớp "Họp", "Hội"
+    fireEvent.change(searchInput, { target: { value: 'hơ' } });
+    expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+    expect(screen.getByText('Họp kỹ thuật đã hủy')).toBeInTheDocument();
+
+    // Tìm theo vị trí phòng không dấu ("tang 2") -> chỉ ra cuộc họp ở Tầng 2
+    fireEvent.change(searchInput, { target: { value: 'tang 2' } });
+    expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+    expect(screen.queryByText('Họp kỹ thuật đã hủy')).not.toBeInTheDocument();
+
+    // Bấm nút xóa nhanh "×" -> khôi phục toàn bộ lịch
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa từ khóa tìm kiếm' }));
+    expect(screen.getByText('Họp kỹ thuật đã hủy')).toBeInTheDocument();
+  });
+
+  it('locks past hourly slots on today, displays overlapping Week titles first, and opens future slots', async () => {
+    const fixedNow = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 9, 15, 0);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(fixedNow);
+
+    const overlappingBookings: MeetingBooking[] = [
+      ...bookings,
+      {
+        ...bookings[0],
+        id: 13,
+        room: 2,
+        room_detail: rooms[1],
+        title: 'Họp triển khai trùng giờ',
+        start_time: '09:00:00',
+        end_time: '10:30:00',
+        trang_thai: 'CONFIRMED',
+      },
+    ];
+    getMock().mockResolvedValue(overlappingBookings);
+
+    const onCreateBookingForDate = vi.fn();
+    const onSelectBooking = vi.fn();
+
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={onSelectBooking}
+        onCreateBookingForDate={onCreateBookingForDate}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+    });
+
+    // Click event in Month view -> triggers onSelectBooking
+    fireEvent.click(screen.getByText('Họp giao ban của tôi'));
+    expect(onSelectBooking).toHaveBeenCalledWith(overlappingBookings[0]);
+
+    // Switch to Week view -> both overlapping meeting titles render prominently first
+    fireEvent.click(screen.getByRole('button', { name: 'Tuần' }));
+    expect(screen.getByText('07:00')).toBeInTheDocument();
+    const firstCardTitle = screen.getByText('Họp giao ban của tôi');
+    const overlappingCardTitle = screen.getByText('Họp triển khai trùng giờ');
+    expect(firstCardTitle.closest('button')).toHaveClass('meeting-cal-event');
+    expect(overlappingCardTitle.closest('button')).toHaveClass('meeting-cal-event');
+
+    // Switch to Day view
+    fireEvent.click(screen.getByRole('button', { name: 'Ngày' }));
+    expect(screen.getByText(/Đang hiển thị 3 cuộc họp/i)).toBeInTheDocument();
+
+    const displayToday = `${todayStr.slice(8, 10)}/${todayStr.slice(5, 7)}/${todayStr.slice(0, 4)}`;
+
+    // 08:00 and 09:00 slots on today (at 09:15) are disabled & clicking does not trigger modal
+    const pastSlot08 = screen.getByRole('button', {
+      name: `Khung giờ 08:00 ngày ${displayToday} đã qua, không thể đặt mới`,
+    });
+    const pastSlot09 = screen.getByRole('button', {
+      name: `Khung giờ 09:00 ngày ${displayToday} đã qua, không thể đặt mới`,
+    });
+    expect(pastSlot08).toBeDisabled();
+    expect(pastSlot09).toBeDisabled();
+    fireEvent.click(pastSlot09);
+    expect(onCreateBookingForDate).not.toHaveBeenCalled();
+
+    // Future 11:00 slot on today is enabled -> passes date + 11:00 - 12:00
+    const slotBtn = screen.getByRole('button', {
+      name: `Đặt phòng lúc 11:00 ngày ${displayToday}`,
+    });
+    expect(slotBtn).not.toBeDisabled();
+    fireEvent.click(slotBtn);
+    expect(onCreateBookingForDate).toHaveBeenCalledWith(todayStr, null, '11:00', '12:00');
+  });
+
+  it('renders mobile 375px Month view without horizontal grid overflow and shows selected day events', async () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(max-width: 767px)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    try {
+      const { container } = render(
+        <MeetingCalendarView
+          rooms={rooms}
+          currentUser={currentUser}
+          currentLang="vi"
+          canAddBooking={true}
+          reloadTrigger={0}
+          availableFloors={['Tầng 2', 'Tầng 3']}
+          selectedFloorFilter="all"
+          onFloorFilterChange={vi.fn()}
+          onSelectBooking={vi.fn()}
+          onCreateBookingForDate={vi.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+      });
+
+      // Không còn khung min-w-[680px] gây cuộn ngang ở chế độ Tháng mobile
+      expect(container.querySelector('.min-w-\\[680px\\]')).toBeNull();
+      const displayToday = `${todayStr.slice(8, 10)}/${todayStr.slice(5, 7)}/${todayStr.slice(0, 4)}`;
+      expect(screen.getByText(`Lịch họp ngày ${displayToday} (2)`)).toBeInTheDocument();
+    } finally {
+      if (originalMatchMedia) {
+        Object.defineProperty(window, 'matchMedia', {
+          writable: true,
+          configurable: true,
+          value: originalMatchMedia,
+        });
+      } else {
+        delete (window as unknown as Record<string, unknown>).matchMedia;
+      }
+    }
+  });
+
+  it('switches directly to Day view when clicking "+N lịch khác" on busy days', async () => {
+    const manyBookings: MeetingBooking[] = [1, 2, 3, 4, 5].map((i) => ({
+      ...bookings[0],
+      id: 100 + i,
+      title: `Cuộc họp #${i}`,
+      start_time: `0${7 + i}:00:00`,
+      end_time: `0${8 + i}:00:00`,
+    }));
+    getMock().mockResolvedValue(manyBookings);
+
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={vi.fn()}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('+2 lịch khác')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('+2 lịch khác'));
+    expect(screen.getByText(/Đang hiển thị 5 cuộc họp/i)).toBeInTheDocument();
+    expect(screen.getByText('Cuộc họp #5')).toBeInTheDocument();
+  });
+});

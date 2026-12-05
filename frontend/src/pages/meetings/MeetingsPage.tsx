@@ -7,9 +7,11 @@ import { Card } from '@components/common/Card';
 import { BookingModal } from '@components/meetings/BookingModal';
 import { RoomModal } from '@components/meetings/RoomModal';
 import { MeetingDetailModal } from '@components/meetings/MeetingDetailModal';
+import { MeetingCalendarView } from '@components/meetings/MeetingCalendarView';
 import { useTranslation } from '@i18n/translate';
 import { usePermissions } from '@lib/permissions';
 import { extractFloor, getFloorKey, getFloorWeight, compareRoomsByFloor } from '@lib/meetingFloor';
+import { normalizeSearchText } from '@lib/resourceSearch';
 
 interface PaginatedResponse<T> {
   count?: number;
@@ -29,8 +31,8 @@ export const MeetingsPage: React.FC = () => {
   const { t, currentLang } = useTranslation();
   const { can } = usePermissions();
 
-  // Tab hiện tại: 'schedule' (Lịch đặt) | 'rooms' (Danh mục phòng)
-  const [activeTab, setActiveTab] = useState<'schedule' | 'rooms'>('rooms');
+  // Tab hiện tại: 'schedule' (Lịch đặt) | 'rooms' (Danh mục phòng) | 'calendar' (Lịch tháng/tuần/ngày)
+  const [activeTab, setActiveTab] = useState<'schedule' | 'rooms' | 'calendar'>('rooms');
 
   // Dữ liệu
   const [rooms, setRooms] = useState<MeetingRoom[]>([]);
@@ -73,6 +75,9 @@ export const MeetingsPage: React.FC = () => {
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [bookingToEdit, setBookingToEdit] = useState<MeetingBooking | null>(null);
   const [selectedRoomForBooking, setSelectedRoomForBooking] = useState<number | null>(null);
+  const [calendarBookingDate, setCalendarBookingDate] = useState<string>(() => formatLocalDate());
+  const [calendarStartTime, setCalendarStartTime] = useState<string | null>(null);
+  const [calendarEndTime, setCalendarEndTime] = useState<string | null>(null);
 
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
   const [roomToEdit, setRoomToEdit] = useState<MeetingRoom | null>(null);
@@ -321,13 +326,15 @@ export const MeetingsPage: React.FC = () => {
     });
   }, [rooms, currentLang]);
 
-  // Lọc danh mục phòng ở Tab 2
+  // Lọc danh mục phòng ở Tab 2 (không phân biệt dấu tiếng Việt)
   const filteredRooms = useMemo(() => {
+    const normSearch = normalizeSearchText(roomSearchTerm).replace(/\s+/g, ' ');
     return rooms.filter((r) => {
       const matchesSearch =
-        r.name.toLowerCase().includes(roomSearchTerm.toLowerCase()) ||
-        (r.location && r.location.toLowerCase().includes(roomSearchTerm.toLowerCase())) ||
-        (r.amenities && r.amenities.toLowerCase().includes(roomSearchTerm.toLowerCase()));
+        !normSearch ||
+        normalizeSearchText(r.name).replace(/\s+/g, ' ').includes(normSearch) ||
+        normalizeSearchText(r.location).replace(/\s+/g, ' ').includes(normSearch) ||
+        normalizeSearchText(r.amenities).replace(/\s+/g, ' ').includes(normSearch);
 
       const currentStatus = r.trang_thai || 'AVAILABLE';
       const matchesStatus =
@@ -452,13 +459,17 @@ export const MeetingsPage: React.FC = () => {
 
         {/* Nút hành động */}
         <div className="flex items-center gap-3 flex-wrap">
-          {activeTab === 'schedule' ? (
+          {activeTab === 'schedule' || activeTab === 'calendar' ? (
             canAddBooking && (
               <Button
                 variant="primary"
                 icon="fa-calendar-plus"
                 onClick={() => {
                   setBookingToEdit(null);
+                  setSelectedRoomForBooking(null);
+                  setCalendarBookingDate(formatLocalDate());
+                  setCalendarStartTime(null);
+                  setCalendarEndTime(null);
                   setIsBookingModalOpen(true);
                 }}
               >
@@ -483,15 +494,15 @@ export const MeetingsPage: React.FC = () => {
       </div>
 
       {/* Tabs Navigation */}
-      <div className="flex items-center gap-2 border-b border-border-subtle pb-px">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 border-b border-border-subtle pb-2 sm:pb-px">
         <button
           onClick={() => setActiveTab('rooms')}
-          className={`flex items-center gap-2.5 px-5 py-3 font-bold text-sm rounded-t-xl transition-all border-b-2 ${activeTab === 'rooms'
+          className={`flex items-center gap-1.5 sm:gap-2.5 px-3 py-2 sm:px-5 sm:py-3 font-bold text-xs sm:text-sm rounded-xl sm:rounded-b-none sm:rounded-t-xl transition-all border-b-2 whitespace-nowrap ${activeTab === 'rooms'
               ? 'text-primary border-primary bg-primary-subtle'
               : 'text-secondary border-transparent hover:text-main hover:bg-surface-hover'
             }`}
         >
-          <i className="fa-solid fa-door-open text-base" />
+          <i className="fa-solid fa-door-open text-sm sm:text-base" />
           <span>{t('meetings.tabRooms')}</span>
           <span className="px-2 py-0.5 rounded-full text-xs bg-surface-elevated text-secondary font-semibold">
             {rooms.length}
@@ -500,16 +511,27 @@ export const MeetingsPage: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('schedule')}
-          className={`flex items-center gap-2.5 px-5 py-3 font-bold text-sm rounded-t-xl transition-all border-b-2 ${activeTab === 'schedule'
+          className={`flex items-center gap-1.5 sm:gap-2.5 px-3 py-2 sm:px-5 sm:py-3 font-bold text-xs sm:text-sm rounded-xl sm:rounded-b-none sm:rounded-t-xl transition-all border-b-2 whitespace-nowrap ${activeTab === 'schedule'
               ? 'text-primary border-primary bg-primary-subtle'
               : 'text-secondary border-transparent hover:text-main hover:bg-surface-hover'
             }`}
         >
-          <i className="fa-regular fa-calendar-days text-base" />
+          <i className="fa-regular fa-calendar-days text-sm sm:text-base" />
           <span>{t('meetings.tabSchedule')}</span>
           <span className="px-2 py-0.5 rounded-full text-xs bg-primary-subtle text-primary font-semibold">
             {activeInDay}
           </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('calendar')}
+          className={`flex items-center gap-1.5 sm:gap-2.5 px-3 py-2 sm:px-5 sm:py-3 font-bold text-xs sm:text-sm rounded-xl sm:rounded-b-none sm:rounded-t-xl transition-all border-b-2 whitespace-nowrap ${activeTab === 'calendar'
+              ? 'text-primary border-primary bg-primary-subtle'
+              : 'text-secondary border-transparent hover:text-main hover:bg-surface-hover'
+            }`}
+        >
+          <i className="fa-regular fa-calendar text-sm sm:text-base" />
+          <span>{t('meetings.tabCalendar')}</span>
         </button>
       </div>
 
@@ -1249,6 +1271,30 @@ export const MeetingsPage: React.FC = () => {
         </div>
       )}
 
+      {/* TAB 3: LỊCH PHÒNG HỌP DẠNG CALENDAR (THÁNG / TUẦN / NGÀY) */}
+      {activeTab === 'calendar' && (
+        <MeetingCalendarView
+          rooms={rooms}
+          currentUser={currentUser}
+          currentLang={currentLang}
+          canAddBooking={canAddBooking}
+          reloadTrigger={reloadBookingsTrigger}
+          availableFloors={availableFloors}
+          selectedFloorFilter={selectedFloorFilter}
+          onFloorFilterChange={setSelectedFloorFilter}
+          onSelectBooking={(booking) => setSelectedBookingDetail(booking)}
+          onCreateBookingForDate={(dateStr, roomId, startTime, endTime) => {
+            setBookingToEdit(null);
+            setSelectedRoomForBooking(roomId ?? null);
+            setCalendarBookingDate(dateStr);
+            setCalendarStartTime(startTime ?? null);
+            setCalendarEndTime(endTime ?? null);
+            setIsBookingModalOpen(true);
+          }}
+          onError={(msg) => showToast('error', msg)}
+        />
+      )}
+
       {/* Modal Đặt lịch */}
       <BookingModal
         isOpen={isBookingModalOpen}
@@ -1256,6 +1302,8 @@ export const MeetingsPage: React.FC = () => {
           setIsBookingModalOpen(false);
           setBookingToEdit(null);
           setSelectedRoomForBooking(null);
+          setCalendarStartTime(null);
+          setCalendarEndTime(null);
         }}
         onSuccess={() => {
           showToast('success', bookingToEdit ? t('meetings.messages.updateBookingSuccess') : t('meetings.messages.saveBookingSuccess'));
@@ -1263,8 +1311,16 @@ export const MeetingsPage: React.FC = () => {
         }}
         rooms={rooms}
         bookingToEdit={bookingToEdit}
-        initialDate={activeTab === 'rooms' ? roomsDate : selectedDate}
+        initialDate={
+          activeTab === 'rooms'
+            ? roomsDate
+            : activeTab === 'calendar'
+              ? calendarBookingDate
+              : selectedDate
+        }
         initialRoomId={selectedRoomForBooking}
+        initialStartTime={activeTab === 'calendar' ? calendarStartTime : null}
+        initialEndTime={activeTab === 'calendar' ? calendarEndTime : null}
         currentUser={currentUser}
         existingBookings={bookings}
       />

@@ -1467,6 +1467,46 @@ class MeetingBookingAPITestCase(APITestCase):
             self.assertEqual(res_blank_title.status_code, status.HTTP_400_BAD_REQUEST)
             self.assertIn("meetings.messages.titleRequired", str(res_blank_title.data))
 
+    def test_calendar_all_range_returns_unpaginated_list_and_validates_bounds(self):
+        """all=true trên /api/meeting-bookings/ yêu cầu start_date & end_date <= 62 ngày."""
+        self.client.force_authenticate(user=self.user1)
+
+        # Tạo thêm 11 lịch (tổng 12 > page_size=10 mặc định) trong vòng 15 ngày
+        for idx in range(11):
+            MeetingBooking.objects.create(
+                room=self.room1 if idx % 2 == 0 else self.room2,
+                organizer=self.user1,
+                title=f"Cuộc họp Calendar #{idx}",
+                date=self.booking_date + timedelta(days=idx + 1),
+                start_time=time(9, 0),
+                end_time=time(10, 0),
+                attendees_count=4,
+            )
+
+        start_str = self.booking_date.isoformat()
+        end_str = (self.booking_date + timedelta(days=14)).isoformat()
+
+        # 1. Đủ khoảng ngày hợp lệ + all=true -> trả list 12 phần tử (không phân trang)
+        res_all = self.client.get(
+            f"/api/meeting-bookings/?start_date={start_str}&end_date={end_str}&all=true"
+        )
+        self.assertEqual(res_all.status_code, status.HTTP_200_OK)
+        self.assertIsInstance(res_all.data, list)
+        self.assertEqual(len(res_all.data), 12)
+
+        # 2. Thiếu start_date hoặc end_date khi truyền all=true -> 400 Bad Request
+        res_missing = self.client.get(f"/api/meeting-bookings/?start_date={start_str}&all=true")
+        self.assertEqual(res_missing.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("meetings.messages.calendarRangeRequired", str(res_missing.data))
+
+        # 3. Khoảng ngày > 62 ngày khi truyền all=true -> 400 Bad Request
+        too_far_str = (self.booking_date + timedelta(days=70)).isoformat()
+        res_too_large = self.client.get(
+            f"/api/meeting-bookings/?start_date={start_str}&end_date={too_far_str}&all=true"
+        )
+        self.assertEqual(res_too_large.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("meetings.messages.calendarRangeTooLarge", str(res_too_large.data))
+
 
 @skipUnless(connection.vendor == "postgresql", "Kiểu ENUM và ràng buộc EXCLUDE chỉ có trên PostgreSQL")
 class MeetingsReleaseDdlSchemaTestCase(TestCase):
