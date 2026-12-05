@@ -57,6 +57,10 @@
     }
   },
   "notifications": {
+    "newStaff": "Staff",
+    "newStaffTitle": "Welcome our new colleague: {name}",
+    "newStaffBadge": "New",
+    "emptyNewStaff": "No new colleagues yet",
     "title": "System Notifications",
     "incoming": "Incoming",
     "outgoing": "Outgoing",
