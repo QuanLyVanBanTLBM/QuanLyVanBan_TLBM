@@ -494,15 +494,15 @@ export const MeetingsPage: React.FC = () => {
       </div>
 
       {/* Tabs Navigation */}
-      <div className="flex items-center gap-2 border-b border-border-subtle pb-px overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 border-b border-border-subtle pb-2 sm:pb-px">
         <button
           onClick={() => setActiveTab('rooms')}
-          className={`flex items-center gap-2.5 px-5 py-3 font-bold text-sm rounded-t-xl transition-all border-b-2 whitespace-nowrap shrink-0 ${activeTab === 'rooms'
+          className={`flex items-center gap-1.5 sm:gap-2.5 px-3 py-2 sm:px-5 sm:py-3 font-bold text-xs sm:text-sm rounded-xl sm:rounded-b-none sm:rounded-t-xl transition-all border-b-2 whitespace-nowrap ${activeTab === 'rooms'
               ? 'text-primary border-primary bg-primary-subtle'
               : 'text-secondary border-transparent hover:text-main hover:bg-surface-hover'
             }`}
         >
-          <i className="fa-solid fa-door-open text-base" />
+          <i className="fa-solid fa-door-open text-sm sm:text-base" />
           <span>{t('meetings.tabRooms')}</span>
           <span className="px-2 py-0.5 rounded-full text-xs bg-surface-elevated text-secondary font-semibold">
             {rooms.length}
@@ -511,12 +511,12 @@ export const MeetingsPage: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('schedule')}
-          className={`flex items-center gap-2.5 px-5 py-3 font-bold text-sm rounded-t-xl transition-all border-b-2 whitespace-nowrap shrink-0 ${activeTab === 'schedule'
+          className={`flex items-center gap-1.5 sm:gap-2.5 px-3 py-2 sm:px-5 sm:py-3 font-bold text-xs sm:text-sm rounded-xl sm:rounded-b-none sm:rounded-t-xl transition-all border-b-2 whitespace-nowrap ${activeTab === 'schedule'
               ? 'text-primary border-primary bg-primary-subtle'
               : 'text-secondary border-transparent hover:text-main hover:bg-surface-hover'
             }`}
         >
-          <i className="fa-regular fa-calendar-days text-base" />
+          <i className="fa-regular fa-calendar-days text-sm sm:text-base" />
           <span>{t('meetings.tabSchedule')}</span>
           <span className="px-2 py-0.5 rounded-full text-xs bg-primary-subtle text-primary font-semibold">
             {activeInDay}
@@ -525,12 +525,12 @@ export const MeetingsPage: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('calendar')}
-          className={`flex items-center gap-2.5 px-5 py-3 font-bold text-sm rounded-t-xl transition-all border-b-2 whitespace-nowrap shrink-0 ${activeTab === 'calendar'
+          className={`flex items-center gap-1.5 sm:gap-2.5 px-3 py-2 sm:px-5 sm:py-3 font-bold text-xs sm:text-sm rounded-xl sm:rounded-b-none sm:rounded-t-xl transition-all border-b-2 whitespace-nowrap ${activeTab === 'calendar'
               ? 'text-primary border-primary bg-primary-subtle'
               : 'text-secondary border-transparent hover:text-main hover:bg-surface-hover'
             }`}
         >
-          <i className="fa-regular fa-calendar text-base" />
+          <i className="fa-regular fa-calendar text-sm sm:text-base" />
           <span>{t('meetings.tabCalendar')}</span>
         </button>
       </div>

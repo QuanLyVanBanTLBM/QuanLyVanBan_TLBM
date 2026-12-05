@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MeetingBooking, MeetingRoom, BookingUser } from '@app-types/meeting';
 import { MeetingCalendarView } from './MeetingCalendarView';
@@ -113,6 +113,11 @@ describe('MeetingCalendarView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getMock().mockResolvedValue(bookings);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('loads month bookings with all=true and displays both active and cancelled events', async () => {
@@ -243,7 +248,26 @@ describe('MeetingCalendarView', () => {
     expect(screen.getByText('Họp kỹ thuật đã hủy')).toBeInTheDocument();
   });
 
-  it('switches to Week and Day views and opens booking at clicked hour slot', async () => {
+  it('locks past hourly slots on today, displays overlapping Week titles first, and opens future slots', async () => {
+    const fixedNow = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 9, 15, 0);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(fixedNow);
+
+    const overlappingBookings: MeetingBooking[] = [
+      ...bookings,
+      {
+        ...bookings[0],
+        id: 13,
+        room: 2,
+        room_detail: rooms[1],
+        title: 'Họp triển khai trùng giờ',
+        start_time: '09:00:00',
+        end_time: '10:30:00',
+        trang_thai: 'CONFIRMED',
+      },
+    ];
+    getMock().mockResolvedValue(overlappingBookings);
+
     const onCreateBookingForDate = vi.fn();
     const onSelectBooking = vi.fn();
 
@@ -268,22 +292,95 @@ describe('MeetingCalendarView', () => {
 
     // Click event in Month view -> triggers onSelectBooking
     fireEvent.click(screen.getByText('Họp giao ban của tôi'));
-    expect(onSelectBooking).toHaveBeenCalledWith(bookings[0]);
+    expect(onSelectBooking).toHaveBeenCalledWith(overlappingBookings[0]);
 
-    // Switch to Week view then Day view
+    // Switch to Week view -> both overlapping meeting titles render prominently first
     fireEvent.click(screen.getByRole('button', { name: 'Tuần' }));
     expect(screen.getByText('07:00')).toBeInTheDocument();
+    const firstCardTitle = screen.getByText('Họp giao ban của tôi');
+    const overlappingCardTitle = screen.getByText('Họp triển khai trùng giờ');
+    expect(firstCardTitle.closest('button')).toHaveClass('meeting-cal-event');
+    expect(overlappingCardTitle.closest('button')).toHaveClass('meeting-cal-event');
 
+    // Switch to Day view
     fireEvent.click(screen.getByRole('button', { name: 'Ngày' }));
-    expect(screen.getByText(/Đang hiển thị 2 cuộc họp/i)).toBeInTheDocument();
+    expect(screen.getByText(/Đang hiển thị 3 cuộc họp/i)).toBeInTheDocument();
 
-    // Click empty 11:00 slot in Day view -> passes date + 11:00 - 12:00
     const displayToday = `${todayStr.slice(8, 10)}/${todayStr.slice(5, 7)}/${todayStr.slice(0, 4)}`;
+
+    // 08:00 and 09:00 slots on today (at 09:15) are disabled & clicking does not trigger modal
+    const pastSlot08 = screen.getByRole('button', {
+      name: `Khung giờ 08:00 ngày ${displayToday} đã qua, không thể đặt mới`,
+    });
+    const pastSlot09 = screen.getByRole('button', {
+      name: `Khung giờ 09:00 ngày ${displayToday} đã qua, không thể đặt mới`,
+    });
+    expect(pastSlot08).toBeDisabled();
+    expect(pastSlot09).toBeDisabled();
+    fireEvent.click(pastSlot09);
+    expect(onCreateBookingForDate).not.toHaveBeenCalled();
+
+    // Future 11:00 slot on today is enabled -> passes date + 11:00 - 12:00
     const slotBtn = screen.getByRole('button', {
       name: `Đặt phòng lúc 11:00 ngày ${displayToday}`,
     });
+    expect(slotBtn).not.toBeDisabled();
     fireEvent.click(slotBtn);
     expect(onCreateBookingForDate).toHaveBeenCalledWith(todayStr, null, '11:00', '12:00');
+  });
+
+  it('renders mobile 375px Month view without horizontal grid overflow and shows selected day events', async () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(max-width: 767px)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    try {
+      const { container } = render(
+        <MeetingCalendarView
+          rooms={rooms}
+          currentUser={currentUser}
+          currentLang="vi"
+          canAddBooking={true}
+          reloadTrigger={0}
+          availableFloors={['Tầng 2', 'Tầng 3']}
+          selectedFloorFilter="all"
+          onFloorFilterChange={vi.fn()}
+          onSelectBooking={vi.fn()}
+          onCreateBookingForDate={vi.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+      });
+
+      // Không còn khung min-w-[680px] gây cuộn ngang ở chế độ Tháng mobile
+      expect(container.querySelector('.min-w-\\[680px\\]')).toBeNull();
+      const displayToday = `${todayStr.slice(8, 10)}/${todayStr.slice(5, 7)}/${todayStr.slice(0, 4)}`;
+      expect(screen.getByText(`Lịch họp ngày ${displayToday} (2)`)).toBeInTheDocument();
+    } finally {
+      if (originalMatchMedia) {
+        Object.defineProperty(window, 'matchMedia', {
+          writable: true,
+          configurable: true,
+          value: originalMatchMedia,
+        });
+      } else {
+        delete (window as unknown as Record<string, unknown>).matchMedia;
+      }
+    }
   });
 
   it('switches directly to Day view when clicking "+N lịch khác" on busy days', async () => {

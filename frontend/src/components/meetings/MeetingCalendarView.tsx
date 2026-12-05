@@ -13,11 +13,13 @@ import {
   buildWeekDays,
   formatISODate,
   getTimelineHourBounds,
+  isTimelineHourSlotPast,
   layoutDayTimelineEvents,
   padTwo,
   parseISODate,
   sortDayBookings,
 } from '@lib/meetingCalendar';
+import './MeetingCalendarView.css';
 
 export type CalendarViewMode = 'month' | 'week' | 'day';
 
@@ -53,27 +55,27 @@ interface RoomVisualStyle {
 const ROOM_PALETTES: RoomVisualStyle[] = [
   {
     dot: 'bg-primary',
-    event: 'bg-primary-subtle border-l-primary text-main hover:brightness-95',
+    event: 'meeting-cal-event meeting-cal-event--primary',
   },
   {
     dot: 'bg-info',
-    event: 'bg-info-subtle border-l-info text-main hover:brightness-95',
+    event: 'meeting-cal-event meeting-cal-event--info',
   },
   {
     dot: 'bg-purple',
-    event: 'bg-purple-subtle border-l-purple text-main hover:brightness-95',
+    event: 'meeting-cal-event meeting-cal-event--purple',
   },
   {
     dot: 'bg-pink',
-    event: 'bg-pink-subtle border-l-pink text-main hover:brightness-95',
+    event: 'meeting-cal-event meeting-cal-event--pink',
   },
   {
     dot: 'bg-warning',
-    event: 'bg-warning-subtle border-l-warning text-main hover:brightness-95',
+    event: 'meeting-cal-event meeting-cal-event--warning',
   },
   {
     dot: 'bg-success',
-    event: 'bg-success-subtle border-l-success text-main hover:brightness-95',
+    event: 'meeting-cal-event meeting-cal-event--success',
   },
 ];
 
@@ -84,10 +86,10 @@ function getRoomPalette(roomId: number): RoomVisualStyle {
 
 function getBookingCardClasses(booking: MeetingBooking): string {
   if (booking.trang_thai === 'CANCELLED') {
-    return 'bg-danger-subtle/50 border-l-danger text-muted line-through opacity-80 hover:opacity-100';
+    return 'meeting-cal-event meeting-cal-event--cancelled line-through opacity-85 hover:opacity-100';
   }
   if (booking.trang_thai === 'COMPLETED') {
-    return 'bg-surface-elevated border-l-border-strong text-secondary hover:bg-surface-hover';
+    return 'meeting-cal-event meeting-cal-event--completed';
   }
   return getRoomPalette(booking.room).event;
 }
@@ -126,10 +128,35 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
   onError,
 }) => {
   const { t } = useTranslation();
-  const todayStr = useMemo(() => formatISODate(new Date()), []);
+  const [nowDate, setNowDate] = useState<Date>(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowDate(new Date());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const todayStr = useMemo(() => formatISODate(nowDate), [nowDate]);
+  const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
+
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(max-width: 767px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', onChange);
+      return () => mql.removeEventListener('change', onChange);
+    }
+    mql.addListener(onChange);
+    return () => mql.removeListener(onChange);
+  }, []);
 
   const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
-  const [focusDate, setFocusDate] = useState<string>(todayStr);
+  const [focusDate, setFocusDate] = useState<string>(() => formatISODate(new Date()));
   const [loadState, setLoadState] = useState<{ key: string; bookings: MeetingBooking[] }>({
     key: '',
     bookings: [],
@@ -767,112 +794,116 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
               </p>
             </div>
           ) : viewMode === 'month' ? (
-            /* ===== CHẾ ĐỘ THÁNG (MONTH GRID) ===== */
-            <div className="bg-surface rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <div className="min-w-[680px]">
-                  {/* Weekday Headers */}
-                  <div className="grid grid-cols-7 border-b border-border-subtle bg-surface-elevated/60">
+            isMobileViewport ? (
+              /* ===== CHẾ ĐỘ THÁNG MOBILE (< 768px): LƯỚI GỌN + DANH SÁCH NGÀY ĐÃ CHỌN (KHÔNG CUỘN NGANG) ===== */
+              <div className="space-y-3">
+                <div className="bg-surface rounded-2xl border border-border-subtle shadow-sm overflow-hidden p-3">
+                  <div className="grid grid-cols-7 text-center mb-1">
                     {WEEKDAY_KEYS.map((wk, idx) => (
                       <div
                         key={wk}
-                        className={`py-2.5 px-2 text-center text-xs font-black uppercase tracking-wider border-r last:border-r-0 border-border-subtle ${
-                          idx >= 5 ? 'text-danger/80' : 'text-secondary'
+                        className={`py-1.5 text-[11px] font-black uppercase ${
+                          idx >= 5 ? 'text-danger' : 'text-secondary'
                         }`}
                       >
-                        {t(`meetings.calendar.weekdays.${wk}`)}
+                        {t(`meetings.calendar.shortWeekdays.${wk}`)}
                       </div>
                     ))}
                   </div>
-
-                  {/* Month Cells */}
-                  <div className="grid grid-cols-7">
+                  <div className="grid grid-cols-7 gap-1">
                     {monthGrid.cells.map((cell) => {
                       const dayBookings = bookingsByDate.get(cell.dateStr) || [];
-                      const visibleEvents = dayBookings.slice(0, MAX_MONTH_CELL_EVENTS);
-                      const hiddenCount = dayBookings.length - visibleEvents.length;
                       const isToday = cell.dateStr === todayStr;
-                      const canBookCell = canAddBooking && cell.dateStr >= todayStr;
+                      const isSelected = cell.dateStr === focusDate;
 
                       return (
-                        <div
+                        <button
                           key={cell.dateStr}
-                          onClick={(e) => {
-                            if ((e.target as HTMLElement).closest('button')) return;
-                            if (canBookCell) {
-                              onCreateBookingForDate(cell.dateStr, singleSelectedRoomId);
-                            }
-                          }}
-                          className={`group min-h-[128px] p-1.5 border-r border-b border-border-subtle flex flex-col gap-1 transition-colors ${
+                          type="button"
+                          onClick={() => setFocusDate(cell.dateStr)}
+                          aria-pressed={isSelected}
+                          aria-label={t('meetings.calendar.viewDaySchedule', {
+                            date: formatDisplayDate(cell.dateStr),
+                          })}
+                          className={`min-h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 py-1 transition-colors cursor-pointer ${
                             isToday
-                              ? 'bg-primary-subtle/20'
-                              : cell.isCurrentMonth
-                                ? 'hover:bg-surface-hover/50'
-                                : 'bg-surface-hover/30 opacity-75 hover:opacity-100'
-                          } ${canBookCell ? 'cursor-pointer' : ''}`}
+                              ? 'bg-primary text-white font-black shadow-xs'
+                              : isSelected
+                                ? 'bg-primary-subtle text-primary font-bold ring-1 ring-primary'
+                                : cell.isCurrentMonth
+                                  ? 'text-main hover:bg-surface-hover font-semibold'
+                                  : 'text-muted opacity-50 hover:bg-surface-hover'
+                          }`}
                         >
-                          {/* Day Number Row */}
-                          <div className="flex items-center justify-between gap-1 px-0.5">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenDayView(cell.dateStr)}
-                              title={t('meetings.calendar.viewDaySchedule', {
-                                date: formatDisplayDate(cell.dateStr),
-                              })}
-                              className={`inline-flex items-center justify-center rounded-lg px-1.5 py-0.5 text-xs font-bold transition-colors cursor-pointer ${
-                                isToday
-                                  ? 'bg-primary text-white font-black shadow-xs'
-                                  : cell.dateStr === focusDate
-                                    ? 'bg-primary-subtle text-primary'
-                                    : cell.isCurrentMonth
-                                      ? 'text-main hover:bg-surface-hover'
-                                      : 'text-muted hover:bg-surface-hover'
-                              }`}
+                          <span className="text-xs leading-none">
+                            {cell.day === 1 ? `${cell.day}/${cell.month}` : String(cell.day)}
+                          </span>
+                          {dayBookings.length > 0 && (
+                            <span className="inline-flex items-center gap-0.5">
+                              {dayBookings.slice(0, 3).map((b) => (
+                                <span
+                                  key={b.id}
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    isToday ? 'bg-white' : getRoomPalette(b.room).dot
+                                  }`}
+                                />
+                              ))}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Danh sách cuộc họp của ngày đang chọn */}
+                <div className="bg-surface rounded-2xl border border-border-subtle shadow-sm p-3.5 space-y-2.5">
+                  {(() => {
+                    const selectedBookings = bookingsByDate.get(focusDate) || [];
+                    const canBookSelectedDay = canAddBooking && focusDate >= todayStr;
+
+                    return (
+                      <>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <h3 className="text-xs font-black text-main">
+                            {t('meetings.calendar.mobileSelectedDayEvents', {
+                              date: formatDisplayDate(focusDate),
+                              count: String(selectedBookings.length),
+                            })}
+                          </h3>
+                          {canBookSelectedDay && (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              icon="fa-plus"
+                              onClick={() =>
+                                onCreateBookingForDate(focusDate, singleSelectedRoomId)
+                              }
                             >
-                              {cell.day === 1
-                                ? `${cell.day}/${cell.month}`
-                                : String(cell.day)}
-                            </button>
+                              {t('meetings.bookNowBtn')}
+                            </Button>
+                          )}
+                        </div>
 
-                            {canBookCell && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onCreateBookingForDate(cell.dateStr, singleSelectedRoomId)
-                                }
-                                aria-label={t('meetings.calendar.bookOnDate', {
-                                  date: formatDisplayDate(cell.dateStr),
-                                })}
-                                title={t('meetings.calendar.bookOnDate', {
-                                  date: formatDisplayDate(cell.dateStr),
-                                })}
-                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 w-5 h-5 rounded-md flex items-center justify-center text-primary hover:bg-primary-subtle transition-opacity cursor-pointer"
-                              >
-                                <i className="fa-solid fa-plus text-[10px]" />
-                              </button>
-                            )}
-                          </div>
-
-                          {/* Day Events */}
-                          <div className="space-y-1 flex-1 min-w-0">
-                            {visibleEvents.map((booking) => {
-                              const startShort = booking.start_time.slice(0, 5);
-                              const roomName = getRoomName(booking);
-                              const organizerName = getOrganizerName(booking);
+                        {selectedBookings.length === 0 ? (
+                          <p className="text-xs text-muted py-4 text-center">
+                            {t('meetings.calendar.emptyDayBookings')}
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            {selectedBookings.map((booking) => {
+                              const timeRange = `${booking.start_time.slice(0, 5)} - ${booking.end_time.slice(0, 5)}`;
                               const isCancelled = booking.trang_thai === 'CANCELLED';
-
                               return (
                                 <button
                                   key={booking.id}
                                   type="button"
                                   onClick={() => onSelectBooking(booking)}
-                                  title={`${startShort} - ${booking.end_time.slice(0, 5)} | ${booking.title} | ${roomName}`}
-                                  className={`w-full text-left px-1.5 py-1 rounded-md border-l-4 text-[11px] leading-tight transition-all cursor-pointer ${getBookingCardClasses(
+                                  className={`w-full text-left px-3 py-2 rounded-xl transition-all cursor-pointer ${getBookingCardClasses(
                                     booking
                                   )}`}
                                 >
-                                  <p className="font-bold truncate">
-                                    <span className="mr-1 font-black">{startShort}</span>
+                                  <p className="text-xs font-bold leading-snug break-words">
                                     {isCancelled && (
                                       <span className="mr-1 text-danger font-extrabold">
                                         {t('meetings.calendar.cancelledPrefix')}
@@ -880,37 +911,165 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                                     )}
                                     <span>{booking.title}</span>
                                   </p>
-                                  <p className="text-[10px] opacity-80 truncate">
-                                    {roomName} · {organizerName}
+                                  <p className="text-[11px] opacity-85 mt-0.5">
+                                    {timeRange} · {getRoomName(booking)} · {getOrganizerName(booking)}
                                   </p>
                                 </button>
                               );
                             })}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
+              </div>
+            ) : (
+              /* ===== CHẾ ĐỘ THÁNG DESKTOP (>= 768px): LƯỚI 7 CỘT ĐẦY ĐỦ ===== */
+              <div className="bg-surface rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <div className="min-w-[680px]">
+                    {/* Weekday Headers */}
+                    <div className="grid grid-cols-7 border-b border-border-subtle meeting-cal-header-band">
+                      {WEEKDAY_KEYS.map((wk, idx) => (
+                        <div
+                          key={wk}
+                          className={`py-2.5 px-2 text-center text-xs font-black uppercase tracking-wider border-r last:border-r-0 border-border-subtle ${
+                            idx >= 5 ? 'text-danger' : 'text-secondary'
+                          }`}
+                        >
+                          {t(`meetings.calendar.weekdays.${wk}`)}
+                        </div>
+                      ))}
+                    </div>
 
-                            {hiddenCount > 0 && (
+                    {/* Month Cells */}
+                    <div className="grid grid-cols-7">
+                      {monthGrid.cells.map((cell) => {
+                        const dayBookings = bookingsByDate.get(cell.dateStr) || [];
+                        const visibleEvents = dayBookings.slice(0, MAX_MONTH_CELL_EVENTS);
+                        const hiddenCount = dayBookings.length - visibleEvents.length;
+                        const isToday = cell.dateStr === todayStr;
+                        const canBookCell = canAddBooking && cell.dateStr >= todayStr;
+
+                        return (
+                          <div
+                            key={cell.dateStr}
+                            onClick={(e) => {
+                              if ((e.target as HTMLElement).closest('button')) return;
+                              if (canBookCell) {
+                                onCreateBookingForDate(cell.dateStr, singleSelectedRoomId);
+                              }
+                            }}
+                            className={`group min-h-[128px] p-1.5 border-r border-b border-border-subtle flex flex-col gap-1 transition-colors ${
+                              isToday
+                                ? 'meeting-cal-today-cell'
+                                : cell.isCurrentMonth
+                                  ? 'hover:bg-surface-hover'
+                                  : 'meeting-cal-outside-cell opacity-80 hover:opacity-100'
+                            } ${canBookCell ? 'cursor-pointer' : ''}`}
+                          >
+                            {/* Day Number Row */}
+                            <div className="flex items-center justify-between gap-1 px-0.5">
                               <button
                                 type="button"
                                 onClick={() => handleOpenDayView(cell.dateStr)}
-                                className="w-full text-left px-1.5 py-0.5 rounded text-[11px] font-bold text-primary hover:bg-primary-subtle transition-colors cursor-pointer"
-                              >
-                                {t('meetings.calendar.moreCount', {
-                                  count: String(hiddenCount),
+                                title={t('meetings.calendar.viewDaySchedule', {
+                                  date: formatDisplayDate(cell.dateStr),
                                 })}
+                                className={`inline-flex items-center justify-center rounded-lg px-1.5 py-0.5 text-xs font-bold transition-colors cursor-pointer ${
+                                  isToday
+                                    ? 'bg-primary text-white font-black shadow-xs'
+                                    : cell.dateStr === focusDate
+                                      ? 'bg-primary-subtle text-primary'
+                                      : cell.isCurrentMonth
+                                        ? 'text-main hover:bg-surface-hover'
+                                        : 'text-muted hover:bg-surface-hover'
+                                }`}
+                              >
+                                {cell.day === 1
+                                  ? `${cell.day}/${cell.month}`
+                                  : String(cell.day)}
                               </button>
-                            )}
+
+                              {canBookCell && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onCreateBookingForDate(cell.dateStr, singleSelectedRoomId)
+                                  }
+                                  aria-label={t('meetings.calendar.bookOnDate', {
+                                    date: formatDisplayDate(cell.dateStr),
+                                  })}
+                                  title={t('meetings.calendar.bookOnDate', {
+                                    date: formatDisplayDate(cell.dateStr),
+                                  })}
+                                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 w-5 h-5 rounded-md flex items-center justify-center text-primary hover:bg-primary-subtle transition-opacity cursor-pointer"
+                                >
+                                  <i className="fa-solid fa-plus text-[10px]" />
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Day Events */}
+                            <div className="space-y-1 flex-1 min-w-0">
+                              {visibleEvents.map((booking) => {
+                                const startShort = booking.start_time.slice(0, 5);
+                                const roomName = getRoomName(booking);
+                                const organizerName = getOrganizerName(booking);
+                                const isCancelled = booking.trang_thai === 'CANCELLED';
+
+                                return (
+                                  <button
+                                    key={booking.id}
+                                    type="button"
+                                    onClick={() => onSelectBooking(booking)}
+                                    title={`${startShort} - ${booking.end_time.slice(0, 5)} | ${booking.title} | ${roomName}`}
+                                    className={`w-full text-left px-1.5 py-1 rounded-md text-[11px] leading-tight transition-all cursor-pointer ${getBookingCardClasses(
+                                      booking
+                                    )}`}
+                                  >
+                                    <p className="font-bold truncate">
+                                      <span className="mr-1 font-black">{startShort}</span>
+                                      {isCancelled && (
+                                        <span className="mr-1 text-danger font-extrabold">
+                                          {t('meetings.calendar.cancelledPrefix')}
+                                        </span>
+                                      )}
+                                      <span>{booking.title}</span>
+                                    </p>
+                                    <p className="text-[10px] opacity-85 truncate">
+                                      {roomName} · {organizerName}
+                                    </p>
+                                  </button>
+                                );
+                              })}
+
+                              {hiddenCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenDayView(cell.dateStr)}
+                                  className="w-full text-left px-1.5 py-0.5 rounded text-[11px] font-bold text-primary hover:bg-primary-subtle transition-colors cursor-pointer"
+                                >
+                                  {t('meetings.calendar.moreCount', {
+                                    count: String(hiddenCount),
+                                  })}
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+            )
           ) : (
             /* ===== CHẾ ĐỘ TUẦN (WEEK) & NGÀY (DAY) — LƯỚI TRỤC GIỜ DỌC ===== */
             <div className="bg-surface rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
               {viewMode === 'day' && (
-                <div className="px-4 py-2.5 border-b border-border-subtle bg-surface-elevated/60 flex items-center justify-between gap-2 flex-wrap">
+                <div className="px-4 py-2.5 border-b border-border-subtle meeting-cal-header-band flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-bold text-secondary">
                     {timelineBookings.length > 0
                       ? t('meetings.calendar.allDayRoomsShown', {
@@ -934,7 +1093,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
               <div className="overflow-x-auto">
                 <div className={viewMode === 'week' ? 'min-w-[740px]' : 'min-w-full'}>
                   {/* Sticky Day Column Headers */}
-                  <div className="flex border-b border-border-subtle bg-surface-elevated/60">
+                  <div className="flex border-b border-border-subtle meeting-cal-header-band">
                     <div className="w-14 shrink-0 border-r border-border-subtle" />
                     <div
                       className={`flex-1 grid ${
@@ -951,7 +1110,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                           <div
                             key={dayCell.dateStr}
                             className={`py-2.5 px-2 text-center border-r last:border-r-0 border-border-subtle ${
-                              isToday ? 'bg-primary-subtle/30' : ''
+                              isToday ? 'meeting-cal-today-cell' : ''
                             }`}
                           >
                             <button
@@ -979,12 +1138,12 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                   {/* Hourly Time Grid */}
                   <div className="flex relative">
                     {/* Time Gutter */}
-                    <div className="w-14 shrink-0 border-r border-border-subtle bg-surface-elevated/30 select-none">
+                    <div className="w-14 shrink-0 border-r border-border-subtle meeting-cal-gutter-band select-none">
                       {timelineHours.map((hour) => (
                         <div
                           key={hour}
                           style={{ height: `${HOUR_HEIGHT_PX}px` }}
-                          className="pr-2 pt-1 text-right text-[11px] font-bold text-muted border-b border-border-subtle/60"
+                          className="pr-2 pt-1 text-right text-[11px] font-bold text-muted border-b border-border-subtle"
                         >
                           {`${padTwo(hour)}:00`}
                         </div>
@@ -1004,27 +1163,39 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                           timelineBounds.startHour,
                           timelineBounds.endHour
                         );
-                        const canBookDay = canAddBooking && dayCell.dateStr >= todayStr;
                         const isToday = dayCell.dateStr === todayStr;
+                        const showNowIndicator =
+                          isToday &&
+                          nowMinutes >= timelineBounds.startHour * 60 &&
+                          nowMinutes <= timelineBounds.endHour * 60;
+                        const nowTopPx =
+                          ((nowMinutes - timelineBounds.startHour * 60) / 60) * HOUR_HEIGHT_PX;
 
                         return (
                           <div
                             key={dayCell.dateStr}
                             className={`relative border-r last:border-r-0 border-border-subtle ${
-                              isToday ? 'bg-primary-subtle/10' : ''
+                              isToday ? 'meeting-cal-today-col' : ''
                             }`}
                           >
-                            {/* Clickable Hourly Slots */}
+                            {/* Clickable / Locked Hourly Slots */}
                             {timelineHours.map((hour) => {
                               const slotStart = `${padTwo(hour)}:00`;
                               const slotEnd = `${padTwo(Math.min(23, hour + 1))}:00`;
+                              const isPastSlot = isTimelineHourSlotPast(
+                                dayCell.dateStr,
+                                hour,
+                                nowDate
+                              );
+                              const canBookSlot = canAddBooking && !isPastSlot;
+
                               return (
                                 <button
                                   key={hour}
                                   type="button"
-                                  disabled={!canBookDay}
+                                  disabled={!canBookSlot}
                                   onClick={() =>
-                                    canBookDay &&
+                                    canBookSlot &&
                                     onCreateBookingForDate(
                                       dayCell.dateStr,
                                       singleSelectedRoomId,
@@ -1032,23 +1203,47 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                                       slotEnd
                                     )
                                   }
+                                  title={
+                                    isPastSlot && canAddBooking
+                                      ? t('meetings.calendar.pastSlotTitle')
+                                      : undefined
+                                  }
                                   aria-label={
-                                    canBookDay
+                                    canBookSlot
                                       ? t('meetings.calendar.bookAtSlot', {
                                           time: slotStart,
                                           date: formatDisplayDate(dayCell.dateStr),
                                         })
-                                      : undefined
+                                      : isPastSlot && canAddBooking
+                                        ? t('meetings.calendar.slotPassed', {
+                                            time: slotStart,
+                                            date: formatDisplayDate(dayCell.dateStr),
+                                          })
+                                        : undefined
                                   }
                                   style={{ height: `${HOUR_HEIGHT_PX}px` }}
-                                  className={`w-full block border-b border-border-subtle/60 transition-colors ${
-                                    canBookDay
-                                      ? 'hover:bg-primary-subtle/20 cursor-pointer'
-                                      : 'cursor-default'
+                                  className={`w-full block border-b border-border-subtle transition-colors ${
+                                    canBookSlot
+                                      ? 'meeting-cal-slot--open cursor-pointer'
+                                      : isPastSlot
+                                        ? 'meeting-cal-slot--past'
+                                        : 'cursor-default'
                                   }`}
                                 />
                               );
                             })}
+
+                            {/* Mốc thời gian hiện tại trên cột Hôm nay */}
+                            {showNowIndicator && (
+                              <div
+                                aria-hidden="true"
+                                style={{ top: `${nowTopPx}px` }}
+                                className="pointer-events-none absolute left-0 right-0 z-20 flex items-center"
+                              >
+                                <span className="w-2 h-2 -ml-1 rounded-full meeting-cal-now-line shrink-0" />
+                                <span className="h-[2px] flex-1 meeting-cal-now-line" />
+                              </div>
+                            )}
 
                             {/* Positioned Event Blocks */}
                             {placedEvents.map((item) => {
@@ -1062,7 +1257,17 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                               const widthPct = 100 / totalColumns;
                               const leftPct = column * widthPct;
                               const isCancelled = booking.trang_thai === 'CANCELLED';
-                              const timeRange = `${booking.start_time.slice(0, 5)} - ${booking.end_time.slice(0, 5)}`;
+                              const startShort = booking.start_time.slice(0, 5);
+                              const timeRange = `${startShort} - ${booking.end_time.slice(0, 5)}`;
+                              const roomName = getRoomName(booking);
+                              const organizerName = getOrganizerName(booking);
+                              const isNarrowWeekCard = viewMode === 'week' && totalColumns > 1;
+                              const titleClampClass =
+                                heightPx >= 64
+                                  ? 'line-clamp-3'
+                                  : heightPx >= 40
+                                    ? 'line-clamp-2'
+                                    : 'truncate';
 
                               return (
                                 <button
@@ -1075,16 +1280,19 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                                   style={{
                                     top: `${topPx + 1}px`,
                                     height: `${heightPx}px`,
-                                    left: `calc(${leftPct}% + 2px)`,
-                                    width: `calc(${widthPct}% - 4px)`,
+                                    left: `calc(${leftPct}% + ${isNarrowWeekCard ? 1 : 2}px)`,
+                                    width: `calc(${widthPct}% - ${isNarrowWeekCard ? 2 : 4}px)`,
                                   }}
-                                  title={`${timeRange} | ${booking.title} | ${getRoomName(booking)}`}
-                                  className={`absolute z-10 rounded-lg border-l-4 px-2 py-1 text-left overflow-hidden shadow-xs transition-all cursor-pointer ${getBookingCardClasses(
-                                    booking
-                                  )}`}
+                                  title={`${timeRange} | ${booking.title} | ${roomName} | ${organizerName}`}
+                                  className={`absolute z-10 rounded-lg text-left overflow-hidden shadow-xs transition-all cursor-pointer ${
+                                    isNarrowWeekCard ? 'px-1 py-0.5' : 'px-2 py-1'
+                                  } ${getBookingCardClasses(booking)}`}
                                 >
-                                  <p className="text-[11px] font-bold leading-tight truncate">
-                                    <span className="font-black mr-1">{timeRange}</span>
+                                  <p
+                                    className={`text-[11px] font-bold leading-tight break-words ${
+                                      isNarrowWeekCard ? titleClampClass : 'truncate'
+                                    }`}
+                                  >
                                     {isCancelled && (
                                       <span className="mr-1 text-danger font-extrabold">
                                         {t('meetings.calendar.cancelledPrefix')}
@@ -1092,9 +1300,11 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                                     )}
                                     <span>{booking.title}</span>
                                   </p>
-                                  {heightPx >= 42 && (
+                                  {heightPx >= 38 && (
                                     <p className="text-[10px] opacity-85 truncate mt-0.5">
-                                      {getRoomName(booking)} · {getOrganizerName(booking)}
+                                      {viewMode === 'week'
+                                        ? `${startShort} · ${roomName}`
+                                        : `${timeRange} · ${roomName} · ${organizerName}`}
                                     </p>
                                   )}
                                 </button>

@@ -3,7 +3,9 @@ import { MeetingBooking } from '@app-types/meeting';
 import {
   buildMonthGrid,
   buildWeekDays,
+  getDefaultBookingTimeWindow,
   getTimelineHourBounds,
+  isTimelineHourSlotPast,
   layoutDayTimelineEvents,
 } from './meetingCalendar';
 
@@ -75,5 +77,34 @@ describe('meetingCalendar utilities', () => {
     ]);
     expect(bounds.startHour).toBe(6);
     expect(bounds.endHour).toBe(22);
+  });
+
+  it('locks past hourly slots on today and allows future slots', () => {
+    const now = new Date(2026, 11, 5, 14, 15, 0);
+    expect(isTimelineHourSlotPast('2026-12-04', 20, now)).toBe(true);
+    expect(isTimelineHourSlotPast('2026-12-05', 13, now)).toBe(true);
+    expect(isTimelineHourSlotPast('2026-12-05', 14, now)).toBe(true);
+    expect(isTimelineHourSlotPast('2026-12-05', 15, now)).toBe(false);
+    expect(isTimelineHourSlotPast('2026-12-06', 7, now)).toBe(false);
+  });
+
+  it('computes upcoming default booking window on today after 09:00', () => {
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 8, 20, 0))).toEqual({
+      startTime: '09:00',
+      endTime: '10:00',
+    });
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 14, 15, 0))).toEqual({
+      startTime: '15:00',
+      endTime: '16:00',
+    });
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 22, 20, 0))).toEqual({
+      startTime: '23:00',
+      endTime: '23:45',
+    });
+    expect(getDefaultBookingTimeWindow('2026-12-06', new Date(2026, 11, 5, 18, 0, 0))).toEqual({
+      startTime: '09:00',
+      endTime: '10:00',
+    });
+    expect(getDefaultBookingTimeWindow('2026-12-04', new Date(2026, 11, 5, 10, 0, 0))).toBeNull();
   });
 });

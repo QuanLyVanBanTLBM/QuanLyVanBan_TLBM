@@ -1,0 +1,171 @@
+/* Scoped calendar styles using CSS custom properties from src/styles/global.css */
+
+.meeting-cal-header-band {
+  background-color: var(--bg-surface-hover);
+}
+
+.meeting-cal-gutter-band {
+  background-color: color-mix(in srgb, var(--bg-surface-hover) 55%, var(--bg-surface));
+}
+
+.meeting-cal-today-cell {
+  background-color: color-mix(in srgb, var(--color-primary-subtle) 55%, var(--bg-surface));
+}
+
+.meeting-cal-today-col {
+  background-color: color-mix(in srgb, var(--color-primary-subtle) 30%, transparent);
+}
+
+.meeting-cal-outside-cell {
+  background-color: color-mix(in srgb, var(--bg-surface-hover) 50%, var(--bg-surface));
+}
+
+.meeting-cal-slot--open {
+  background-color: transparent;
+}
+
+.meeting-cal-slot--open:hover {
+  background-color: var(--color-primary-subtle);
+}
+
+.meeting-cal-slot--past {
+  background-color: color-mix(in srgb, var(--bg-surface-hover) 65%, transparent);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    var(--border-subtle) 6px,
+    var(--border-subtle) 7px
+  );
+  cursor: not-allowed;
+}
+
+.meeting-cal-now-line {
+  background-color: var(--color-danger);
+}
+
+/* Override global unlayered button { border: none; } via (0,2,0) selector */
+.meeting-cal-event.meeting-cal-event--primary,
+.meeting-cal-event.meeting-cal-event--info,
+.meeting-cal-event.meeting-cal-event--purple,
+.meeting-cal-event.meeting-cal-event--pink,
+.meeting-cal-event.meeting-cal-event--warning,
+.meeting-cal-event.meeting-cal-event--success,
+.meeting-cal-event.meeting-cal-event--completed,
+.meeting-cal-event.meeting-cal-event--cancelled {
+  border-style: solid;
+  border-width: 1px 1px 1px 4px;
+}
+
+.meeting-cal-event.meeting-cal-event--primary {
+  background-color: var(--color-primary-subtle);
+  border-color: var(--color-primary-border);
+  border-left-color: var(--color-primary);
+  color: var(--text-main);
+}
+
+.meeting-cal-event.meeting-cal-event--info {
+  background-color: var(--color-info-subtle);
+  border-color: var(--color-info-border);
+  border-left-color: var(--color-info);
+  color: var(--text-main);
+}
+
+.meeting-cal-event.meeting-cal-event--purple {
+  background-color: var(--color-purple-subtle);
+  border-color: var(--color-purple-border);
+  border-left-color: var(--color-purple);
+  color: var(--text-main);
+}
+
+.meeting-cal-event.meeting-cal-event--pink {
+  background-color: var(--color-pink-subtle);
+  border-color: var(--color-pink-border);
+  border-left-color: var(--color-pink);
+  color: var(--text-main);
+}
+
+.meeting-cal-event.meeting-cal-event--warning {
+  background-color: var(--color-warning-subtle);
+  border-color: var(--color-warning-border);
+  border-left-color: var(--color-warning);
+  color: var(--text-main);
+}
+
+.meeting-cal-event.meeting-cal-event--success {
+  background-color: var(--color-success-subtle);
+  border-color: var(--color-success-border);
+  border-left-color: var(--color-success);
+  color: var(--text-main);
+}
+
+.meeting-cal-event.meeting-cal-event--completed {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-subtle);
+  border-left-color: var(--text-muted);
+  color: var(--text-secondary);
+}
+
+.meeting-cal-event.meeting-cal-event--cancelled {
+  background-color: color-mix(in srgb, var(--color-danger-subtle) 65%, var(--bg-surface));
+  border-color: var(--color-danger-border);
+  border-left-color: var(--color-danger);
+  color: var(--text-secondary);
+}
+
+.meeting-cal-event:hover {
+  filter: brightness(0.96);
+}
+
+/* Dark theme high-contrast card surfaces & borders */
+[data-theme='dark'] .meeting-cal-event.meeting-cal-event--primary {
+  background-color: color-mix(in srgb, var(--color-primary) 24%, var(--bg-surface-elevated));
+  border-color: color-mix(in srgb, var(--color-primary) 48%, transparent);
+  border-left-color: var(--color-primary);
+}
+
+[data-theme='dark'] .meeting-cal-event.meeting-cal-event--info {
+  background-color: color-mix(in srgb, var(--color-info) 22%, var(--bg-surface-elevated));
+  border-color: color-mix(in srgb, var(--color-info) 48%, transparent);
+  border-left-color: var(--color-info);
+}
+
+[data-theme='dark'] .meeting-cal-event.meeting-cal-event--purple {
+  background-color: color-mix(in srgb, var(--color-purple) 24%, var(--bg-surface-elevated));
+  border-color: color-mix(in srgb, var(--color-purple) 48%, transparent);
+  border-left-color: var(--color-purple);
+}
+
+[data-theme='dark'] .meeting-cal-event.meeting-cal-event--pink {
+  background-color: color-mix(in srgb, var(--color-pink) 22%, var(--bg-surface-elevated));
+  border-color: color-mix(in srgb, var(--color-pink) 48%, transparent);
+  border-left-color: var(--color-pink);
+}
+
+[data-theme='dark'] .meeting-cal-event.meeting-cal-event--warning {
+  background-color: color-mix(in srgb, var(--color-warning) 22%, var(--bg-surface-elevated));
+  border-color: color-mix(in srgb, var(--color-warning) 48%, transparent);
+  border-left-color: var(--color-warning);
+}
+
+[data-theme='dark'] .meeting-cal-event.meeting-cal-event--success {
+  background-color: color-mix(in srgb, var(--color-success) 22%, var(--bg-surface-elevated));
+  border-color: color-mix(in srgb, var(--color-success) 48%, transparent);
+  border-left-color: var(--color-success);
+}
+
+[data-theme='dark'] .meeting-cal-event.meeting-cal-event--completed {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-glass);
+  border-left-color: var(--text-secondary);
+}
+
+[data-theme='dark'] .meeting-cal-event.meeting-cal-event--cancelled {
+  background-color: color-mix(in srgb, var(--color-danger) 16%, var(--bg-surface-elevated));
+  border-color: var(--color-danger-border);
+  border-left-color: var(--color-danger);
+}
+
+[data-theme='dark'] .meeting-cal-event:hover {
+  filter: brightness(1.14);
+}

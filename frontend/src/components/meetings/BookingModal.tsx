@@ -9,6 +9,7 @@ import {
 import { apiClient, ApiError } from '@lib/apiClient';
 import { Button } from '@components/common/Button';
 import { useTranslation } from '@i18n/translate';
+import { getDefaultBookingTimeWindow } from '@lib/meetingCalendar';
 
 export interface BookingModalProps {
   isOpen: boolean;
@@ -83,10 +84,12 @@ const BookingForm: React.FC<BookingFormProps> = ({
       };
     }
 
-    const todayStr = initialDate || (() => {
-      const now = new Date();
-      return `${now.getFullYear()}-${padZero(now.getMonth() + 1)}-${padZero(now.getDate())}`;
-    })();
+    const now = new Date();
+    const todayStr = initialDate || `${now.getFullYear()}-${padZero(now.getMonth() + 1)}-${padZero(now.getDate())}`;
+    const defaultWindow =
+      !initialStartTime && !initialEndTime
+        ? getDefaultBookingTimeWindow(todayStr, now)
+        : null;
 
     // Mặc định chọn phòng được truyền vào hoặc phòng đầu tiên có trạng thái sẵn sàng (AVAILABLE)
     const targetRoom = initialRoomId
@@ -99,8 +102,8 @@ const BookingForm: React.FC<BookingFormProps> = ({
       title: '',
       department: currentUser?.don_vi_ten || '',
       date: todayStr,
-      startTime: initialStartTime || '09:00',
-      endTime: initialEndTime || '10:00',
+      startTime: initialStartTime || defaultWindow?.startTime || '09:00',
+      endTime: initialEndTime || defaultWindow?.endTime || '10:00',
       attendees: 5,
       note: '',
     };

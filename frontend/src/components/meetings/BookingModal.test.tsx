@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { BookingModal } from './BookingModal';
 import { apiClient, ApiError } from '@lib/apiClient';
@@ -84,6 +84,10 @@ describe('BookingModal Component (Issue #22 - Phase 3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (apiClient.get as ReturnType<typeof vi.fn>).mockResolvedValue({ results: [] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('không render khi isOpen là false', () => {
@@ -286,5 +290,17 @@ describe('BookingModal Component (Issue #22 - Phase 3)', () => {
         expect.stringContaining('/api/meeting-bookings/?date=2026-10-15')
       );
     });
+  });
+
+  it('tự động chọn khung giờ sắp tới khi mở form đặt phòng cho ngày hôm nay sau 09:00', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 9, 1, 14, 15, 0));
+
+    render(<BookingModal {...defaultProps} initialDate="2026-10-01" />);
+
+    const startTimeInput = screen.getByLabelText(/^giờ bắt đầu/i) as HTMLInputElement;
+    const endTimeInput = screen.getByLabelText(/^giờ kết thúc/i) as HTMLInputElement;
+    expect(startTimeInput.value).toBe('15:00');
+    expect(endTimeInput.value).toBe('16:00');
   });
 });

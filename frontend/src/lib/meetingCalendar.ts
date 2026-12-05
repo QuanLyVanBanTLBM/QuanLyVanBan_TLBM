@@ -126,6 +126,65 @@ export function timeToMinutes(timeStr: string): number {
   return h * 60 + m;
 }
 
+export function minutesToHHMM(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.floor(totalMinutes)));
+  return `${padTwo(Math.floor(clamped / 60))}:${padTwo(clamped % 60)}`;
+}
+
+/**
+ * Kiểm tra xem ô bắt đầu lúc `hour:00` của ngày `dateStr` đã qua so với `now` chưa.
+ * Ô của hôm nay có `hour * 60 <= nowMinutes` bị khóa để khớp ràng buộc `bookingInPast`.
+ */
+export function isTimelineHourSlotPast(
+  dateStr: string,
+  hour: number,
+  now: Date = new Date()
+): boolean {
+  const todayStr = formatISODate(now);
+  if (dateStr < todayStr) return true;
+  if (dateStr > todayStr) return false;
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  return hour * 60 <= nowMinutes;
+}
+
+/**
+ * Tính khung giờ mặc định hợp lệ khi mở form đặt phòng (không chọn sẵn ô giờ).
+ * Trả về `null` nếu ngày đã qua hoặc không còn khoảng trống hợp lệ trong ngày hôm nay.
+ */
+export function getDefaultBookingTimeWindow(
+  targetDateStr: string,
+  now: Date = new Date()
+): { startTime: string; endTime: string } | null {
+  const todayStr = formatISODate(now);
+  if (targetDateStr < todayStr) return null;
+  if (targetDateStr > todayStr) {
+    return { startTime: '09:00', endTime: '10:00' };
+  }
+
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  if (nowMinutes < 9 * 60) {
+    return { startTime: '09:00', endTime: '10:00' };
+  }
+
+  const nextHourStart = (Math.floor(nowMinutes / 60) + 1) * 60;
+  if (nextHourStart < 23 * 60) {
+    return {
+      startTime: minutesToHHMM(nextHourStart),
+      endTime: minutesToHHMM(nextHourStart + 60),
+    };
+  }
+  if (nextHourStart === 23 * 60) {
+    return { startTime: '23:00', endTime: '23:45' };
+  }
+
+  const startMin = Math.ceil((nowMinutes + 5) / 5) * 5;
+  if (startMin >= 23 * 60 + 55) return null;
+  return {
+    startTime: minutesToHHMM(startMin),
+    endTime: minutesToHHMM(Math.min(23 * 60 + 59, startMin + 30)),
+  };
+}
+
 export function sortDayBookings(list: MeetingBooking[]): MeetingBooking[] {
   return [...list].sort((a, b) => {
     const aCancelled = a.trang_thai === 'CANCELLED' ? 1 : 0;

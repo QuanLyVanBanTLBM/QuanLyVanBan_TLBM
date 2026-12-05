@@ -950,7 +950,9 @@ describe('MeetingsPage Component (Issue #22)', () => {
       </MemoryRouter>
     );
 
-    const calendarTabBtn = screen.getByRole('button', { name: /Lịch phòng họp \(Calendar\)/i });
+    const calendarTabBtn = screen.getByRole('button', { name: /Lịch biểu phòng họp/i });
+    expect(calendarTabBtn.parentElement?.className).toContain('flex-wrap');
+    expect(calendarTabBtn.parentElement?.className).not.toContain('overflow-x-auto');
     fireEvent.click(calendarTabBtn);
 
     await waitFor(() => {
