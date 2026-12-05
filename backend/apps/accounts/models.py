@@ -465,3 +465,47 @@ class EmployeePasswordResetAudit(models.Model):
                 name="chk_pwd_reset_reason_detail",
             ),
         ]
+
+
+class NewStaffAnnouncement(models.Model):
+    """Lần giới thiệu nhân sự mới (thư tới hộp thư nhóm và thông báo trên chuông). Mỗi CBNV một dòng."""
+
+    class Salutation(models.TextChoices):
+        ONG = "ONG", "Ông"
+        BA = "BA", "Bà"
+
+    class Status(models.TextChoices):
+        CHO_GUI = "CHO_GUI", "Chờ gửi"
+        DA_GUI = "DA_GUI", "Đã gửi"
+        LOI = "LOI", "Gửi lỗi"
+
+    employee = models.OneToOneField(
+        Employee, on_delete=models.CASCADE, related_name="new_staff_announcement", verbose_name="CBNV"
+    )
+    email_nhan = models.TextField(verbose_name="Email nhận")
+    danh_xung = models.CharField(max_length=3, choices=Salutation.choices, verbose_name="Danh xưng")
+    trang_thai = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.CHO_GUI, db_default=Status.CHO_GUI,
+        verbose_name="Trạng thái gửi",
+    )
+    thoi_diem_gui = models.DateTimeField(null=True, blank=True, verbose_name="Thời điểm gửi")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, db_index=False,
+        related_name="+", verbose_name="Người gửi",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_default=DbNow())
+
+    class Meta:
+        db_table = "accounts_new_staff_announcement"
+        verbose_name = "Giới thiệu nhân sự mới"
+        verbose_name_plural = "Giới thiệu nhân sự mới"
+        default_permissions = ()
+        indexes = [models.Index(fields=["created_at"], name="idx_new_staff_created_at")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(danh_xung__in=["ONG", "BA"]), name="chk_new_staff_danh_xung"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(trang_thai__in=["CHO_GUI", "DA_GUI", "LOI"]), name="chk_new_staff_trang_thai"
+            ),
+        ]
