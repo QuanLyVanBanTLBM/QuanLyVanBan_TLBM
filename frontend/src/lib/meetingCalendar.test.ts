@@ -102,6 +102,15 @@ describe('meetingCalendar utilities', () => {
       startTime: '23:00',
       endTime: '23:45',
     });
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 23, 52, 0))).toEqual({
+      startTime: '23:53',
+      endTime: '23:59',
+    });
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 23, 57, 0))).toEqual({
+      startTime: '23:58',
+      endTime: '23:59',
+    });
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 23, 59, 0))).toBeNull();
     expect(getDefaultBookingTimeWindow('2026-12-06', new Date(2026, 11, 5, 18, 0, 0))).toEqual({
       startTime: '09:00',
       endTime: '10:00',

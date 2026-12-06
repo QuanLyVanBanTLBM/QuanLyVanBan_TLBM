@@ -177,12 +177,20 @@ export function getDefaultBookingTimeWindow(
     return { startTime: '23:00', endTime: '23:45' };
   }
 
-  const startMin = Math.ceil((nowMinutes + 5) / 5) * 5;
-  if (startMin >= 23 * 60 + 55) return null;
-  return {
-    startTime: minutesToHHMM(startMin),
-    endTime: minutesToHHMM(Math.min(23 * 60 + 59, startMin + 30)),
-  };
+  const candidateStart = Math.ceil((nowMinutes + 5) / 5) * 5;
+  if (candidateStart <= 23 * 60 + 55) {
+    return {
+      startTime: minutesToHHMM(candidateStart),
+      endTime: minutesToHHMM(Math.min(23 * 60 + 59, candidateStart + 30)),
+    };
+  }
+  if (nowMinutes < 23 * 60 + 58) {
+    return {
+      startTime: minutesToHHMM(nowMinutes + 1),
+      endTime: '23:59',
+    };
+  }
+  return null;
 }
 
 export function sortDayBookings(list: MeetingBooking[]): MeetingBooking[] {

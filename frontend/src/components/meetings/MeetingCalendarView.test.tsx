@@ -557,4 +557,45 @@ describe('MeetingCalendarView', () => {
       restoreMatchMedia();
     }
   });
+
+  it('passes 23:00 - 23:59 instead of 23:00 - 23:00 when clicking the 23:00 slot', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(today.getFullYear(), today.getMonth(), today.getDate(), 10, 0, 0));
+
+    const lateBookings: MeetingBooking[] = [
+      {
+        ...bookings[0],
+        id: 501,
+        title: 'Cuộc họp tối muộn',
+        start_time: '21:30:00',
+        end_time: '23:30:00',
+      },
+    ];
+    getMock().mockResolvedValue(lateBookings);
+    const onCreateBookingForDate = vi.fn();
+
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={vi.fn()}
+        onCreateBookingForDate={onCreateBookingForDate}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Cuộc họp tối muộn')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ngày' }));
+    const displayToday = `${todayStr.slice(8, 10)}/${todayStr.slice(5, 7)}/${todayStr.slice(0, 4)}`;
+    fireEvent.click(screen.getByRole('button', { name: `Đặt phòng lúc 23:00 ngày ${displayToday}` }));
+    expect(onCreateBookingForDate).toHaveBeenCalledWith(todayStr, null, '23:00', '23:59');
+  });
 });

@@ -1207,7 +1207,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                             {/* Clickable / Locked Hourly Slots */}
                             {timelineHours.map((hour) => {
                               const slotStart = `${padTwo(hour)}:00`;
-                              const slotEnd = `${padTwo(Math.min(23, hour + 1))}:00`;
+                              const slotEnd = hour === 23 ? '23:59' : `${padTwo(hour + 1)}:00`;
                               const isPastSlot = isTimelineHourSlotPast(
                                 dayCell.dateStr,
                                 hour,
