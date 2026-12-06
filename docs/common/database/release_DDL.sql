@@ -563,6 +563,22 @@ CREATE INDEX idx_pwd_reset_target_time ON accounts_password_reset_audit (target_
 
 CREATE INDEX idx_pwd_reset_actor_time ON accounts_password_reset_audit (actor_id, created_at);
 
+-- Giới thiệu nhân sự mới: thư áp phích gửi hộp thư nhóm và thông báo trên chuông; mỗi CBNV một dòng.
+CREATE TABLE accounts_new_staff_announcement (
+    id BIGSERIAL PRIMARY KEY,
+    employee_id BIGINT NOT NULL UNIQUE REFERENCES accounts_employee (id) ON DELETE CASCADE,
+    email_nhan TEXT NOT NULL,
+    danh_xung VARCHAR(3) NOT NULL,
+    trang_thai VARCHAR(10) NOT NULL DEFAULT 'CHO_GUI',
+    thoi_diem_gui TIMESTAMPTZ,
+    created_by_id BIGINT REFERENCES accounts_employee (id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT chk_new_staff_danh_xung CHECK (danh_xung IN ('ONG', 'BA')),
+    CONSTRAINT chk_new_staff_trang_thai CHECK (trang_thai IN ('CHO_GUI', 'DA_GUI', 'LOI'))
+);
+
+CREATE INDEX idx_new_staff_created_at ON accounts_new_staff_announcement (created_at);
+
 -- Ghi chú: spec mới (tab "Đvị, phòngban") không có trường "Trưởng đơn vị"
 -- trên organizations_donvi -> không tạo cột manager_id.
 
