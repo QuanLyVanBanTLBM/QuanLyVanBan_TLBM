@@ -411,7 +411,9 @@ export default function ImportExcelModal({ open, onClose, onImported, loai = 'DE
                   <span className="font-semibold text-main">Tệp đính kèm</span> là bắt buộc (nhiều đơn vị/cán bộ ngăn cách bằng dấu <span className="font-medium text-main">,</span> hoặc <span className="font-medium text-main">;</span>). Cột <span className="text-main font-medium">Năm</span>,{' '}
                   <span className="text-main font-medium">Ngày hết hiệu lực</span>,{' '}
                   <span className="text-main font-medium">Link thay thế</span>,{' '}
-                  <span className="text-main font-medium">Ghi chú</span> được phép để trống (bỏ trống <span className="text-main font-medium">Năm</span> sẽ tự lấy năm hiện tại).
+                  <span className="text-main font-medium">Ghi chú</span>,{' '}
+                  <span className="text-main font-medium">Quan trọng</span> (để trống = không quan trọng; hoặc nhập <span className="text-main font-medium">Quan trọng</span> / <span className="text-main font-medium">Không quan trọng</span>) và{' '}
+                  <span className="text-main font-medium">Nhóm quyền</span> (tùy chọn bổ sung, nếu nhập phải khớp chính xác danh mục phân quyền hiện có) được phép để trống (bỏ trống <span className="text-main font-medium">Năm</span> sẽ tự lấy năm hiện tại).
                 </>
               ) : (
                 <>
@@ -422,8 +424,9 @@ export default function ImportExcelModal({ open, onClose, onImported, loai = 'DE
                   <span className="text-main font-medium">Đơn vị nhận</span>,{' '}
                   <span className="text-main font-medium">Cán bộ xử lý</span> (nhiều giá trị ngăn cách bằng <span className="font-medium text-main">,</span> hoặc <span className="font-medium text-main">;</span>; nếu nhập Cán bộ xử lý thì phải nhập Đơn vị nhận),{' '}
                   <span className="text-main font-medium">Ngày hết hiệu lực</span>,{' '}
-                  <span className="text-main font-medium">Link thay thế</span> và{' '}
-                  <span className="text-main font-medium">Ghi chú</span> được phép để trống.
+                  <span className="text-main font-medium">Link thay thế</span>,{' '}
+                  <span className="text-main font-medium">Ghi chú</span> và{' '}
+                  <span className="text-main font-medium">Quan trọng</span> (để trống = không quan trọng; hoặc nhập <span className="text-main font-medium">Quan trọng</span> / <span className="text-main font-medium">Không quan trọng</span>) được phép để trống.
                 </>
               )}
             </span>

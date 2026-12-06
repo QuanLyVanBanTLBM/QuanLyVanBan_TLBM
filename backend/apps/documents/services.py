@@ -620,6 +620,7 @@ EXCEL_COLUMNS = {
         ("tep_dinh_kem", "Tệp đính kèm", 32),
         ("link_thay_the", "Link văn bản thay thế", 28),
         ("ghi_chu", "Ghi chú", 36),
+        ("quan_trong", "Quan trọng", 18),
     ],
     (LoaiVanBan.DEN, PhamVi.HAN_CHE): [
         ("nam", "Năm", 10),
@@ -640,6 +641,8 @@ EXCEL_COLUMNS = {
         ("tep_dinh_kem", "Tệp đính kèm", 32),
         ("link_thay_the", "Link văn bản thay thế", 28),
         ("ghi_chu", "Ghi chú", 36),
+        ("quan_trong", "Quan trọng", 18),
+        ("nhom_quyen", "Nhóm quyền", 28),
     ],
     (LoaiVanBan.DI, PhamVi.NOI_BO): [
         ("nam", "Năm", 10),
@@ -660,6 +663,7 @@ EXCEL_COLUMNS = {
         ("tep_dinh_kem", "Tệp đính kèm", 32),
         ("link_thay_the", "Link văn bản thay thế", 28),
         ("ghi_chu", "Ghi chú", 36),
+        ("quan_trong", "Quan trọng", 18),
     ],
     (LoaiVanBan.DI, PhamVi.HAN_CHE): [
         ("nam", "Năm", 10),
@@ -680,6 +684,8 @@ EXCEL_COLUMNS = {
         ("tep_dinh_kem", "Tệp đính kèm", 32),
         ("link_thay_the", "Link văn bản thay thế", 28),
         ("ghi_chu", "Ghi chú", 36),
+        ("quan_trong", "Quan trọng", 18),
+        ("nhom_quyen", "Nhóm quyền", 28),
     ],
 }
 
@@ -709,6 +715,7 @@ SAMPLE_DATA = {
         "tep_dinh_kem": "To_trinh_01.pdf",
         "link_thay_the": "12/QĐ-BGDDT",
         "ghi_chu": "(Dòng ví dụ mẫu — xóa trước khi import)",
+        "quan_trong": "Không quan trọng",
     },
     (LoaiVanBan.DEN, PhamVi.HAN_CHE): {
         "nam": "2026",
@@ -729,6 +736,8 @@ SAMPLE_DATA = {
         "tep_dinh_kem": "Thong_bao_thanh_tra.pdf",
         "link_thay_the": "02/TB-SGDDT",
         "ghi_chu": "(Dòng ví dụ mẫu — xóa trước khi import)",
+        "quan_trong": "Không quan trọng",
+        "nhom_quyen": "",
     },
     (LoaiVanBan.DI, PhamVi.NOI_BO): {
         "nam": "2026",
@@ -749,6 +758,7 @@ SAMPLE_DATA = {
         "tep_dinh_kem": "88_QD_Ban_hanh_quy_che.pdf",
         "link_thay_the": "45/QĐ-SNN",
         "ghi_chu": "(Dòng ví dụ mẫu — xóa trước khi import)",
+        "quan_trong": "Không quan trọng",
     },
     (LoaiVanBan.DI, PhamVi.HAN_CHE): {
         "nam": "2026",
@@ -769,6 +779,8 @@ SAMPLE_DATA = {
         "tep_dinh_kem": "12_BC_Danh_gia_can_bo.pdf",
         "link_thay_the": "08/BC-SNN-HC",
         "ghi_chu": "(Dòng ví dụ mẫu — xóa trước khi import)",
+        "quan_trong": "Không quan trọng",
+        "nhom_quyen": "",
     },
 }
 
@@ -834,6 +846,16 @@ HEADER_COMMENTS = {
         "• TÙY CHỌN: Ghi chú bổ sung (nếu có).\n"
         "• Có thể để trống."
     ),
+    "quan_trong": (
+        "• TÙY CHỌN: Đánh dấu văn bản quan trọng (hiển thị tông nền đỏ trên danh sách).\n"
+        "• Để trống = Không quan trọng.\n"
+        "• Chỉ chấp nhận: 'Quan trọng' hoặc 'Không quan trọng'."
+    ),
+    "nhom_quyen": (
+        "• TÙY CHỌN BỔ SUNG (Chỉ Văn bản Hạn chế): Tên hoặc mã Nhóm quyền được xem thêm ngoài Đơn vị nhận/Cán bộ xử lý (VD: Ban Giám đốc; Kiểm toán).\n"
+        "• Có thể để trống.\n"
+        "• Nếu có nhập: mọi nhóm quyền phải tồn tại sẵn trong danh mục Phân quyền hệ thống (sai hoặc chưa có sẽ bị chặn toàn bộ file)."
+    ),
 }
 
 _HEADER_COMMENTS_NOI_BO = {
@@ -861,6 +883,8 @@ COMMENT_SIZES = {
     "hieu_luc": (380, 135),
     "ngay_het_hieu_luc": (380, 85),
     "ghi_chu": (250, 75),
+    "quan_trong": (380, 95),
+    "nhom_quyen": (430, 115),
 }
 
 _header_font = Font(name="Arial", bold=True, size=11, color="FFFFFF")
@@ -1011,7 +1035,73 @@ HEADER_TO_FIELD = {
     "Tên tệp": "tep_dinh_kem",
     "File": "tep_dinh_kem",
     "Ghi chú": "ghi_chu",
+    "Quan trọng": "quan_trong",
+    "Văn bản quan trọng": "quan_trong",
+    "Mức độ quan trọng": "quan_trong",
+    "Quan trong": "quan_trong",
+    "Nhóm quyền": "nhom_quyen",
+    "Nhóm quyền được xem": "nhom_quyen",
+    "Phân quyền": "nhom_quyen",
+    "Danh mục phân quyền": "nhom_quyen",
+    "Nhom quyen": "nhom_quyen",
 }
+
+
+def _parse_excel_quan_trong(raw_val) -> tuple[bool, bool]:
+    """
+    Phân tích cột 'Quan trọng' từ ô Excel.
+    Trả về (bool_value, is_valid):
+    - Để trống / None -> (False, True)
+    - 'Quan trọng' / 'Quan trong' (không phân biệt hoa thường) -> (True, True)
+    - 'Không quan trọng' / 'Khong quan trong' (không phân biệt hoa thường) -> (False, True)
+    - Giá trị khác -> (False, False) để Fail-Fast báo lỗi chính xác.
+    """
+    if raw_val is None:
+        return False, True
+    if isinstance(raw_val, bool):
+        return raw_val, True
+    norm = " ".join(str(raw_val).strip().lower().split())
+    if not norm:
+        return False, True
+    if norm in ("quan trọng", "quan trong"):
+        return True, True
+    if norm in ("không quan trọng", "khong quan trong"):
+        return False, True
+    return False, False
+
+
+def _resolve_nhom_quyen_list(raw_val) -> tuple[list, list]:
+    """
+    Phân tách chuỗi Nhóm quyền (ngăn cách ',', ';', xuống dòng) và đối chiếu trực tiếp
+    với bảng auth_group (khớp theo name hoặc ma_nhom_quyen không phân biệt hoa thường).
+    Trả về (found_group_objs, missing_names).
+    """
+    from django.contrib.auth.models import Group
+    from authorization.models import GroupInfo
+
+    if not raw_val:
+        return [], []
+    tokens = [t.strip() for t in re.split(r"[,;\n]+", str(raw_val)) if t.strip()]
+    if not tokens:
+        return [], []
+
+    group_infos = list(GroupInfo.objects.all().values("id", "name", "ma_nhom_quyen"))
+    by_name = {(gi["name"] or "").strip().lower(): gi["id"] for gi in group_infos if gi.get("name")}
+    by_code = {(gi["ma_nhom_quyen"] or "").strip().lower(): gi["id"] for gi in group_infos if gi.get("ma_nhom_quyen")}
+
+    found_ids = []
+    missing = []
+    for tok in tokens:
+        key = tok.lower()
+        gid = by_name.get(key) or by_code.get(key)
+        if gid is not None:
+            if gid not in found_ids:
+                found_ids.append(gid)
+        else:
+            missing.append(tok)
+
+    found_groups = list(Group.objects.filter(id__in=found_ids)) if found_ids else []
+    return found_groups, missing
 
 
 def _parse_excel_year(raw_val):
@@ -1570,6 +1660,41 @@ def import_from_excel(file_obj, loai: str, user, pham_vi: str = None, attachment
                     "message": f"Dòng {r_idx}: Ngày hết hiệu lực '{r_het}' không đúng định dạng ngày tháng hợp lệ (DD/MM/YYYY)."
                 })
 
+        # 4.6. Kiểm tra cột Quan trọng (tùy chọn; Fail-Fast nếu nhập sai giá trị)
+        r_qt = row_dict.get("quan_trong", "")
+        if r_qt != "":
+            _, qt_ok = _parse_excel_quan_trong(r_qt)
+            if not qt_ok:
+                pre_validation_errors.append({
+                    "row": r_idx,
+                    "message": (
+                        f"Dòng {r_idx}: Cột 'Quan trọng' không hợp lệ ('{r_qt}'). "
+                        "Vui lòng để trống hoặc nhập đúng 'Quan trọng' hoặc 'Không quan trọng'."
+                    ),
+                })
+
+        # 4.7. Kiểm tra cột Nhóm quyền (chỉ áp dụng tùy chọn cho Văn bản Hạn chế; phải tồn tại trong auth_group)
+        r_nq = row_dict.get("nhom_quyen", "")
+        if r_nq:
+            if not is_restricted_target:
+                pre_validation_errors.append({
+                    "row": r_idx,
+                    "message": (
+                        f"Dòng {r_idx}: Cột 'Nhóm quyền' ('{r_nq}') chỉ áp dụng cho Văn bản Hạn chế, "
+                        "không áp dụng cho Văn bản Nội bộ."
+                    ),
+                })
+            else:
+                _, missing_groups = _resolve_nhom_quyen_list(r_nq)
+                for mg in missing_groups:
+                    pre_validation_errors.append({
+                        "row": r_idx,
+                        "message": (
+                            f"Dòng {r_idx}: Nhóm quyền '{mg}' không tồn tại trong danh sách phân quyền hệ thống. "
+                            "Vui lòng kiểm tra lại hoặc liên hệ Quản trị viên bổ sung nhóm quyền trước khi import."
+                        ),
+                    })
+
     if pre_validation_errors:
         wb.close()
         return {
@@ -1599,6 +1724,9 @@ def import_from_excel(file_obj, loai: str, user, pham_vi: str = None, attachment
                 parsed_nam, nam_ok = _parse_excel_year(value)
                 if nam_ok and parsed_nam is not None:
                     doc_data["nam"] = parsed_nam
+            elif field_name == "quan_trong":
+                qt_val, _ = _parse_excel_quan_trong(value)
+                doc_data["quan_trong"] = qt_val
             else:
                 doc_data[field_name] = str(value).strip() if value else ""
 
@@ -1650,7 +1778,7 @@ def import_from_excel(file_obj, loai: str, user, pham_vi: str = None, attachment
                 f.name for f in model._meta.get_fields()
                 if hasattr(f, "attname") and not getattr(f, "many_to_many", False) and not getattr(f, "one_to_many", False)
             }
-            payload = {k: v for k, v in doc_data.items() if k in model_fields and k != "nguoi_nhan"}
+            payload = {k: v for k, v in doc_data.items() if k in model_fields and k not in ("nguoi_nhan", "nhom_quyen")}
             if "nguoi_tao" in model_fields and user and user.is_authenticated and "nguoi_tao" not in payload:
                 payload["nguoi_tao"] = user
             created_doc = model.objects.create(**payload)
@@ -1688,6 +1816,13 @@ def import_from_excel(file_obj, loai: str, user, pham_vi: str = None, attachment
             )
             if is_restricted and user and user.is_authenticated and hasattr(created_doc, "nguoi_nhan"):
                 created_doc.nguoi_nhan.add(user)
+
+            # 2b. Liên kết Nhóm quyền bổ sung (nhom_quyen) đối với Văn bản Hạn chế
+            raw_nhom_quyen = doc_data.get("nhom_quyen")
+            if is_restricted and raw_nhom_quyen and hasattr(created_doc, "nhom_quyen"):
+                found_groups, _ = _resolve_nhom_quyen_list(raw_nhom_quyen)
+                if found_groups:
+                    created_doc.nhom_quyen.add(*found_groups)
 
             # 3. Liên kết Đơn vị nhận (don_vi_nhan) nếu có (hỗ trợ nhiều đơn vị phân tách ',', ';' hoặc xuống dòng)
             raw_don_vi = doc_data.get("don_vi_nhan")
@@ -1863,7 +1998,8 @@ def export_to_excel(queryset, loai: str, pham_vi: str = None) -> io.BytesIO:
         active_fill = _header_fill_mat if is_han_che_only else _header_fill
         has_so_thu_tu = True
 
-    columns = EXCEL_COLUMNS.get(norm_loai, EXCEL_COLUMNS[LoaiVanBan.DEN])
+    export_pv = PhamVi.HAN_CHE if is_han_che_only else PhamVi.NOI_BO
+    columns = EXCEL_COLUMNS.get((norm_loai, export_pv)) or EXCEL_COLUMNS.get(norm_loai, EXCEL_COLUMNS[LoaiVanBan.DEN])
 
     wb = Workbook()
     ws = wb.active
@@ -1911,8 +2047,8 @@ def export_to_excel(queryset, loai: str, pham_vi: str = None) -> io.BytesIO:
     align_left_wrap = Alignment(horizontal="left", vertical="center", wrap_text=True)
     align_left = Alignment(horizontal="left", vertical="center", wrap_text=False)
 
-    center_fields = {"nam", "so_hieu", "pham_vi", "ngay_den", "ngay_ban_hanh", "ngay_van_ban", "hieu_luc", "ngay_het_hieu_luc", "link_thay_the"}
-    wrap_fields = {"trich_yeu", "noi_ban_hanh", "ghi_chu", "tep_dinh_kem", "don_vi_nhan", "nguoi_nhan"}
+    center_fields = {"nam", "so_hieu", "pham_vi", "ngay_den", "ngay_ban_hanh", "ngay_van_ban", "hieu_luc", "ngay_het_hieu_luc", "link_thay_the", "quan_trong"}
+    wrap_fields = {"trich_yeu", "noi_ban_hanh", "ghi_chu", "tep_dinh_kem", "don_vi_nhan", "nguoi_nhan", "nhom_quyen"}
 
     for row_idx, doc in enumerate(queryset, start=2):
         is_doc_han_che = (
@@ -2013,6 +2149,13 @@ def export_to_excel(queryset, loai: str, pham_vi: str = None) -> io.BytesIO:
                 val = tep_dinh_kem_text
             elif field_name == "pham_vi":
                 val = "Hạn chế" if is_doc_han_che else "Nội bộ"
+            elif field_name == "quan_trong":
+                val = "Quan trọng" if getattr(doc, "quan_trong", False) else "Không quan trọng"
+            elif field_name == "nhom_quyen":
+                if hasattr(doc, "nhom_quyen"):
+                    val = ", ".join(doc.nhom_quyen.order_by("name").values_list("name", flat=True))
+                else:
+                    val = ""
             elif field_name == "ngay_het_hieu_luc":
                 if val and isinstance(val, datetime):
                     if timezone.is_aware(val):
