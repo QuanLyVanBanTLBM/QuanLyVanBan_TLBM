@@ -207,7 +207,13 @@ class MeetingBookingViewSet(viewsets.ModelViewSet):
     - POST /api/meeting-bookings/{id}/cancel/ : Hủy lịch giải phóng khung giờ
     """
 
-    queryset = MeetingBooking.objects.select_related("room", "organizer", "department").all()
+    queryset = MeetingBooking.objects.select_related(
+        "room",
+        "organizer",
+        "organizer__don_vi",
+        "organizer__chuc_vu",
+        "department",
+    ).all()
     serializer_class = MeetingBookingSerializer
     permission_classes = [IsOwnerOrAdminForBooking]
     pagination_class = StandardPagination

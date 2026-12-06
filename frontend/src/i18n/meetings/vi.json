@@ -254,6 +254,9 @@
       "weekRangeLabel": "Tuần: {start} – {end}",
       "dayLabel": "{weekday}, {date}",
       "allDayRoomsShown": "Đang hiển thị {count} cuộc họp",
+      "overlapClusterCount": "+{count} cuộc họp",
+      "overlapModalTitle": "Danh sách cuộc họp trùng giờ ({count})",
+      "overlapModalSubtitle": "Chọn một cuộc họp để xem chi tiết",
       "weekdays": {
         "mon": "Thứ 2",
         "tue": "Thứ 3",

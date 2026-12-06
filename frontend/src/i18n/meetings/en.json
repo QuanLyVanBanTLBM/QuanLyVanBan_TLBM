@@ -254,6 +254,9 @@
       "weekRangeLabel": "Week: {start} – {end}",
       "dayLabel": "{weekday}, {date}",
       "allDayRoomsShown": "Showing {count} meetings",
+      "overlapClusterCount": "+{count} more",
+      "overlapModalTitle": "Overlapping Meetings ({count})",
+      "overlapModalSubtitle": "Select a meeting to view details",
       "weekdays": {
         "mon": "Mon",
         "tue": "Tue",

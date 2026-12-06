@@ -9,12 +9,14 @@ import {
   CalendarDayCell,
   addDays,
   addMonths,
+  buildDisplayTimelineItems,
   buildMonthGrid,
   buildWeekDays,
   formatISODate,
   getTimelineHourBounds,
   isTimelineHourSlotPast,
   layoutDayTimelineEvents,
+  minutesToHHMM,
   padTwo,
   parseISODate,
   sortDayBookings,
@@ -166,6 +168,20 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
   const [myBookingsOnly, setMyBookingsOnly] = useState<boolean>(false);
   const [deselectedRoomIds, setDeselectedRoomIds] = useState<Set<number>>(() => new Set());
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
+  const [overlapModalState, setOverlapModalState] = useState<{
+    dateStr: string;
+    timeLabel: string;
+    bookings: MeetingBooking[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!overlapModalState) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOverlapModalState(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [overlapModalState]);
 
   const onErrorRef = useRef(onError);
   useEffect(() => {
@@ -447,6 +463,16 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
     return filteredBookings.filter((b) => visibleDates.has(b.date));
   }, [filteredBookings, timelineDays]);
 
+  const visibleBookings = useMemo(() => {
+    if (viewMode === 'month') {
+      const monthDateSet = new Set(monthGrid.cells.map((c) => c.dateStr));
+      return filteredBookings.filter((b) => monthDateSet.has(b.date));
+    }
+    return timelineBookings;
+  }, [viewMode, monthGrid.cells, filteredBookings, timelineBookings]);
+
+  const maxVisibleColumns = viewMode === 'day' && !isMobileViewport ? 4 : 2;
+
   const timelineBounds = useMemo(
     () => getTimelineHourBounds(timelineBookings),
     [timelineBookings]
@@ -571,7 +597,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
             {searchQuery.trim() && (
               <span className="text-[11px] font-bold text-primary bg-primary-subtle px-2.5 py-1 rounded-lg whitespace-nowrap">
                 {t('meetings.calendar.allDayRoomsShown', {
-                  count: String(filteredBookings.length),
+                  count: String(visibleBookings.length),
                 })}
               </span>
             )}
@@ -1091,7 +1117,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
               )}
 
               <div className="overflow-x-auto">
-                <div className={viewMode === 'week' ? 'min-w-[740px]' : 'min-w-full'}>
+                <div className={viewMode === 'week' ? 'min-w-[840px]' : 'min-w-full'}>
                   {/* Sticky Day Column Headers */}
                   <div className="flex border-b border-border-subtle meeting-cal-header-band">
                     <div className="w-14 shrink-0 border-r border-border-subtle" />
@@ -1246,8 +1272,97 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                             )}
 
                             {/* Positioned Event Blocks */}
-                            {placedEvents.map((item) => {
-                              const { booking, startMin, endMin, column, totalColumns } = item;
+                            {buildDisplayTimelineItems(placedEvents, maxVisibleColumns).map((displayItem) => {
+                              if (displayItem.kind === 'cluster') {
+                                const primary = displayItem.primaryBooking;
+                                const hiddenCount = displayItem.bookings.length - 1;
+                                const clusterTimeLabel = `${minutesToHHMM(displayItem.startMin)} - ${minutesToHHMM(displayItem.endMin)}`;
+                                const topPx =
+                                  ((displayItem.startMin - timelineBounds.startHour * 60) / 60) *
+                                  HOUR_HEIGHT_PX;
+                                const heightPx = Math.max(
+                                  28,
+                                  ((displayItem.endMin - displayItem.startMin) / 60) *
+                                    HOUR_HEIGHT_PX -
+                                    2
+                                );
+                                const isShortCluster = heightPx < 50;
+                                const isCancelled = primary.trang_thai === 'CANCELLED';
+                                const tooltipText = displayItem.bookings
+                                  .map(
+                                    (b) =>
+                                      `${b.start_time.slice(0, 5)} - ${b.end_time.slice(0, 5)} | ${b.title} | ${getRoomName(b)}`
+                                  )
+                                  .join('\n');
+
+                                return (
+                                  <button
+                                    key={displayItem.id}
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOverlapModalState({
+                                        dateStr: dayCell.dateStr,
+                                        timeLabel: clusterTimeLabel,
+                                        bookings: displayItem.bookings,
+                                      });
+                                    }}
+                                    style={{
+                                      top: `${topPx + 1}px`,
+                                      height: `${heightPx}px`,
+                                      left: '2px',
+                                      width: 'calc(100% - 4px)',
+                                    }}
+                                    title={tooltipText}
+                                    aria-label={`${primary.title} (${t('meetings.calendar.overlapClusterCount', { count: String(hiddenCount) })})`}
+                                    className={`absolute z-10 rounded-lg text-left overflow-hidden shadow-xs transition-all cursor-pointer px-2 py-1 ${getBookingCardClasses(
+                                      primary
+                                    )}`}
+                                  >
+                                    {isShortCluster ? (
+                                      <div className="flex items-center justify-between gap-1 min-w-0">
+                                        <p className="text-[11px] font-bold leading-tight truncate flex-1">
+                                          {isCancelled && (
+                                            <span className="mr-1 text-danger font-extrabold">
+                                              {t('meetings.calendar.cancelledPrefix')}
+                                            </span>
+                                          )}
+                                          <span>{primary.title}</span>
+                                        </p>
+                                        <span className="meeting-cal-cluster-badge shrink-0 px-1.5 py-0.5 rounded text-[10px] font-black leading-none">
+                                          {`+${hiddenCount}`}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <>
+                                        <p className="text-[11px] font-bold leading-tight break-words line-clamp-2">
+                                          {isCancelled && (
+                                            <span className="mr-1 text-danger font-extrabold">
+                                              {t('meetings.calendar.cancelledPrefix')}
+                                            </span>
+                                          )}
+                                          <span>{primary.title}</span>
+                                        </p>
+                                        <div className="mt-1 flex items-center justify-between gap-1 flex-wrap">
+                                          <span className="meeting-cal-cluster-badge inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-black leading-none whitespace-nowrap">
+                                            {t('meetings.calendar.overlapClusterCount', {
+                                              count: String(hiddenCount),
+                                            })}
+                                          </span>
+                                          {heightPx >= 64 && (
+                                            <span className="text-[10px] opacity-85 truncate">
+                                              {`${primary.start_time.slice(0, 5)} · ${getRoomName(primary)}`}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </>
+                                    )}
+                                  </button>
+                                );
+                              }
+
+                              const { booking, startMin, endMin, column, totalColumns } =
+                                displayItem.item;
                               const topPx =
                                 ((startMin - timelineBounds.startHour * 60) / 60) * HOUR_HEIGHT_PX;
                               const heightPx = Math.max(
@@ -1262,6 +1377,8 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                               const roomName = getRoomName(booking);
                               const organizerName = getOrganizerName(booking);
                               const isNarrowWeekCard = viewMode === 'week' && totalColumns > 1;
+                              const shouldWrapTitle =
+                                isNarrowWeekCard || isMobileViewport || totalColumns > 1;
                               const titleClampClass =
                                 heightPx >= 64
                                   ? 'line-clamp-3'
@@ -1290,7 +1407,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                                 >
                                   <p
                                     className={`text-[11px] font-bold leading-tight break-words ${
-                                      isNarrowWeekCard ? titleClampClass : 'truncate'
+                                      shouldWrapTitle ? titleClampClass : 'truncate'
                                     }`}
                                   >
                                     {isCancelled && (
@@ -1321,6 +1438,86 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
           )}
         </section>
       </div>
+
+      {/* Modal danh sách cuộc họp trùng giờ */}
+      {overlapModalState && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('meetings.calendar.overlapModalTitle', {
+            count: String(overlapModalState.bookings.length),
+          })}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOverlapModalState(null);
+          }}
+          className="meeting-cal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div className="bg-surface border border-border-subtle rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-4 py-3 border-b border-border-subtle flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-black text-main truncate">
+                  {t('meetings.calendar.overlapModalTitle', {
+                    count: String(overlapModalState.bookings.length),
+                  })}
+                </h3>
+                <p className="text-xs text-secondary truncate">
+                  {`${formatDisplayDate(overlapModalState.dateStr)} · ${overlapModalState.timeLabel} · ${t('meetings.calendar.overlapModalSubtitle')}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOverlapModalState(null)}
+                aria-label={t('meetings.modalDetail.close')}
+                className="w-8 h-8 rounded-xl flex items-center justify-center text-secondary hover:text-main hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
+              >
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-2 overflow-y-auto">
+              {overlapModalState.bookings.map((booking) => {
+                const timeRange = `${booking.start_time.slice(0, 5)} - ${booking.end_time.slice(0, 5)}`;
+                const isCancelled = booking.trang_thai === 'CANCELLED';
+                return (
+                  <button
+                    key={booking.id}
+                    type="button"
+                    onClick={() => {
+                      setOverlapModalState(null);
+                      onSelectBooking(booking);
+                    }}
+                    className={`w-full text-left px-3 py-2.5 rounded-xl transition-all cursor-pointer ${getBookingCardClasses(
+                      booking
+                    )}`}
+                  >
+                    <p className="text-xs font-bold leading-snug break-words">
+                      {isCancelled && (
+                        <span className="mr-1 text-danger font-extrabold">
+                          {t('meetings.calendar.cancelledPrefix')}
+                        </span>
+                      )}
+                      <span>{booking.title}</span>
+                    </p>
+                    <p className="text-[11px] opacity-85 mt-1">
+                      {`${timeRange} · ${getRoomName(booking)} · ${getOrganizerName(booking)}`}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="px-4 py-3 border-t border-border-subtle flex justify-end">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setOverlapModalState(null)}
+              >
+                {t('meetings.modalDetail.close')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

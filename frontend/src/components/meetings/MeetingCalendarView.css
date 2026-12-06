@@ -169,3 +169,12 @@
 [data-theme='dark'] .meeting-cal-event:hover {
   filter: brightness(1.14);
 }
+
+.meeting-cal-cluster-badge {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.meeting-cal-backdrop {
+  background-color: var(--bg-backdrop);
+}

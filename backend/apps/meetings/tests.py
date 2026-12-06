@@ -16,6 +16,7 @@ import threading
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase, APIClient
@@ -1506,6 +1507,91 @@ class MeetingBookingAPITestCase(APITestCase):
         )
         self.assertEqual(res_too_large.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("meetings.messages.calendarRangeTooLarge", str(res_too_large.data))
+
+    def test_calendar_all_range_prevents_n_plus_1_queries(self):
+        """?all=true không phát sinh N+1 query khi serialize room, department, organizer.don_vi và organizer.chuc_vu."""
+        from accounts.models import Position
+        from organizations.models import DonVi, KhoiKhuVuc
+
+        khoi, _ = KhoiKhuVuc.objects.get_or_create(ten="Khối Test N+1")
+        latest_stt = DonVi.objects.order_by("-stt_uu_tien").values_list("stt_uu_tien", flat=True).first() or 0
+        dv1 = DonVi.objects.create(khoi=khoi, stt_uu_tien=latest_stt + 1, ten="Đơn vị Kiểm thử 1")
+        dv2 = DonVi.objects.create(khoi=khoi, stt_uu_tien=latest_stt + 2, ten="Đơn vị Kiểm thử 2")
+        pos1 = Position.objects.create(display_order=Position.get_next_display_order(), name="Chuyên viên Test 1")
+        pos2 = Position.objects.create(display_order=Position.get_next_display_order(), name="Chuyên viên Test 2")
+
+        org_a = User.objects.create_user(
+            username="calendar_n1_a",
+            email="n1a@tlbm.vn",
+            password="Password123!",
+            ho_ten="Nhân sự Test A",
+            don_vi=dv1,
+            chuc_vu=pos1,
+        )
+        org_b = User.objects.create_user(
+            username="calendar_n1_b",
+            email="n1b@tlbm.vn",
+            password="Password123!",
+            ho_ten="Nhân sự Test B",
+            don_vi=dv2,
+            chuc_vu=pos2,
+        )
+        view_perm = Permission.objects.filter(codename="view_schedule_phonghop")
+        org_a.user_permissions.add(*view_perm)
+
+        # Khoảng nhỏ: 2 lịch
+        small_start = self.booking_date + timedelta(days=20)
+        small_end = small_start + timedelta(days=2)
+        for idx, organizer in enumerate([org_a, org_b]):
+            MeetingBooking.objects.create(
+                room=self.room1 if idx % 2 == 0 else self.room2,
+                organizer=organizer,
+                department=organizer.don_vi,
+                title=f"Lịch ít bản ghi #{idx}",
+                date=small_start + timedelta(days=idx),
+                start_time=time(9, 0),
+                end_time=time(10, 0),
+                attendees_count=4,
+            )
+
+        # Khoảng lớn (> 1 trang page_size=10): 15 lịch với các phòng & người tổ chức khác nhau
+        large_start = self.booking_date + timedelta(days=30)
+        large_end = large_start + timedelta(days=20)
+        organizers = [self.user1, org_a, org_b]
+        for idx in range(15):
+            organizer = organizers[idx % len(organizers)]
+            MeetingBooking.objects.create(
+                room=self.room1 if idx % 2 == 0 else self.room2,
+                organizer=organizer,
+                department=organizer.don_vi,
+                title=f"Lịch nhiều bản ghi #{idx}",
+                date=large_start + timedelta(days=idx),
+                start_time=time(14, 0),
+                end_time=time(15, 0),
+                attendees_count=5,
+            )
+
+        self.client.force_authenticate(user=User.objects.get(pk=org_a.pk))
+        with CaptureQueriesContext(connection) as small_queries:
+            res_small = self.client.get(
+                f"/api/meeting-bookings/?start_date={small_start.isoformat()}&end_date={small_end.isoformat()}&all=true"
+            )
+        self.client.force_authenticate(user=User.objects.get(pk=org_a.pk))
+        with CaptureQueriesContext(connection) as large_queries:
+            res_large = self.client.get(
+                f"/api/meeting-bookings/?start_date={large_start.isoformat()}&end_date={large_end.isoformat()}&all=true"
+            )
+
+        self.assertEqual(res_small.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_large.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res_small.data), 2)
+        self.assertEqual(len(res_large.data), 15)
+        item_org_a = next(item for item in res_small.data if item["organizer"] == org_a.id)
+        self.assertEqual(item_org_a["organizer_detail"]["don_vi_ten"], "Đơn vị Kiểm thử 1")
+        self.assertEqual(item_org_a["organizer_detail"]["chuc_vu_ten"], "Chuyên viên Test 1")
+        # Số truy vấn SQL phải bất biến khi số lượng lịch tăng từ 2 lên 15 (không phát sinh N+1)
+        self.assertEqual(len(large_queries), len(small_queries))
+        self.assertLessEqual(len(large_queries), 6)
 
 
 @skipUnless(connection.vendor == "postgresql", "Kiểu ENUM và ràng buộc EXCLUDE chỉ có trên PostgreSQL")

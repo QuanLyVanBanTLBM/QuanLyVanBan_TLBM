@@ -289,3 +289,74 @@ export function layoutDayTimelineEvents(
 
   return result;
 }
+
+export type TimelineDisplayItem =
+  | {
+      kind: 'single';
+      item: TimelineEventLayout;
+    }
+  | {
+      kind: 'cluster';
+      id: string;
+      bookings: MeetingBooking[];
+      primaryBooking: MeetingBooking;
+      startMin: number;
+      endMin: number;
+    };
+
+/**
+ * Gom cụm lịch trùng giờ thành thẻ đại diện + "+N cuộc họp" khi số cột song song vượt `maxVisibleColumns`.
+ */
+export function buildDisplayTimelineItems(
+  placedEvents: TimelineEventLayout[],
+  maxVisibleColumns: number
+): TimelineDisplayItem[] {
+  if (placedEvents.length === 0) return [];
+
+  const sorted = [...placedEvents].sort(
+    (a, b) => a.startMin - b.startMin || a.endMin - b.endMin
+  );
+
+  const clusters: TimelineEventLayout[][] = [];
+  let current: TimelineEventLayout[] = [];
+  let clusterMaxEnd = -1;
+
+  for (const ev of sorted) {
+    if (current.length === 0 || ev.startMin < clusterMaxEnd) {
+      current.push(ev);
+      clusterMaxEnd = Math.max(clusterMaxEnd, ev.endMin);
+    } else {
+      clusters.push(current);
+      current = [ev];
+      clusterMaxEnd = ev.endMin;
+    }
+  }
+  if (current.length > 0) {
+    clusters.push(current);
+  }
+
+  const displayItems: TimelineDisplayItem[] = [];
+  for (const cluster of clusters) {
+    const maxCols = cluster.reduce((max, c) => Math.max(max, c.totalColumns), 1);
+    if (maxCols <= maxVisibleColumns) {
+      for (const item of cluster) {
+        displayItems.push({ kind: 'single', item });
+      }
+      continue;
+    }
+
+    const sortedBookings = sortDayBookings(cluster.map((c) => c.booking));
+    const startMin = cluster.reduce((min, c) => Math.min(min, c.startMin), cluster[0].startMin);
+    const endMin = cluster.reduce((max, c) => Math.max(max, c.endMin), cluster[0].endMin);
+    displayItems.push({
+      kind: 'cluster',
+      id: `cluster-${sortedBookings.map((b) => b.id).join('-')}`,
+      bookings: sortedBookings,
+      primaryBooking: sortedBookings[0],
+      startMin,
+      endMin,
+    });
+  }
+
+  return displayItems;
+}

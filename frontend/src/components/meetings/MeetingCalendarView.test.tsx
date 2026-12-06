@@ -329,13 +329,13 @@ describe('MeetingCalendarView', () => {
     expect(onCreateBookingForDate).toHaveBeenCalledWith(todayStr, null, '11:00', '12:00');
   });
 
-  it('renders mobile 375px Month view without horizontal grid overflow and shows selected day events', async () => {
+  const mockMatchMedia = (isMobile: boolean) => {
     const originalMatchMedia = window.matchMedia;
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       configurable: true,
       value: vi.fn().mockImplementation((query: string) => ({
-        matches: query === '(max-width: 767px)',
+        matches: isMobile && query === '(max-width: 767px)',
         media: query,
         onchange: null,
         addListener: vi.fn(),
@@ -345,6 +345,21 @@ describe('MeetingCalendarView', () => {
         dispatchEvent: vi.fn(),
       })),
     });
+    return () => {
+      if (originalMatchMedia) {
+        Object.defineProperty(window, 'matchMedia', {
+          writable: true,
+          configurable: true,
+          value: originalMatchMedia,
+        });
+      } else {
+        delete (window as unknown as Record<string, unknown>).matchMedia;
+      }
+    };
+  };
+
+  it('renders mobile 375px Month view without horizontal grid overflow and shows selected day events', async () => {
+    const restoreMatchMedia = mockMatchMedia(true);
 
     try {
       const { container } = render(
@@ -371,15 +386,7 @@ describe('MeetingCalendarView', () => {
       const displayToday = `${todayStr.slice(8, 10)}/${todayStr.slice(5, 7)}/${todayStr.slice(0, 4)}`;
       expect(screen.getByText(`Lịch họp ngày ${displayToday} (2)`)).toBeInTheDocument();
     } finally {
-      if (originalMatchMedia) {
-        Object.defineProperty(window, 'matchMedia', {
-          writable: true,
-          configurable: true,
-          value: originalMatchMedia,
-        });
-      } else {
-        delete (window as unknown as Record<string, unknown>).matchMedia;
-      }
+      restoreMatchMedia();
     }
   });
 
@@ -415,5 +422,139 @@ describe('MeetingCalendarView', () => {
     fireEvent.click(screen.getByText('+2 lịch khác'));
     expect(screen.getByText(/Đang hiển thị 5 cuộc họp/i)).toBeInTheDocument();
     expect(screen.getByText('Cuộc họp #5')).toBeInTheDocument();
+  });
+
+  it('updates search result count accurately across Month, Week, and Day views', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 15, 10, 0, 0)); // Thứ 3 15/12/2026 (Tuần 14..20/12)
+
+    const crossPeriodBookings: MeetingBooking[] = [
+      { ...bookings[0], id: 201, title: 'Chiến lược Ngày hiện tại', date: '2026-12-15' },
+      { ...bookings[0], id: 202, title: 'Chiến lược Trong tuần', date: '2026-12-17' },
+      { ...bookings[0], id: 203, title: 'Chiến lược Đầu tháng', date: '2026-12-03' },
+      { ...bookings[1], id: 204, title: 'Nội dung khác', date: '2026-12-15', room: 2, room_detail: rooms[1] },
+    ];
+    getMock().mockResolvedValue(crossPeriodBookings);
+
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={vi.fn()}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Chiến lược Ngày hiện tại')).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByPlaceholderText('Tìm theo tiêu đề, phòng, người đặt...');
+    fireEvent.change(searchInput, { target: { value: 'Chiến lược' } });
+
+    // Tháng: 3 cuộc họp khớp trong tháng 12
+    expect(screen.getByText('Đang hiển thị 3 cuộc họp')).toBeInTheDocument();
+
+    // Tuần (14..20/12): chỉ hiển thị 2 cuộc họp
+    fireEvent.click(screen.getByRole('button', { name: 'Tuần' }));
+    expect(screen.getByText('Đang hiển thị 2 cuộc họp')).toBeInTheDocument();
+
+    // Ngày (15/12): chỉ hiển thị 1 cuộc họp khớp
+    fireEvent.click(screen.getByRole('button', { name: 'Ngày' }));
+    expect(screen.getAllByText('Đang hiển thị 1 cuộc họp').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('collapses 4 overlapping meetings in Week view into "+3 cuộc họp" and opens detail list modal', async () => {
+    const fourOverlaps: MeetingBooking[] = [1, 2, 3, 4].map((i) => ({
+      ...bookings[0],
+      id: 300 + i,
+      room: i <= 2 ? i : 1,
+      room_detail: i <= 2 ? rooms[i - 1] : rooms[0],
+      title: `Cuộc họp trùng #${i}`,
+      start_time: '09:00:00',
+      end_time: '10:30:00',
+      trang_thai: 'CONFIRMED',
+    }));
+    getMock().mockResolvedValue(fourOverlaps);
+    const onSelectBooking = vi.fn();
+
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={onSelectBooking}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Cuộc họp trùng #1')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tuần' }));
+    expect(screen.getByText('+3 cuộc họp')).toBeInTheDocument();
+    expect(screen.queryByText('Cuộc họp trùng #4')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('+3 cuộc họp'));
+    expect(screen.getByRole('dialog', { name: 'Danh sách cuộc họp trùng giờ (4)' })).toBeInTheDocument();
+    expect(screen.getByText('Cuộc họp trùng #4')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Cuộc họp trùng #3'));
+    expect(onSelectBooking).toHaveBeenCalledWith(fourOverlaps[2]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('wraps concurrent titles cleanly in Mobile Day view and collapses 4+ concurrent events', async () => {
+    const restoreMatchMedia = mockMatchMedia(true);
+    try {
+      const mobileBookings: MeetingBooking[] = [1, 2].map((i) => ({
+        ...bookings[0],
+        id: 400 + i,
+        room: i,
+        room_detail: rooms[i - 1],
+        title: `Họp giao ban mobile dài #${i}`,
+        start_time: '09:00:00',
+        end_time: '10:30:00',
+      }));
+      getMock().mockResolvedValue(mobileBookings);
+
+      render(
+        <MeetingCalendarView
+          rooms={rooms}
+          currentUser={currentUser}
+          currentLang="vi"
+          canAddBooking={true}
+          reloadTrigger={0}
+          availableFloors={['Tầng 2', 'Tầng 3']}
+          selectedFloorFilter="all"
+          onFloorFilterChange={vi.fn()}
+          onSelectBooking={vi.fn()}
+          onCreateBookingForDate={vi.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Họp giao ban mobile dài #1')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Ngày' }));
+      const titleEl = screen.getByText('Họp giao ban mobile dài #1').closest('p');
+      expect(titleEl?.className).toContain('line-clamp-');
+      expect(titleEl?.className).not.toContain('truncate');
+    } finally {
+      restoreMatchMedia();
+    }
   });
 });

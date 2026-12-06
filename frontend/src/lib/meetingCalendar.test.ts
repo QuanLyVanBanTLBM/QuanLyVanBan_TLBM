@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { MeetingBooking } from '@app-types/meeting';
 import {
+  buildDisplayTimelineItems,
   buildMonthGrid,
   buildWeekDays,
   getDefaultBookingTimeWindow,
@@ -106,5 +107,39 @@ describe('meetingCalendar utilities', () => {
       endTime: '10:00',
     });
     expect(getDefaultBookingTimeWindow('2026-12-04', new Date(2026, 11, 5, 10, 0, 0))).toBeNull();
+  });
+
+  it('collapses overlapping clusters exceeding maxVisibleColumns without merging separate slots', () => {
+    const overlappingAndSeparate = [
+      makeBooking(1, '09:00:00', '10:30:00'),
+      makeBooking(2, '09:00:00', '11:00:00'),
+      makeBooking(3, '09:30:00', '11:30:00'),
+      makeBooking(4, '09:45:00', '10:45:00'),
+      makeBooking(5, '14:00:00', '15:00:00'),
+    ];
+    const placed = layoutDayTimelineEvents(overlappingAndSeparate, 7, 20);
+
+    // Ngưỡng = 2 (Tuần / Mobile Ngày): cụm 09:00..11:30 có 4 lịch -> gộp 1 cluster; 14:00 -> giữ 1 single
+    const weekItems = buildDisplayTimelineItems(placed, 2);
+    expect(weekItems).toHaveLength(2);
+    expect(weekItems[0].kind).toBe('cluster');
+    if (weekItems[0].kind === 'cluster') {
+      expect(weekItems[0].bookings).toHaveLength(4);
+      expect(weekItems[0].primaryBooking.id).toBe(1);
+      expect(weekItems[0].startMin).toBe(9 * 60);
+      expect(weekItems[0].endMin).toBe(11 * 60 + 30);
+    }
+    expect(weekItems[1].kind).toBe('single');
+
+    // Ngưỡng = 4 (Desktop Ngày): giữ nguyên cả 5 thẻ riêng lẻ
+    const desktopDayItems = buildDisplayTimelineItems(placed, 4);
+    expect(desktopDayItems).toHaveLength(5);
+    expect(desktopDayItems.every((d) => d.kind === 'single')).toBe(true);
+
+    // Trường hợp đúng 2 lịch trùng + ngưỡng 2: giữ nguyên 2 thẻ single
+    const twoOverlaps = layoutDayTimelineEvents(overlappingAndSeparate.slice(0, 2), 7, 20);
+    const twoItems = buildDisplayTimelineItems(twoOverlaps, 2);
+    expect(twoItems).toHaveLength(2);
+    expect(twoItems.every((d) => d.kind === 'single')).toBe(true);
   });
 });
