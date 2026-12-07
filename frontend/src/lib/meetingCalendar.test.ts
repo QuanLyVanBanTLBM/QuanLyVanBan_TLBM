@@ -151,4 +151,73 @@ describe('meetingCalendar utilities', () => {
     expect(twoItems).toHaveLength(2);
     expect(twoItems.every((d) => d.kind === 'single')).toBe(true);
   });
+
+  it('keeps all-day spanning booking and afternoon events visible when only morning overflows', () => {
+    const allDayAndAfternoon = [
+      makeBooking(1, '08:00:00', '17:00:00'),
+      makeBooking(2, '08:00:00', '09:00:00'),
+      makeBooking(3, '08:30:00', '09:30:00'),
+      makeBooking(4, '14:00:00', '15:00:00'),
+      makeBooking(5, '16:00:00', '17:00:00'),
+    ];
+    const placed = layoutDayTimelineEvents(allDayAndAfternoon, 7, 20);
+    const displayItems = buildDisplayTimelineItems(placed, 2);
+
+    expect(displayItems).toHaveLength(4);
+
+    const allDaySingle = displayItems.find(
+      (d) => d.kind === 'single' && d.item.booking.id === 1
+    );
+    expect(allDaySingle).toBeDefined();
+    if (allDaySingle?.kind === 'single') {
+      expect(allDaySingle.item.column).toBe(0);
+      expect(allDaySingle.item.totalColumns).toBe(2);
+    }
+
+    const morningCluster = displayItems.find((d) => d.kind === 'cluster');
+    expect(morningCluster).toBeDefined();
+    if (morningCluster?.kind === 'cluster') {
+      expect(morningCluster.bookings.map((b) => b.id)).toEqual([2, 3]);
+      expect(morningCluster.startMin).toBe(8 * 60);
+      expect(morningCluster.endMin).toBe(9 * 60 + 30);
+      expect(morningCluster.column).toBe(1);
+      expect(morningCluster.totalColumns).toBe(2);
+      expect(morningCluster.isOverlay).toBe(false);
+    }
+
+    const afternoon1 = displayItems.find(
+      (d) => d.kind === 'single' && d.item.booking.id === 4
+    );
+    const afternoon2 = displayItems.find(
+      (d) => d.kind === 'single' && d.item.booking.id === 5
+    );
+    expect(afternoon1).toBeDefined();
+    expect(afternoon2).toBeDefined();
+    if (afternoon1?.kind === 'single' && afternoon2?.kind === 'single') {
+      expect(afternoon1.item.column).toBe(1);
+      expect(afternoon1.item.totalColumns).toBe(2);
+      expect(afternoon2.item.column).toBe(1);
+      expect(afternoon2.item.totalColumns).toBe(2);
+    }
+  });
+
+  it('uses overlay badge when 2 all-day bookings fill columns alongside morning overlaps', () => {
+    const twoAllDayPlusMorning = [
+      makeBooking(1, '08:00:00', '17:00:00'),
+      makeBooking(2, '08:00:00', '17:00:00'),
+      makeBooking(3, '08:00:00', '09:00:00'),
+      makeBooking(4, '08:30:00', '09:30:00'),
+    ];
+    const placed = layoutDayTimelineEvents(twoAllDayPlusMorning, 7, 20);
+    const displayItems = buildDisplayTimelineItems(placed, 2);
+
+    const singles = displayItems.filter((d) => d.kind === 'single');
+    const clusters = displayItems.filter((d) => d.kind === 'cluster');
+    expect(singles).toHaveLength(2);
+    expect(clusters).toHaveLength(1);
+    if (clusters[0].kind === 'cluster') {
+      expect(clusters[0].isOverlay).toBe(true);
+      expect(clusters[0].bookings.map((b) => b.id)).toEqual([3, 4]);
+    }
+  });
 });

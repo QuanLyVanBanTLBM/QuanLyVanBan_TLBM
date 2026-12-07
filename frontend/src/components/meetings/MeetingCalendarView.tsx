@@ -1287,6 +1287,16 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                                     2
                                 );
                                 const isShortCluster = heightPx < 50;
+                                const isNarrowWeekCluster =
+                                  viewMode === 'week' && displayItem.totalColumns > 1;
+                                const clusterWidthPct = displayItem.isOverlay
+                                  ? 38
+                                  : 100 / displayItem.totalColumns;
+                                const clusterLeftPct = displayItem.isOverlay
+                                  ? 62
+                                  : displayItem.column * clusterWidthPct;
+                                const clusterMargin =
+                                  isNarrowWeekCluster || displayItem.isOverlay ? 1 : 2;
                                 const isCancelled = primary.trang_thai === 'CANCELLED';
                                 const tooltipText = displayItem.bookings
                                   .map(
@@ -1310,14 +1320,16 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                                     style={{
                                       top: `${topPx + 1}px`,
                                       height: `${heightPx}px`,
-                                      left: '2px',
-                                      width: 'calc(100% - 4px)',
+                                      left: `calc(${clusterLeftPct}% + ${clusterMargin}px)`,
+                                      width: `calc(${clusterWidthPct}% - ${clusterMargin * 2}px)`,
                                     }}
                                     title={tooltipText}
                                     aria-label={`${primary.title} (${t('meetings.calendar.overlapClusterCount', { count: String(hiddenCount) })})`}
-                                    className={`absolute z-10 rounded-lg text-left overflow-hidden shadow-xs transition-all cursor-pointer px-2 py-1 ${getBookingCardClasses(
-                                      primary
-                                    )}`}
+                                    className={`absolute ${
+                                      displayItem.isOverlay ? 'z-20' : 'z-10'
+                                    } rounded-lg text-left overflow-hidden shadow-xs transition-all cursor-pointer ${
+                                      isNarrowWeekCluster ? 'px-1 py-0.5' : 'px-2 py-1'
+                                    } ${getBookingCardClasses(primary)}`}
                                   >
                                     {isShortCluster ? (
                                       <div className="flex items-center justify-between gap-1 min-w-0">

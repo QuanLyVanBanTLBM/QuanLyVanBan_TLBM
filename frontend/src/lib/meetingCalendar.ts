@@ -222,6 +222,120 @@ export function getTimelineHourBounds(bookings: MeetingBooking[]): {
   return { startHour, endHour };
 }
 
+const LONG_SPAN_OUTSIDE_OVERLOAD_MINUTES = 90;
+
+interface TimeInterval {
+  startMin: number;
+  endMin: number;
+}
+
+function intervalsOverlap(
+  aStart: number,
+  aEnd: number,
+  bStart: number,
+  bEnd: number
+): boolean {
+  return aStart < bEnd && aEnd > bStart;
+}
+
+/**
+ * Chia danh sách khoảng thời gian đã sắp xếp thành các cụm giao nhau liên thông.
+ */
+function groupConnectedEvents<T extends TimeInterval>(items: T[]): T[][] {
+  if (items.length === 0) return [];
+  const sorted = [...items].sort(
+    (a, b) => a.startMin - b.startMin || b.endMin - a.endMin
+  );
+  const clusters: T[][] = [];
+  let current: T[] = [];
+  let clusterMaxEnd = -1;
+
+  for (const item of sorted) {
+    if (current.length === 0 || item.startMin < clusterMaxEnd) {
+      current.push(item);
+      clusterMaxEnd = Math.max(clusterMaxEnd, item.endMin);
+    } else {
+      clusters.push(current);
+      current = [item];
+      clusterMaxEnd = item.endMin;
+    }
+  }
+  if (current.length > 0) {
+    clusters.push(current);
+  }
+  return clusters;
+}
+
+function assignColumnsGreedy<T extends TimeInterval>(
+  items: T[]
+): Array<{ item: T; column: number }> {
+  const sorted = [...items].sort(
+    (a, b) => a.startMin - b.startMin || b.endMin - a.endMin
+  );
+  const columnEnds: number[] = [];
+  const placed: Array<{ item: T; column: number }> = [];
+
+  for (const item of sorted) {
+    let assignedCol = columnEnds.findIndex((colEnd) => colEnd <= item.startMin);
+    if (assignedCol === -1) {
+      assignedCol = columnEnds.length;
+      columnEnds.push(item.endMin);
+    } else {
+      columnEnds[assignedCol] = item.endMin;
+    }
+    placed.push({ item, column: assignedCol });
+  }
+  return placed;
+}
+
+function findOverloadedIntervals(
+  items: TimelineEventLayout[],
+  maxVisibleColumns: number
+): TimeInterval[] {
+  const points: Array<{ minute: number; delta: number }> = [];
+  for (const item of items) {
+    points.push({ minute: item.startMin, delta: 1 });
+    points.push({ minute: item.endMin, delta: -1 });
+  }
+  points.sort((a, b) => a.minute - b.minute || a.delta - b.delta);
+
+  const overloaded: TimeInterval[] = [];
+  let active = 0;
+  let overloadStart: number | null = null;
+
+  for (let i = 0; i < points.length; i++) {
+    const curMin = points[i].minute;
+    while (i < points.length && points[i].minute === curMin) {
+      active += points[i].delta;
+      i++;
+    }
+    i--;
+
+    if (active > maxVisibleColumns && overloadStart === null) {
+      overloadStart = curMin;
+    } else if (active <= maxVisibleColumns && overloadStart !== null) {
+      if (curMin > overloadStart) {
+        overloaded.push({ startMin: overloadStart, endMin: curMin });
+      }
+      overloadStart = null;
+    }
+  }
+  return overloaded;
+}
+
+function overlapMinutesWithIntervals(
+  startMin: number,
+  endMin: number,
+  intervals: TimeInterval[]
+): number {
+  let total = 0;
+  for (const iv of intervals) {
+    const overlap = Math.min(endMin, iv.endMin) - Math.max(startMin, iv.startMin);
+    if (overlap > 0) total += overlap;
+  }
+  return total;
+}
+
 /**
  * Sắp xếp các cuộc họp trùng giờ thành các cột song song trong trục giờ (Week/Day view).
  */
@@ -243,53 +357,20 @@ export function layoutDayTimelineEvents(
         endMin: Math.min(maxBound, rawEnd),
       };
     })
-    .filter((item) => item.endMin > item.startMin)
-    .sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+    .filter((item) => item.endMin > item.startMin);
 
   if (normalized.length === 0) return [];
 
-  // Chia thành các cụm giao nhau liên thông (connected clusters)
-  const clusters: Array<typeof normalized> = [];
-  let currentCluster: typeof normalized = [];
-  let clusterMaxEnd = -1;
-
-  for (const item of normalized) {
-    if (currentCluster.length === 0 || item.startMin < clusterMaxEnd) {
-      currentCluster.push(item);
-      clusterMaxEnd = Math.max(clusterMaxEnd, item.endMin);
-    } else {
-      clusters.push(currentCluster);
-      currentCluster = [item];
-      clusterMaxEnd = item.endMin;
-    }
-  }
-  if (currentCluster.length > 0) {
-    clusters.push(currentCluster);
-  }
-
   const result: TimelineEventLayout[] = [];
-  for (const cluster of clusters) {
-    const columnEnds: number[] = [];
-    const placed: Array<{ item: (typeof normalized)[number]; col: number }> = [];
-
-    for (const item of cluster) {
-      let assignedCol = columnEnds.findIndex((colEnd) => colEnd <= item.startMin);
-      if (assignedCol === -1) {
-        assignedCol = columnEnds.length;
-        columnEnds.push(item.endMin);
-      } else {
-        columnEnds[assignedCol] = item.endMin;
-      }
-      placed.push({ item, col: assignedCol });
-    }
-
-    const totalColumns = Math.max(1, columnEnds.length);
+  for (const cluster of groupConnectedEvents(normalized)) {
+    const placed = assignColumnsGreedy(cluster);
+    const totalColumns = placed.reduce((max, p) => Math.max(max, p.column + 1), 1);
     for (const p of placed) {
       result.push({
         booking: p.item.booking,
         startMin: p.item.startMin,
         endMin: p.item.endMin,
-        column: p.col,
+        column: p.column,
         totalColumns,
       });
     }
@@ -310,10 +391,14 @@ export type TimelineDisplayItem =
       primaryBooking: MeetingBooking;
       startMin: number;
       endMin: number;
+      column: number;
+      totalColumns: number;
+      isOverlay?: boolean;
     };
 
 /**
- * Gom cụm lịch trùng giờ thành thẻ đại diện + "+N cuộc họp" khi số cột song song vượt `maxVisibleColumns`.
+ * Gom cụm lịch trùng giờ tại các khoảng giờ thực sự vượt `maxVisibleColumns`,
+ * giữ nguyên lịch kéo dài và các lịch/khung giờ rời ở bên dưới không bị che khuất.
  */
 export function buildDisplayTimelineItems(
   placedEvents: TimelineEventLayout[],
@@ -321,30 +406,9 @@ export function buildDisplayTimelineItems(
 ): TimelineDisplayItem[] {
   if (placedEvents.length === 0) return [];
 
-  const sorted = [...placedEvents].sort(
-    (a, b) => a.startMin - b.startMin || a.endMin - b.endMin
-  );
-
-  const clusters: TimelineEventLayout[][] = [];
-  let current: TimelineEventLayout[] = [];
-  let clusterMaxEnd = -1;
-
-  for (const ev of sorted) {
-    if (current.length === 0 || ev.startMin < clusterMaxEnd) {
-      current.push(ev);
-      clusterMaxEnd = Math.max(clusterMaxEnd, ev.endMin);
-    } else {
-      clusters.push(current);
-      current = [ev];
-      clusterMaxEnd = ev.endMin;
-    }
-  }
-  if (current.length > 0) {
-    clusters.push(current);
-  }
-
   const displayItems: TimelineDisplayItem[] = [];
-  for (const cluster of clusters) {
+
+  for (const cluster of groupConnectedEvents(placedEvents)) {
     const maxCols = cluster.reduce((max, c) => Math.max(max, c.totalColumns), 1);
     if (maxCols <= maxVisibleColumns) {
       for (const item of cluster) {
@@ -353,17 +417,161 @@ export function buildDisplayTimelineItems(
       continue;
     }
 
-    const sortedBookings = sortDayBookings(cluster.map((c) => c.booking));
-    const startMin = cluster.reduce((min, c) => Math.min(min, c.startMin), cluster[0].startMin);
-    const endMin = cluster.reduce((max, c) => Math.max(max, c.endMin), cluster[0].endMin);
-    displayItems.push({
-      kind: 'cluster',
-      id: `cluster-${sortedBookings.map((b) => b.id).join('-')}`,
-      bookings: sortedBookings,
-      primaryBooking: sortedBookings[0],
-      startMin,
-      endMin,
-    });
+    const overloaded = findOverloadedIntervals(cluster, maxVisibleColumns);
+    if (overloaded.length === 0) {
+      for (const item of cluster) {
+        displayItems.push({ kind: 'single', item });
+      }
+      continue;
+    }
+
+    const nonOverloaded = cluster.filter(
+      (ev) => !overloaded.some((iv) => intervalsOverlap(ev.startMin, ev.endMin, iv.startMin, iv.endMin))
+    );
+    const touchingOverload = cluster.filter((ev) =>
+      overloaded.some((iv) => intervalsOverlap(ev.startMin, ev.endMin, iv.startMin, iv.endMin))
+    );
+
+    const candidateAnchors = touchingOverload
+      .filter((ev) => {
+        if (ev.column >= maxVisibleColumns) return false;
+        const duration = ev.endMin - ev.startMin;
+        const overloadMins = overlapMinutesWithIntervals(ev.startMin, ev.endMin, overloaded);
+        const outsideMins = duration - overloadMins;
+        const overlapsNonOverloaded = nonOverloaded.some((n) =>
+          intervalsOverlap(ev.startMin, ev.endMin, n.startMin, n.endMin)
+        );
+        return outsideMins > LONG_SPAN_OUTSIDE_OVERLOAD_MINUTES || overlapsNonOverloaded;
+      })
+      .sort((a, b) => a.column - b.column || b.endMin - b.startMin - (a.endMin - a.startMin));
+
+    // Giữ tối đa maxVisibleColumns lịch nền kéo dài tại cùng thời điểm
+    const keptAnchorSet = new Set<TimelineEventLayout>();
+    for (const candidate of candidateAnchors) {
+      const concurrentKept = [...keptAnchorSet].filter((k) =>
+        intervalsOverlap(candidate.startMin, candidate.endMin, k.startMin, k.endMin)
+      ).length;
+      if (concurrentKept < maxVisibleColumns) {
+        keptAnchorSet.add(candidate);
+      }
+    }
+
+    const keptSinglesRaw = [...keptAnchorSet, ...nonOverloaded];
+    const keptSinglesPlaced = assignColumnsGreedy(keptSinglesRaw).map((p) => ({
+      ...p.item,
+      column: p.column,
+      totalColumns: Math.max(1, maxVisibleColumns),
+    }));
+
+    const keptBookingIds = new Set(keptSinglesRaw.map((k) => k.booking.id));
+    const burstItems = cluster.filter((ev) => !keptBookingIds.has(ev.booking.id));
+
+    type LayoutBox =
+      | {
+          kind: 'single';
+          startMin: number;
+          endMin: number;
+          column: number;
+          item: TimelineEventLayout;
+        }
+      | {
+          kind: 'cluster';
+          startMin: number;
+          endMin: number;
+          column: number;
+          id: string;
+          bookings: MeetingBooking[];
+          primaryBooking: MeetingBooking;
+          isOverlay: boolean;
+        };
+
+    const boxes: LayoutBox[] = keptSinglesPlaced.map((s) => ({
+      kind: 'single',
+      startMin: s.startMin,
+      endMin: s.endMin,
+      column: s.column,
+      item: s,
+    }));
+
+    for (const burstGroup of groupConnectedEvents(burstItems)) {
+      const gStart = burstGroup.reduce((m, b) => Math.min(m, b.startMin), burstGroup[0].startMin);
+      const gEnd = burstGroup.reduce((m, b) => Math.max(m, b.endMin), burstGroup[0].endMin);
+      const usedCols = new Set(
+        keptSinglesPlaced
+          .filter((s) => intervalsOverlap(s.startMin, s.endMin, gStart, gEnd))
+          .map((s) => s.column)
+      );
+      let freeCol = -1;
+      for (let col = 0; col < maxVisibleColumns; col++) {
+        if (!usedCols.has(col)) {
+          freeCol = col;
+          break;
+        }
+      }
+
+      const sortedBookings = sortDayBookings(burstGroup.map((b) => b.booking));
+      if (burstGroup.length === 1 && freeCol !== -1) {
+        boxes.push({
+          kind: 'single',
+          startMin: burstGroup[0].startMin,
+          endMin: burstGroup[0].endMin,
+          column: freeCol,
+          item: {
+            ...burstGroup[0],
+            column: freeCol,
+          },
+        });
+      } else {
+        boxes.push({
+          kind: 'cluster',
+          id: `cluster-${sortedBookings.map((b) => b.id).join('-')}`,
+          bookings: sortedBookings,
+          primaryBooking: sortedBookings[0],
+          startMin: gStart,
+          endMin: gEnd,
+          column: freeCol === -1 ? Math.max(0, maxVisibleColumns - 1) : freeCol,
+          isOverlay: freeCol === -1,
+        });
+      }
+    }
+
+    const nonOverlayBoxes = boxes.filter((b) => b.kind === 'single' || !b.isOverlay);
+    const totalColsByBox = new Map<LayoutBox, number>();
+    for (const subCluster of groupConnectedEvents(nonOverlayBoxes)) {
+      const subTotalCols = subCluster.reduce((m, b) => Math.max(m, b.column + 1), 1);
+      for (const b of subCluster) {
+        totalColsByBox.set(b, subTotalCols);
+      }
+    }
+
+    for (const box of boxes) {
+      if (box.kind === 'single') {
+        const finalCols = totalColsByBox.get(box) ?? maxVisibleColumns;
+        displayItems.push({
+          kind: 'single',
+          item: {
+            ...box.item,
+            column: box.column,
+            totalColumns: finalCols,
+          },
+        });
+      } else {
+        const finalCols = box.isOverlay
+          ? maxVisibleColumns
+          : (totalColsByBox.get(box) ?? 1);
+        displayItems.push({
+          kind: 'cluster',
+          id: box.id,
+          bookings: box.bookings,
+          primaryBooking: box.primaryBooking,
+          startMin: box.startMin,
+          endMin: box.endMin,
+          column: box.column,
+          totalColumns: finalCols,
+          isOverlay: box.isOverlay,
+        });
+      }
+    }
   }
 
   return displayItems;

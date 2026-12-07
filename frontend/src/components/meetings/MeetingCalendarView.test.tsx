@@ -598,4 +598,102 @@ describe('MeetingCalendarView', () => {
     fireEvent.click(screen.getByRole('button', { name: `Đặt phòng lúc 23:00 ngày ${displayToday}` }));
     expect(onCreateBookingForDate).toHaveBeenCalledWith(todayStr, null, '23:00', '23:59');
   });
+
+  it('does not block afternoon bookings or empty slots when an all-day event shares a morning overlap in Week view', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 15, 7, 30, 0));
+
+    const targetDate = '2026-12-15';
+    const daySchedule: MeetingBooking[] = [
+      {
+        ...bookings[0],
+        id: 601,
+        room: 1,
+        room_detail: rooms[0],
+        title: 'Hội Thảo Cả Ngày (08:00-17:00)',
+        date: targetDate,
+        start_time: '08:00:00',
+        end_time: '17:00:00',
+      },
+      {
+        ...bookings[0],
+        id: 602,
+        room: 2,
+        room_detail: rooms[1],
+        title: 'Giao Ban Sáng (08:00-09:00)',
+        date: targetDate,
+        start_time: '08:00:00',
+        end_time: '09:00:00',
+      },
+      {
+        ...bookings[0],
+        id: 603,
+        room: 1,
+        room_detail: rooms[0],
+        title: 'Họp Chuyên Môn (08:30-09:30)',
+        date: targetDate,
+        start_time: '08:30:00',
+        end_time: '09:30:00',
+      },
+      {
+        ...bookings[0],
+        id: 604,
+        room: 2,
+        room_detail: rooms[1],
+        title: 'Rà Soát Tiến Độ Chiều (14:00-15:00)',
+        date: targetDate,
+        start_time: '14:00:00',
+        end_time: '15:00:00',
+      },
+      {
+        ...bookings[0],
+        id: 605,
+        room: 1,
+        room_detail: rooms[0],
+        title: 'Tổng Kết Cuối Ngày (16:00-17:00)',
+        date: targetDate,
+        start_time: '16:00:00',
+        end_time: '17:00:00',
+      },
+    ];
+    getMock().mockResolvedValue(daySchedule);
+    const onCreateBookingForDate = vi.fn();
+
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={vi.fn()}
+        onCreateBookingForDate={onCreateBookingForDate}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Hội Thảo Cả Ngày (08:00-17:00)')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tuần' }));
+
+    // Cả lịch cả ngày lẫn 2 lịch buổi chiều và cụm +1 buổi sáng đều hiển thị đồng thời
+    expect(screen.getByText('Hội Thảo Cả Ngày (08:00-17:00)')).toBeInTheDocument();
+    expect(screen.getByText('Giao Ban Sáng (08:00-09:00)')).toBeInTheDocument();
+    expect(screen.getByText('+1 cuộc họp')).toBeInTheDocument();
+    expect(screen.getByText('Rà Soát Tiến Độ Chiều (14:00-15:00)')).toBeInTheDocument();
+    expect(screen.getByText('Tổng Kết Cuối Ngày (16:00-17:00)')).toBeInTheDocument();
+
+    // Ô trống 11:00 cùng ngày vẫn bấm đặt phòng được bình thường
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt phòng lúc 11:00 ngày 15/12/2026' }));
+    expect(onCreateBookingForDate).toHaveBeenCalledWith(targetDate, null, '11:00', '12:00');
+
+    // Bấm vào cụm +1 cuộc họp chỉ mở modal của 2 lịch buổi sáng
+    fireEvent.click(screen.getByText('+1 cuộc họp'));
+    expect(screen.getByRole('dialog', { name: 'Danh sách cuộc họp trùng giờ (2)' })).toBeInTheDocument();
+    expect(screen.getByText('Họp Chuyên Môn (08:30-09:30)')).toBeInTheDocument();
+  });
 });
