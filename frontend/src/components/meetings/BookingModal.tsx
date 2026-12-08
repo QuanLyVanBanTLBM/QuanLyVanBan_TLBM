@@ -9,6 +9,7 @@ import {
 import { apiClient, ApiError } from '@lib/apiClient';
 import { Button } from '@components/common/Button';
 import { useTranslation } from '@i18n/translate';
+import { getDefaultBookingTimeWindow } from '@lib/meetingCalendar';
 
 export interface BookingModalProps {
   isOpen: boolean;
@@ -19,6 +20,8 @@ export interface BookingModalProps {
   initialDate?: string;
   currentUser?: BookingUser | null;
   initialRoomId?: number | null;
+  initialStartTime?: string | null;
+  initialEndTime?: string | null;
   existingBookings?: MeetingBooking[];
 }
 
@@ -30,6 +33,8 @@ interface BookingFormProps {
   initialDate?: string;
   currentUser?: BookingUser | null;
   initialRoomId?: number | null;
+  initialStartTime?: string | null;
+  initialEndTime?: string | null;
   existingBookings?: MeetingBooking[];
 }
 
@@ -56,6 +61,8 @@ const BookingForm: React.FC<BookingFormProps> = ({
   initialDate,
   currentUser,
   initialRoomId,
+  initialStartTime,
+  initialEndTime,
   existingBookings,
 }) => {
   const { t } = useTranslation();
@@ -77,10 +84,12 @@ const BookingForm: React.FC<BookingFormProps> = ({
       };
     }
 
-    const todayStr = initialDate || (() => {
-      const now = new Date();
-      return `${now.getFullYear()}-${padZero(now.getMonth() + 1)}-${padZero(now.getDate())}`;
-    })();
+    const now = new Date();
+    const todayStr = initialDate || `${now.getFullYear()}-${padZero(now.getMonth() + 1)}-${padZero(now.getDate())}`;
+    const defaultWindow =
+      !initialStartTime && !initialEndTime
+        ? getDefaultBookingTimeWindow(todayStr, now)
+        : null;
 
     // Mặc định chọn phòng được truyền vào hoặc phòng đầu tiên có trạng thái sẵn sàng (AVAILABLE)
     const targetRoom = initialRoomId
@@ -93,12 +102,12 @@ const BookingForm: React.FC<BookingFormProps> = ({
       title: '',
       department: currentUser?.don_vi_ten || '',
       date: todayStr,
-      startTime: '09:00',
-      endTime: '10:00',
+      startTime: initialStartTime || defaultWindow?.startTime || '09:00',
+      endTime: initialEndTime || defaultWindow?.endTime || '10:00',
       attendees: 5,
       note: '',
     };
-  }, [bookingToEdit, rooms, initialDate, currentUser, initialRoomId]);
+  }, [bookingToEdit, rooms, initialDate, currentUser, initialRoomId, initialStartTime, initialEndTime]);
 
   const [roomId, setRoomId] = useState<number | ''>(initialValues.roomId);
   const [title, setTitle] = useState(initialValues.title);
@@ -653,7 +662,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({ isOpen, ...props }) 
   // Sử dụng key để reset state hoàn toàn khi mở lại modal hoặc chuyển đổi booking / phòng chọn trước
   const formKey = props.bookingToEdit
     ? `edit-${props.bookingToEdit.id}`
-    : `new-${props.initialDate || 'default'}-${props.initialRoomId || 'any'}`;
+    : `new-${props.initialDate || 'default'}-${props.initialRoomId || 'any'}-${props.initialStartTime || 'default'}-${props.initialEndTime || 'default'}`;
 
   return (
     <div
