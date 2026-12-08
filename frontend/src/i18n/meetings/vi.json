@@ -247,7 +247,6 @@
       "slotPassed": "Khung giờ {time} ngày {date} đã qua, không thể đặt mới",
       "pastSlotTitle": "Đã qua giờ đặt",
       "mobileSelectedDayEvents": "Lịch họp ngày {date} ({count})",
-      "noMoreSlotsToday": "Đã hết khung giờ trống trong ngày hôm nay",
       "cancelledPrefix": "Đã hủy:",
       "toggleSidebar": "Bộ lọc lịch",
       "monthYearLabel": "{monthName}, {year}",

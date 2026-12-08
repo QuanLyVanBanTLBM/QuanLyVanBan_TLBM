@@ -220,4 +220,24 @@ describe('meetingCalendar utilities', () => {
       expect(clusters[0].bookings.map((b) => b.id)).toEqual([3, 4]);
     }
   });
+
+  it('renders 3 staggered overlapping long bookings as 3 single non-overlapping columns without a +0 cluster', () => {
+    const staggeredLong = [
+      makeBooking(1, '12:30:00', '16:30:00'),
+      makeBooking(2, '13:00:00', '18:00:00'),
+      makeBooking(3, '14:30:00', '18:00:00'),
+    ];
+    const placed = layoutDayTimelineEvents(staggeredLong, 7, 20);
+    const displayItems = buildDisplayTimelineItems(placed, 2);
+
+    expect(displayItems).toHaveLength(3);
+    expect(displayItems.every((d) => d.kind === 'single')).toBe(true);
+    const cols = displayItems.map((d) => (d.kind === 'single' ? d.item.column : -1));
+    expect(cols).toEqual([0, 1, 2]);
+    for (const d of displayItems) {
+      if (d.kind === 'single') {
+        expect(d.item.totalColumns).toBe(3);
+      }
+    }
+  });
 });

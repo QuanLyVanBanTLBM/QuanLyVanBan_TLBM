@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MeetingBooking, MeetingRoom, BookingUser } from '@app-types/meeting';
 import { MeetingCalendarView } from './MeetingCalendarView';
 import { apiClient } from '@lib/apiClient';
@@ -691,9 +691,138 @@ describe('MeetingCalendarView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Đặt phòng lúc 11:00 ngày 15/12/2026' }));
     expect(onCreateBookingForDate).toHaveBeenCalledWith(targetDate, null, '11:00', '12:00');
 
-    // Bấm vào cụm +1 cuộc họp chỉ mở modal của 2 lịch buổi sáng
+    // Bấm vào cụm +1 cuộc họp chỉ mở modal của 2 lịch buổi sáng và không cắt chữ dòng phụ
     fireEvent.click(screen.getByText('+1 cuộc họp'));
     expect(screen.getByRole('dialog', { name: 'Danh sách cuộc họp trùng giờ (2)' })).toBeInTheDocument();
     expect(screen.getByText('Họp Chuyên Môn (08:30-09:30)')).toBeInTheDocument();
+    const modalSubtitle = screen.getByText(/Chọn một cuộc họp để xem chi tiết/);
+    expect(modalSubtitle).not.toHaveClass('truncate');
+    expect(modalSubtitle).toHaveClass('break-words');
+  });
+
+  it('renders 3 staggered long bookings in Week view as regular cards without "+0 cuộc họp"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 11, 14, 8, 0, 0));
+    const targetDate = '2026-12-16';
+    const staggeredBookings: MeetingBooking[] = [
+      {
+        ...bookings[0],
+        id: 701,
+        room: 1,
+        room_detail: rooms[0],
+        title: 'Lịch dài A (12:30-16:30)',
+        date: targetDate,
+        start_time: '12:30:00',
+        end_time: '16:30:00',
+      },
+      {
+        ...bookings[0],
+        id: 702,
+        room: 2,
+        room_detail: rooms[1],
+        title: 'Lịch dài B (13:00-18:00)',
+        date: targetDate,
+        start_time: '13:00:00',
+        end_time: '18:00:00',
+      },
+      {
+        ...bookings[0],
+        id: 703,
+        room: 1,
+        room_detail: rooms[0],
+        title: 'Lịch dài C (14:30-18:00)',
+        date: targetDate,
+        start_time: '14:30:00',
+        end_time: '18:00:00',
+      },
+    ];
+    getMock().mockResolvedValue(staggeredBookings);
+
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={vi.fn()}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Lịch dài A (12:30-16:30)')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tuần' }));
+
+    expect(screen.getByText('Lịch dài A (12:30-16:30)')).toBeInTheDocument();
+    expect(screen.getByText('Lịch dài B (13:00-18:00)')).toBeInTheDocument();
+    expect(screen.getByText('Lịch dài C (14:30-18:00)')).toBeInTheDocument();
+    expect(screen.queryByText('+0 cuộc họp')).not.toBeInTheDocument();
+  });
+
+  it('keeps current user bookings in internal rooms visible in Calendar view even when omitted from rooms list', async () => {
+    const internalRoom: MeetingRoom = {
+      id: 99,
+      name: 'Phòng Cơ Mật Nội Bộ',
+      location: 'Tầng 2, Tòa A',
+      capacity: 12,
+      amenities: '',
+      is_public: false,
+      trang_thai: 'AVAILABLE',
+      ghi_chu: '',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    };
+    const bookingsWithInternal: MeetingBooking[] = [
+      ...bookings,
+      {
+        ...bookings[0],
+        id: 801,
+        room: 99,
+        room_detail: internalRoom,
+        organizer: currentUser.id,
+        title: 'Họp Nội Bộ Của Tôi',
+        date: todayStr,
+        start_time: '16:00:00',
+        end_time: '17:00:00',
+      },
+    ];
+    getMock().mockResolvedValue(bookingsWithInternal);
+
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={vi.fn()}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Họp Nội Bộ Của Tôi')).toBeInTheDocument();
+    });
+
+    // Badge "Chỉ lịch của tôi" tính cả lịch nội bộ của người dùng (id 11 + id 801 = 2)
+    const myBookingsLabel = screen.getByText('Chỉ lịch của tôi').closest('label');
+    expect(myBookingsLabel).not.toBeNull();
+    expect(within(myBookingsLabel as HTMLElement).getByText('2')).toBeInTheDocument();
+
+    // Khi bấm "Bỏ chọn" toàn bộ phòng thì chuyển trạng thái trống đồng nhất
+    fireEvent.click(screen.getByText('Bỏ chọn'));
+    expect(screen.getByText(/Chưa chọn phòng họp nào ở cột trái/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Chọn tất cả'));
+    expect(screen.getByText('Họp Nội Bộ Của Tôi')).toBeInTheDocument();
   });
 });

@@ -247,7 +247,6 @@
       "slotPassed": "Time slot {time} on {date} has already passed and cannot be booked",
       "pastSlotTitle": "Past time slot",
       "mobileSelectedDayEvents": "Meetings on {date} ({count})",
-      "noMoreSlotsToday": "No remaining bookable slots today",
       "cancelledPrefix": "Canceled:",
       "toggleSidebar": "Calendar filters",
       "monthYearLabel": "{monthName} {year}",

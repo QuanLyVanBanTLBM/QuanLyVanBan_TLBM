@@ -497,9 +497,13 @@ export function buildDisplayTimelineItems(
       const gStart = burstGroup.reduce((m, b) => Math.min(m, b.startMin), burstGroup[0].startMin);
       const gEnd = burstGroup.reduce((m, b) => Math.max(m, b.endMin), burstGroup[0].endMin);
       const usedCols = new Set(
-        keptSinglesPlaced
-          .filter((s) => intervalsOverlap(s.startMin, s.endMin, gStart, gEnd))
-          .map((s) => s.column)
+        boxes
+          .filter(
+            (b) =>
+              (b.kind === 'single' || !b.isOverlay) &&
+              intervalsOverlap(b.startMin, b.endMin, gStart, gEnd)
+          )
+          .map((b) => b.column)
       );
       let freeCol = -1;
       for (let col = 0; col < maxVisibleColumns; col++) {
@@ -510,15 +514,23 @@ export function buildDisplayTimelineItems(
       }
 
       const sortedBookings = sortDayBookings(burstGroup.map((b) => b.booking));
-      if (burstGroup.length === 1 && freeCol !== -1) {
+      // Không tạo cụm cho nhóm chỉ có 1 lịch (tránh "+0 cuộc họp" và đè lên lịch bên cạnh)
+      if (burstGroup.length === 1) {
+        let singleCol = freeCol;
+        if (singleCol === -1) {
+          singleCol = 0;
+          while (usedCols.has(singleCol)) {
+            singleCol++;
+          }
+        }
         boxes.push({
           kind: 'single',
           startMin: burstGroup[0].startMin,
           endMin: burstGroup[0].endMin,
-          column: freeCol,
+          column: singleCol,
           item: {
             ...burstGroup[0],
-            column: freeCol,
+            column: singleCol,
           },
         });
       } else {

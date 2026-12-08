@@ -116,6 +116,26 @@ function extractEndpointPath(nextUrl: string): string {
   }
 }
 
+function roomMatchesFloorFilter(
+  location: string | undefined,
+  selectedFloorFilter: string,
+  currentLang: 'vi' | 'en'
+): boolean {
+  if (!selectedFloorFilter || selectedFloorFilter.toLowerCase() === 'all') {
+    return true;
+  }
+  const rFloor = extractFloor(location, currentLang);
+  const rFloorVi = extractFloor(location, 'vi');
+  const rFloorEn = extractFloor(location, 'en');
+  const rFloorKey = getFloorKey(location);
+  return (
+    selectedFloorFilter === rFloor ||
+    selectedFloorFilter === rFloorVi ||
+    selectedFloorFilter === rFloorEn ||
+    selectedFloorFilter === rFloorKey
+  );
+}
+
 export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
   rooms,
   currentUser,
@@ -275,29 +295,43 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
     };
   }, [monthGrid.startStr, monthGrid.endStr, statusFilter, requestKey]);
 
+  const knownRoomIds = useMemo(() => new Set(rooms.map((r) => r.id)), [rooms]);
+
   // Danh sách phòng ở sidebar lọc theo tầng (nếu đang chọn tầng)
   const sidebarRooms = useMemo(() => {
-    if (!selectedFloorFilter || selectedFloorFilter.toLowerCase() === 'all') {
-      return rooms;
-    }
-    return rooms.filter((r) => {
-      const rFloor = extractFloor(r.location, currentLang);
-      const rFloorVi = extractFloor(r.location, 'vi');
-      const rFloorEn = extractFloor(r.location, 'en');
-      const rFloorKey = getFloorKey(r.location);
-      return (
-        selectedFloorFilter === rFloor ||
-        selectedFloorFilter === rFloorVi ||
-        selectedFloorFilter === rFloorEn ||
-        selectedFloorFilter === rFloorKey
-      );
-    });
+    return rooms.filter((r) =>
+      roomMatchesFloorFilter(r.location, selectedFloorFilter, currentLang)
+    );
   }, [rooms, selectedFloorFilter, currentLang]);
 
   const activeSidebarRoomIds = useMemo(
     () => new Set(sidebarRooms.filter((r) => !deselectedRoomIds.has(r.id)).map((r) => r.id)),
     [sidebarRooms, deselectedRoomIds]
   );
+
+  const hasClearedAllSidebarRooms =
+    sidebarRooms.length > 0 && activeSidebarRoomIds.size === 0;
+
+  // Cho phép lịch của chính người đặt tại phòng nội bộ (không có trong `rooms`) hiển thị bình thường
+  const isBookingRoomVisible = useMemo(() => {
+    return (b: MeetingBooking): boolean => {
+      if (knownRoomIds.has(b.room)) {
+        return activeSidebarRoomIds.has(b.room);
+      }
+      if (hasClearedAllSidebarRooms) return false;
+      return roomMatchesFloorFilter(
+        b.room_detail?.location,
+        selectedFloorFilter,
+        currentLang
+      );
+    };
+  }, [
+    knownRoomIds,
+    activeSidebarRoomIds,
+    hasClearedAllSidebarRooms,
+    selectedFloorFilter,
+    currentLang,
+  ]);
 
   const selectedAvailableRooms = useMemo(
     () =>
@@ -316,7 +350,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
     const q = normalizeSearchText(searchQuery).replace(/\s+/g, ' ');
 
     return bookings.filter((b) => {
-      if (!activeSidebarRoomIds.has(b.room)) return false;
+      if (!isBookingRoomVisible(b)) return false;
 
       if (myBookingsOnly && currentUser?.id && b.organizer !== currentUser.id) {
         return false;
@@ -343,7 +377,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
 
       return true;
     });
-  }, [bookings, activeSidebarRoomIds, myBookingsOnly, currentUser, searchQuery, rooms]);
+  }, [bookings, isBookingRoomVisible, myBookingsOnly, currentUser, searchQuery, rooms]);
 
   // Nhóm cuộc họp theo ngày YYYY-MM-DD
   const bookingsByDate = useMemo(() => {
@@ -365,9 +399,9 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
   const myBookingsCountInMonth = useMemo(() => {
     if (!currentUser?.id) return 0;
     return bookings.filter(
-      (b) => b.organizer === currentUser.id && activeSidebarRoomIds.has(b.room)
+      (b) => b.organizer === currentUser.id && isBookingRoomVisible(b)
     ).length;
-  }, [bookings, currentUser, activeSidebarRoomIds]);
+  }, [bookings, currentUser, isBookingRoomVisible]);
 
   const handleToggleRoom = (roomId: number) => {
     setDeselectedRoomIds((prev) => {
@@ -810,7 +844,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
               <i className="fa-solid fa-spinner fa-spin text-3xl text-primary mb-3" />
               <p className="text-sm font-medium">{t('meetings.loadingBookings')}</p>
             </div>
-          ) : rooms.length > 0 && activeSidebarRoomIds.size === 0 ? (
+          ) : hasClearedAllSidebarRooms ? (
             <div className="bg-surface rounded-2xl border border-border-subtle p-12 text-center shadow-sm">
               <div className="w-14 h-14 rounded-2xl bg-surface-elevated mx-auto flex items-center justify-center text-muted text-xl mb-3">
                 <i className="fa-regular fa-calendar" />
@@ -1273,7 +1307,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
 
                             {/* Positioned Event Blocks */}
                             {buildDisplayTimelineItems(placedEvents, maxVisibleColumns).map((displayItem) => {
-                              if (displayItem.kind === 'cluster') {
+                              if (displayItem.kind === 'cluster' && displayItem.bookings.length > 1) {
                                 const primary = displayItem.primaryBooking;
                                 const hiddenCount = displayItem.bookings.length - 1;
                                 const clusterTimeLabel = `${minutesToHHMM(displayItem.startMin)} - ${minutesToHHMM(displayItem.endMin)}`;
@@ -1374,7 +1408,15 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                               }
 
                               const { booking, startMin, endMin, column, totalColumns } =
-                                displayItem.item;
+                                displayItem.kind === 'single'
+                                  ? displayItem.item
+                                  : {
+                                      booking: displayItem.primaryBooking,
+                                      startMin: displayItem.startMin,
+                                      endMin: displayItem.endMin,
+                                      column: displayItem.column,
+                                      totalColumns: displayItem.totalColumns,
+                                    };
                               const topPx =
                                 ((startMin - timelineBounds.startHour * 60) / 60) * HOUR_HEIGHT_PX;
                               const heightPx = Math.max(
@@ -1467,12 +1509,12 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
           <div className="bg-surface border border-border-subtle rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden">
             <div className="px-4 py-3 border-b border-border-subtle flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-sm font-black text-main truncate">
+                <h3 className="text-sm font-black text-main leading-snug break-words">
                   {t('meetings.calendar.overlapModalTitle', {
                     count: String(overlapModalState.bookings.length),
                   })}
                 </h3>
-                <p className="text-xs text-secondary truncate">
+                <p className="text-xs text-secondary mt-0.5 leading-snug break-words">
                   {`${formatDisplayDate(overlapModalState.dateStr)} · ${overlapModalState.timeLabel} · ${t('meetings.calendar.overlapModalSubtitle')}`}
                 </p>
               </div>
@@ -1510,7 +1552,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                       )}
                       <span>{booking.title}</span>
                     </p>
-                    <p className="text-[11px] opacity-85 mt-1">
+                    <p className="text-[11px] opacity-85 mt-1 break-words">
                       {`${timeRange} · ${getRoomName(booking)} · ${getOrganizerName(booking)}`}
                     </p>
                   </button>
