@@ -131,8 +131,9 @@ def _ghi_nhat_loi(nguoi_dung, credential, *, hanh_dong, ip, so_lan_con_lai, thoi
     )
 
 
-def _xac_thuc_trong_giao_dich(nguoi_dung, pin, dia_chi_ip):
-    """Đọc và cập nhật một lần thử trong transaction đã khóa credential."""
+def xac_thuc_trong_giao_dich(nguoi_dung, pin, dia_chi_ip):
+    """Khóa credential và trả lỗi xác thực để transaction lưu được bộ đếm."""
+    kiem_tra_pin(pin)
     bay_gio = timezone.now()
     hom_nay = timezone.localdate(bay_gio)
     credential = SigningPinCredential.objects.select_for_update().filter(nguoi_dung=nguoi_dung).first()
@@ -190,9 +191,8 @@ def _xac_thuc_trong_giao_dich(nguoi_dung, pin, dia_chi_ip):
 
 def xac_thuc(nguoi_dung, pin, *, dia_chi_ip=None):
     """Xác minh PIN, nối 5 lần sai thành chu kỳ khóa 30 phút, tối đa 10 lần/ngày."""
-    kiem_tra_pin(pin)
     with transaction.atomic():
-        ket_qua = _xac_thuc_trong_giao_dich(nguoi_dung, pin, dia_chi_ip)
+        ket_qua = xac_thuc_trong_giao_dich(nguoi_dung, pin, dia_chi_ip)
     if isinstance(ket_qua, SigningError):
         raise ket_qua
     return ket_qua

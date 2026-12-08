@@ -12,6 +12,8 @@ import type {
 
 export const SIGNING_BASE = '/api/v1/signing';
 
+type TrangThaiOtpKy = { bat: boolean; can_xac_nhan_sdt: boolean };
+
 /** Số hồ sơ (hoặc thông báo) mỗi trang danh sách (server mặc định 10, tối đa 100). */
 export const SO_HO_SO_MOI_TRANG = 10;
 
@@ -123,7 +125,10 @@ export const signingApi = {
     apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/trinh-lai/`, {}, tieuDe(khoa)),
 
   // ── Hành động người ký ───────────────────────────────────────────────────
-  ky: (id: number, khoa: string, body: { hash_tai_lieu: string; pin: string; ghi_chu_ky: string }) => {
+  yeuCauOtpKy: (id: number, hash_tai_lieu: string) =>
+    apiClient.post<{ challenge_id: string }>(`${SIGNING_BASE}/trinh-ky/${id}/ky/otp/`, { hash_tai_lieu }),
+  ky: (id: number, khoa: string, body: { hash_tai_lieu: string; ghi_chu_ky: string } &
+    ({ pin: string } | { otp: { challenge_id: string; ma: string } })) => {
     return apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/ky/`, body, tieuDe(khoa));
   },
   tuChoi: (id: number, khoa: string, ly_do_tu_choi: string) =>
@@ -276,6 +281,10 @@ export const signingApi = {
   xoaAnhChuKy: () => apiClient.delete<void>(`${SIGNING_BASE}/anh-chu-ky-ca-nhan/`),
 
   // ── Quản trị PIN và quyền ký của tài khoản khác (quản trị viên) ───────────
+  cauHinhOtpKy: (id: number) =>
+    apiClient.get<TrangThaiOtpKy>(`${SIGNING_BASE}/quan-tri/nguoi-dung/${id}/otp-ky/`),
+  datCauHinhOtpKy: (id: number, bat: boolean) =>
+    apiClient.patch<TrangThaiOtpKy>(`${SIGNING_BASE}/quan-tri/nguoi-dung/${id}/otp-ky/`, { bat }),
   quanTriNguoiDung: (q = '') =>
     apiClient.get<QuanTriNguoiDung[]>(`${SIGNING_BASE}/quan-tri/nguoi-dung/?${new URLSearchParams({ q })}`),
   quanTriKhoaQuyenKy: (id: number, thoi_han: ThoiHanKhoaQuyenKy, ly_do: string) =>

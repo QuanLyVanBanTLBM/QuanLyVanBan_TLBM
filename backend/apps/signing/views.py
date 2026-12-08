@@ -12,6 +12,7 @@ from rest_framework.decorators import api_view
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
+from authorization.permissions import is_system_admin
 
 from . import crypto, enums, selectors, tim_kiem
 from .errors import ConflictError, SigningAPIView, SigningError
@@ -31,15 +32,17 @@ from .permissions import (
     XEM_TRINH_KY, co_quyen, yeu_cau_quyen,
 )
 from .serializers import (
-    BatLaiQuyenKySerializer, GiaiQuyetSerializer,
+    BatLaiQuyenKySerializer, CauHinhOtpKySerializer, GiaiQuyetSerializer,
     GuiTrinhKySerializer, HuyTrinhKySerializer,
     KhoaQuyenKySerializer, KySerializer, LienKetVanBanDiSerializer, PinOtpHuySerializer, PinOtpYeuCauSerializer,
     PinOtpXacNhanSerializer, QuyTrinhInputSerializer, QuyTrinhSerializer, TrinhKyChiTietSerializer,
     TrinhKySerializer, TrinhKySuaSerializer, ThayNguoiKySerializer, TrinhKyTaoSerializer, TrinhLaiSerializer,
-    TinNhanInputSerializer, TinNhanSerializer, TuChoiSerializer, YeuCauSuaSerializer, YeuCauSuaThreadSerializer,
+    TinNhanInputSerializer, TinNhanSerializer, TuChoiSerializer, YeuCauOtpKySerializer, YeuCauSuaSerializer,
+    YeuCauSuaThreadSerializer,
 )
 from .services import bang_chung as bang_chung_service
 from .services import hanh_dong_ky as hanh_dong_service
+from .services import otp_ky
 from .services import pin as pin_service
 from .services import pin_otp as pin_otp_service
 from .services import quyen_ky as quyen_ky_service
@@ -499,6 +502,16 @@ class TrinhKyTepView(SigningAPIView):
 
 # ── Hành động người ký (Phase 8, #80; plan mục 6.2) ─────────────────────────
 # Người ký của cấp đang mở (sign_trinhky); bắt buộc Idempotency-Key.
+
+
+class YeuCauOtpKyView(SigningAPIView):
+    def post(self, request, pk):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        yeu_cau_quyen(request.user, KY_TRINH_KY)
+        data = YeuCauOtpKySerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        challenge_id = hanh_dong_service.yeu_cau_otp(ho_so, request.user, dia_chi_ip=_ip(request), **data.validated_data)
+        return Response({"challenge_id": str(challenge_id)}, headers={"Cache-Control": "no-store"})
 
 
 class HanhDongKyView(SigningAPIView):
@@ -969,6 +982,7 @@ class ToiView(SigningAPIView):
             "la_quan_tri": to_chuc.la_quan_tri(u), "la_lanh_dao_don_vi": to_chuc.la_lanh_dao_don_vi(u, don_vi),
             "co_anh_chu_ky": to_chuc.co_anh_chu_ky(u),
             "da_dat_pin": SigningPinCredential.objects.filter(nguoi_dung=u).exists(),
+            "ky_bang_otp": otp_ky.dang_bat(u),
             "khoa_quyen_ky": (lambda k: {"khoa_den": k.khoa_den} if k else None)(quyen_ky_service.khoa_dang_hieu_luc(u)),
         })
 
@@ -1132,6 +1146,26 @@ def _trang_thai_ky_cua(u, pin, khoa_quyen):
                            "ly_do": khoa_quyen.ly_do_khoa, "nguoi_khoa_id": khoa_quyen.nguoi_khoa_id}
                           if khoa_quyen else None),
     }
+
+
+class QuanTriOtpKyView(SigningAPIView):
+    def _kiem_tra_quan_tri(self, request):
+        if not is_system_admin(request.user):
+            raise SigningError(code="khong_co_quyen", detail="Chỉ quản trị viên được dùng chức năng này.",
+                               status_code=status.HTTP_403_FORBIDDEN)
+
+    def get(self, request, pk):
+        self._kiem_tra_quan_tri(request)
+        u = get_object_or_404(get_user_model().objects.filter(is_active=True), pk=pk)
+        return Response(otp_ky.trang_thai_quan_tri(u), headers={"Cache-Control": "no-store"})
+
+    def patch(self, request, pk):
+        self._kiem_tra_quan_tri(request)
+        data = CauHinhOtpKySerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        bat = data.validated_data["bat"]
+        otp_ky.dat_cau_hinh(pk, bat, request.user, dia_chi_ip=_ip(request))
+        return Response({"bat": bat, "can_xac_nhan_sdt": False}, headers={"Cache-Control": "no-store"})
 
 
 class QuanTriNguoiDungView(SigningAPIView):

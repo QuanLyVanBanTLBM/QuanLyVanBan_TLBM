@@ -286,6 +286,7 @@ class SigningSignature(models.Model):
     luot_trinh = models.ForeignKey(SigningAttempt, on_delete=models.PROTECT, related_name="chu_ky_set")
     buoc_ky = models.ForeignKey(SigningRequestStepSigner, on_delete=models.PROTECT, related_name="chu_ky_set")
     hash_tai_lieu = models.CharField(max_length=64)
+    phuong_thuc = models.CharField(max_length=3, db_default="PIN", default="PIN")
     ghi_chu_ky = models.TextField(blank=True, db_default="", default="")
     ky_tre_han = models.BooleanField(db_default=False, default=False)
     so_giay_tre = models.PositiveIntegerField(null=True, blank=True)
@@ -301,6 +302,9 @@ class SigningSignature(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=Q(hash_tai_lieu__regex=r"^[0-9a-f]{64}$"), name="chk_signing_signature_hash_sha256"
+            ),
+            models.CheckConstraint(
+                condition=Q(phuong_thuc__in=("PIN", "OTP")), name="chk_signing_signature_phuong_thuc"
             ),
         ]
 
@@ -513,6 +517,23 @@ class SigningPinOtpChallenge(models.Model):
     class Meta:
         db_table = "signing_pin_otp_challenge"
         indexes = [models.Index(fields=["nguoi_dung", "created_at"], name="idx_signing_pin_otp_user")]
+
+
+class SigningOtpPolicy(models.Model):
+    """Cấu hình OTP và yêu cầu OTP ký gần nhất của từng tài khoản."""
+
+    nguoi_dung = models.OneToOneField(
+        User, on_delete=models.CASCADE, db_constraint=False, primary_key=True, related_name="+",
+    )
+    bat = models.BooleanField(default=False, db_default=False)
+    so_dien_thoai = models.CharField(max_length=20, blank=True, default="", db_default="")
+    challenge_id = models.UUIDField(null=True)
+    ma_bam = models.CharField(max_length=64, blank=True, default="", db_default="")
+    gui_luc = models.DateTimeField(null=True)
+    so_lan_sai = models.PositiveSmallIntegerField(default=0, db_default=0)
+
+    class Meta:
+        db_table = "signing_otp_policy"
 
 
 class SigningRightLock(models.Model):

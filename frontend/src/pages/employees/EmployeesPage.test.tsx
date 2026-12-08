@@ -17,6 +17,7 @@ vi.mock('@lib/apiClient', async () => {
 
   return {
     ...actual,
+    default: mockClient,
     apiClient: mockClient,
     downloadBlob: vi.fn(),
   };
@@ -98,6 +99,7 @@ describe('EmployeesPage Component (Issue #24)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetPermissionsCache();
+    mockedApiClient.get.mockResolvedValue({ bat: false, can_xac_nhan_sdt: false });
     mockedApiClient.mockImplementation(async (endpoint: string, options?: RequestInit) => {
       if (options?.method === 'POST') {
         return mockedApiClient.post(endpoint, options.body, options);
@@ -268,6 +270,30 @@ describe('EmployeesPage Component (Issue #24)', () => {
     await waitFor(() => {
       expect(screen.getByText('Thêm Mới Cán Bộ Nhân Viên')).toBeInTheDocument();
     });
+  });
+
+  it('lets an administrator switch signing verification for the selected employee', async () => {
+    mockedApiClient.patch
+      .mockResolvedValueOnce({ bat: true, can_xac_nhan_sdt: false })
+      .mockResolvedValueOnce({ bat: false, can_xac_nhan_sdt: false });
+    render(
+      <MemoryRouter>
+        <EmployeesPage />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Nguyễn Văn Bình');
+    fireEvent.click((await screen.findAllByTitle('Chỉnh sửa'))[0]);
+    const toggle = screen.getByRole('switch', { name: 'Xác nhận ký bằng OTP' });
+    const endpoint = '/api/v1/signing/quan-tri/nguoi-dung/1/otp-ky/';
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(mockedApiClient.patch).toHaveBeenCalledWith(endpoint, { bat: true });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    expect(mockedApiClient.patch).toHaveBeenCalledWith(endpoint, { bat: false });
   });
 
   it('requires a password reset reason and sends it with an admin reset request', async () => {

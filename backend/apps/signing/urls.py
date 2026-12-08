@@ -44,12 +44,14 @@ urlpatterns = [
 
     # Quản trị quyền ký của tài khoản khác (#451)
     path("quan-tri/nguoi-dung/", views.QuanTriNguoiDungView.as_view(), name="quan-tri-nguoi-dung"),
+    path("quan-tri/nguoi-dung/<int:pk>/otp-ky/", views.QuanTriOtpKyView.as_view(), name="quan-tri-otp-ky"),
     path("quan-tri/nguoi-dung/<int:pk>/khoa-quyen-ky/", views.QuanTriHanhDongView.as_view(action="khoa-quyen-ky"),
          name="quan-tri-khoa-quyen-ky"),
     path("quan-tri/nguoi-dung/<int:pk>/bat-lai-quyen-ky/", views.QuanTriHanhDongView.as_view(action="bat-lai-quyen-ky"),
          name="quan-tri-bat-lai-quyen-ky"),
 
     # Hành động người ký (Phase 8, #80)
+    path("trinh-ky/<int:pk>/ky/otp/", views.YeuCauOtpKyView.as_view(), name="trinh-ky-otp"),
     path("trinh-ky/<int:pk>/ky/", views.HanhDongKyView.as_view(action="ky"), name="trinh-ky-ky"),
     path("trinh-ky/<int:pk>/tu-choi/", views.HanhDongKyView.as_view(action="tu-choi"), name="trinh-ky-tu-choi"),
     path("trinh-ky/<int:pk>/thu-hoi/", views.HanhDongKyView.as_view(action="thu-hoi"), name="trinh-ky-thu-hoi"),

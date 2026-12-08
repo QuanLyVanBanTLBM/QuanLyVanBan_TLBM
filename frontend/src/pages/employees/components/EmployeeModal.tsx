@@ -6,6 +6,7 @@ import { Unit } from '@app-types/organization';
 import { Button } from '@components/common/Button';
 import { Badge } from '@components/common/Badge';
 import { Select } from '@components/common/Select';
+import { CauHinhOtpKy } from '@components/signing/CauHinhOtpKy';
 import { ApiError } from '@lib/apiClient';
 import { isValidEmployeePhone } from '../employeeContactRules';
 import { EMPTY_INTRO, NewStaffIntro, toIntroFormData, validateIntro } from '../newStaffIntro';
@@ -763,6 +764,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
               </div>
             )}
 
+            {initialData?.is_active && isAdmin && <CauHinhOtpKy nguoiDungId={initialData.id} />}
             {initialData && isAdmin && onChangePassword && (
               <section className="p-3 bg-surface-elevated border border-border rounded-lg space-y-3">
                 <div className="flex items-center justify-between gap-3">

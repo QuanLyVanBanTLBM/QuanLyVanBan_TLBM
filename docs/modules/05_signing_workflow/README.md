@@ -24,7 +24,7 @@ Tài liệu liên quan (không chép lại ở đây):
 | Tạo hồ sơ nháp (chọn PDF đính kèm trên văn bản đi hoặc tải PDF dự thảo chưa vào sổ; quy trình, hạn chót), sửa nháp | Xong |
 | Trình ký: khóa tệp và mã băm, chọn người ký theo chức vụ, đặt vị trí ký | Xong |
 | Ký tuần tự theo cấp, song song trong cấp | Xong |
-| Xác nhận ký bằng PIN; tạo/khôi phục PIN qua OTP SMS mặc định hoặc email tùy chọn; quản trị viên khóa/mở quyền ký tạm thời | Đang triển khai #596 |
+| Xác nhận ký bằng PIN hoặc OTP SMS theo cấu hình từng tài khoản; tạo/khôi phục PIN qua OTP SMS hoặc email; quản trị viên khóa/mở quyền ký tạm thời | #596, #881 |
 | Không đồng ý ban hành (kết thúc); trình lại thành hồ sơ mới | Xong |
 | Trả lại để sửa → trao đổi → gửi bản sửa → lượt trình mới | Xong |
 | Hủy (người tạo; quản trị hủy thay có lý do); thu hồi chữ ký khi cấp còn mở | Xong |

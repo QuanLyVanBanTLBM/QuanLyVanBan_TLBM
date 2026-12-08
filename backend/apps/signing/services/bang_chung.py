@@ -2,11 +2,11 @@
 Bằng chứng tổng hợp của lượt trình — phần lõi Phase 10 (#80; plan mục 3.2, 5.2 `signing_manifest`).
 
 - chot_bang_chung: khi cấp cuối ký đủ, trong cùng transaction hoàn tất, chụp nội dung chuẩn hóa của lượt
-  (mã băm tệp, cấp, người ký, bản xác nhận PIN, thời điểm) và lưu `DA_CHOT` (bất biến ở model
+  (mã băm tệp, cấp, người ký, bản xác nhận ký, thời điểm) và lưu `DA_CHOT` (bất biến ở model
   và trigger PostgreSQL).
 - Mã băm bằng chứng = SHA-256 trên JSON chuẩn hóa (khóa sắp xếp, không khoảng trắng, UTF-8). JSONB không giữ
   thứ tự khóa nên luôn chuẩn hóa lại khi băm; nội dung chỉ dùng chuỗi, số nguyên, boolean, null.
-- xac_minh: băm lại nội dung bằng chứng, đối chiếu xác nhận PIN và ảnh chữ ký, kiểm tra tệp gốc và tệp hoàn tất.
+- xac_minh: băm lại nội dung bằng chứng, đối chiếu xác nhận ký và ảnh chữ ký, kiểm tra tệp gốc và tệp hoàn tất.
 """
 
 import json
@@ -35,7 +35,7 @@ def ma_hoa_chuan(noi_dung) -> bytes:
 
 def _chu_ky(ck):
     return {
-        "id": ck.pk, "phuong_thuc": "PIN", "hash_tai_lieu": ck.hash_tai_lieu,
+        "id": ck.pk, "phuong_thuc": ck.phuong_thuc, "hash_tai_lieu": ck.hash_tai_lieu,
         "ngay_ky": _thoi_diem(ck.ngay_ky), "ky_tre_han": ck.ky_tre_han,
         "so_giay_tre": ck.so_giay_tre, "ghi_chu_ky": ck.ghi_chu_ky,
         "ma_bam_anh_chu_ky": ck.ma_bam_anh_chu_ky or None,
@@ -119,13 +119,14 @@ def xac_minh(manifest):
     luot = manifest.luot_trinh
     ma_bam_khop = crypto.sha256_hex(ma_hoa_chuan(noi_dung)) == manifest.ma_bam_bang_chung
     hash_tep = noi_dung["luot_trinh"]["ma_bam_tai_lieu"]
-    vi_tri_anh = dict(SigningSignature.objects.filter(luot_trinh=luot).values_list("pk", "vi_tri_anh_chu_ky"))
+    xac_nhan = SigningSignature.objects.filter(luot_trinh=luot).in_bulk()
     chu_ky = []
     for cap in noi_dung["cap_ky"]:
         for n in cap["nguoi_ky"]:
             ck = n["chu_ky"]
-            hop_le = ck is not None and ck["phuong_thuc"] == "PIN" and ck["hash_tai_lieu"] == hash_tep
-            anh_khop = _tep_khop(vi_tri_anh.get(ck["id"]), ck.get("ma_bam_anh_chu_ky")) if ck else None
+            ban_ghi = xac_nhan.get(ck["id"]) if ck else None
+            hop_le = ban_ghi is not None and ck["phuong_thuc"] == ban_ghi.phuong_thuc and ck["hash_tai_lieu"] == hash_tep
+            anh_khop = _tep_khop(ban_ghi.vi_tri_anh_chu_ky, ck.get("ma_bam_anh_chu_ky")) if ban_ghi else None
             chu_ky.append({"nguoi_ky": n["id"], "ten_nguoi_ky": n["ten_nguoi_ky"],
                            "chu_ky": ck["id"] if ck else None, "hop_le": bool(hop_le), "anh_chu_ky_khop": anh_khop})
     tep_goc_khop = _tep_khop(luot.vi_tri_luu_tep, luot.ma_bam_tai_lieu)

@@ -1,5 +1,5 @@
 /**
- * Hành động trên hồ sơ theo quyền và trạng thái (#80 mục B, C, E): ký duyệt bằng PIN trên máy chủ, trả lại để sửa,
+ * Hành động trên hồ sơ theo quyền và trạng thái (#80 mục B, C, E): ký duyệt bằng PIN hoặc OTP, trả lại để sửa,
  * không đồng ý ban hành, thu hồi chữ ký, hủy, trình lại. Mỗi lần mở hộp thoại dùng một Idempotency-Key;
  * bấm lại hoặc thử lại sau lỗi mạng không tạo thao tác trùng.
  */
@@ -58,25 +58,28 @@ function NutXacNhan({
 
 export default function HanhDong({ hoSo, luot, maBamTepDangXem, onXong }: Props) {
   const { t, loi } = useSigningT();
-  const { toi } = useToi();
+  const { toi, taiLaiToi } = useToi();
   const navigate = useNavigate();
   const khoa = useKhoaChongTrung();
   const [mo, setMo] = useState<LoaiHopThoai>(null);
   const [o1, setO1] = useState('');
   const [o2, setO2] = useState('');
-  const [pin, setPin] = useState('');
+  const [maXacNhan, setMaXacNhan] = useState('');
+  const [otpId, setOtpId] = useState<string | null>(null);
+  const [dangGuiOtp, setDangGuiOtp] = useState(false);
   const [khoaPinDen, setKhoaPinDen] = useState<Date | null>(null);
   const [bayGio, setBayGio] = useState(0);
   const [dangLam, setDangLam] = useState(false);
   const [thongBao, setThongBao] = useState('');
-  // Điều kiện ký: PIN đã thiết lập và ảnh chữ ký cá nhân.
   const canhBaoThieuRef = useRef<HTMLDivElement>(null);
+  const dungOtp = Boolean(toi?.ky_bang_otp);
   const thieuAnh = !layAnhChuKyUrl(toi);
-  const thieuPin = !toi?.da_dat_pin;
+  const thieuPin = !dungOtp && !toi?.da_dat_pin;
   const hienThieu = thieuAnh || thieuPin;
-  const khoaTamThoi = Boolean(khoaPinDen && khoaPinDen.getTime() > bayGio);
+  const khoaTamThoi = !dungOtp && Boolean(khoaPinDen && khoaPinDen.getTime() > bayGio);
   const biKhoaQuyenKy = Boolean(toi?.khoa_quyen_ky);
   const khoaNhap = thieuAnh || thieuPin || khoaTamThoi;
+  const chanKy = khoaNhap || dangGuiOtp || (dungOtp && (!otpId || maXacNhan.length !== 6));
 
   useEffect(() => {
     if (!khoaPinDen || !khoaTamThoi) return undefined;
@@ -100,12 +103,47 @@ export default function HanhDong({ hoSo, luot, maBamTepDangXem, onXong }: Props)
   const huyDuoc = ['NHAP', 'CHO_KY'].includes(hoSo.trang_thai) && (laNguoiTao || coQuyen(toi, 'cancel_trinhky'));
   const maBamKhop = !luot || maBamTepDangXem === luot.ma_bam_tai_lieu;
   const dong = () => {
+    if (dangGuiOtp) return;
     setMo(null);
     setO1('');
     setO2('');
-    setPin('');
+    setMaXacNhan('');
+    setOtpId(null);
     setThongBao('');
     khoa.lamMoi();
+  };
+
+  const xuLyLoiKy = (err: unknown) => {
+    setThongBao(loi(err));
+    const { code, fields } = docLoi(err);
+    const luotConLai = fields?.so_lan_con_lai;
+    if (code === 'ky_phuong_thuc_da_doi') {
+      taiLaiToi();
+    }
+    if (code === 'ky_phuong_thuc_da_doi' || code === 'otp_het_han'
+        || (code === 'otp_sai' && Array.isArray(luotConLai) && luotConLai[0] === 0)) {
+      setOtpId(null);
+      setMaXacNhan('');
+    }
+    if (code === 'pin_bi_khoa_tam_thoi') {
+      setKhoaPinDen(thoiDiemThuLai(err));
+      setBayGio(Date.now());
+    }
+  };
+
+  const guiOtp = async () => {
+    if (!luot || !maBamKhop || khoaNhap || dangGuiOtp) return;
+    setDangGuiOtp(true);
+    setThongBao('');
+    try {
+      const { challenge_id } = await signingApi.yeuCauOtpKy(hoSo.id, luot.ma_bam_tai_lieu);
+      setOtpId(challenge_id);
+      setMaXacNhan('');
+    } catch (err) {
+      xuLyLoiKy(err);
+    } finally {
+      setDangGuiOtp(false);
+    }
   };
 
   const thucHien = async (ham: () => Promise<HoSoChiTiet>) => {
@@ -117,11 +155,7 @@ export default function HanhDong({ hoSo, luot, maBamTepDangXem, onXong }: Props)
       onXong(kq);
       return kq;
     } catch (err) {
-      setThongBao(loi(err));
-      if (docLoi(err).code === 'pin_bi_khoa_tam_thoi') {
-        setKhoaPinDen(thoiDiemThuLai(err));
-        setBayGio(Date.now());
-      }
+      xuLyLoiKy(err);
       return null;
     } finally {
       setDangLam(false);
@@ -136,18 +170,25 @@ export default function HanhDong({ hoSo, luot, maBamTepDangXem, onXong }: Props)
       throw new Error('chua_co_anh_chu_ky');
     }
 
+    if (dungOtp && otpId) {
+      return signingApi.ky(hoSo.id, khoa.lay(), {
+        hash_tai_lieu: luot.ma_bam_tai_lieu, otp: { challenge_id: otpId, ma: maXacNhan }, ghi_chu_ky: o1,
+      });
+    }
+
     if (!toi.da_dat_pin) throw new Error('pin_chua_dat');
-    if (!/^\d{6}$/.test(pin)) {
+    if (!/^\d{6}$/.test(maXacNhan)) {
       throw new Error('pin_khong_hop_le');
     }
 
     return signingApi.ky(hoSo.id, khoa.lay(), {
-      hash_tai_lieu: luot.ma_bam_tai_lieu, pin, ghi_chu_ky: o1,
+      hash_tai_lieu: luot.ma_bam_tai_lieu, pin: maXacNhan, ghi_chu_ky: o1,
     });
   });
 
   const nut = (loai: LoaiHopThoai, nhan: string, icon: string, variant: 'primary' | 'secondary' | 'danger' | 'outline' = 'secondary', voHieu = false) => (
     <Button size="sm" variant={variant} icon={icon} disabled={voHieu} title={voHieu ? t('hanhDong.kyBiKhoa') : undefined} onClick={() => {
+      if (loai === 'ky') taiLaiToi();
       setMo(loai);
     }}>{nhan}</Button>
   );
@@ -176,7 +217,7 @@ export default function HanhDong({ hoSo, luot, maBamTepDangXem, onXong }: Props)
         moTieuDe={`${t('hanhDong.xacNhanTep')} ${tenVanBan}`}
         mo={mo === 'ky'}
         onDong={dong}
-        dangXuLy={dangLam}
+        dangXuLy={dangLam || dangGuiOtp}
         chieuRong="620px"
         lopKhung="w-full max-w-2xl rounded-2xl border border-border-subtle bg-surface-elevated shadow-xl"
         chanDuoi={
@@ -209,7 +250,7 @@ export default function HanhDong({ hoSo, luot, maBamTepDangXem, onXong }: Props)
             onXacNhan={ky}
             nhan={t('hanhDong.kyDuyet')}
             variant="primary"
-            disabled={!maBamKhop || khoaNhap}
+            disabled={!maBamKhop || chanKy}
             dangLam={dangLam}
             onDong={dong}
             nhanHuy={t('chung.huyBo')}
@@ -221,26 +262,35 @@ export default function HanhDong({ hoSo, luot, maBamTepDangXem, onXong }: Props)
         <div className="space-y-4">
             {!maBamKhop && <ThongBao>{t('loi.ma_bam_khong_khop')}</ThongBao>}
 
-          <TruongNhap nhan={t('hanhDong.nhapPin')} batBuoc>
+          {dungOtp && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => void guiOtp()}
+                isLoading={dangGuiOtp} disabled={!maBamKhop || khoaNhap || dangLam}>
+                {t(otpId ? 'hanhDong.guiLaiOtpKy' : 'hanhDong.guiOtpKy')}
+              </Button>
+              {otpId && <p role="status" className="text-sm text-secondary">{t('hanhDong.daGuiOtpKy')}</p>}
+            </div>
+          )}
+          <TruongNhap nhan={t(dungOtp ? 'hanhDong.nhapOtpKy' : 'hanhDong.nhapPin')} batBuoc>
               <input
                 className={LOP_O_NHAP}
-                type="password"
+                type={dungOtp ? 'text' : 'password'}
                 inputMode="numeric"
-                autoComplete="off"
+                autoComplete={dungOtp ? 'one-time-code' : 'off'}
                 maxLength={6}
-                disabled={khoaNhap}
-                placeholder="••••••"
-                value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                disabled={khoaNhap || (dungOtp && (!otpId || dangGuiOtp))}
+                placeholder={dungOtp ? undefined : '••••••'}
+                value={maXacNhan}
+                onChange={(e) => setMaXacNhan(e.target.value.replace(/\D/g, ''))}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && maBamKhop && !dangLam) {
+                  if (e.key === 'Enter' && maBamKhop && !chanKy && !dangLam) {
                     e.preventDefault();
                     ky();
                   }
                 }}
               />
           </TruongNhap>
-          <div className="text-right">
+          {!dungOtp && <div className="text-right">
             <button
               type="button"
               className="text-xs font-semibold text-primary hover:underline"
@@ -249,7 +299,7 @@ export default function HanhDong({ hoSo, luot, maBamTepDangXem, onXong }: Props)
             >
               {t('pin.quenPin')}
             </button>
-          </div>
+          </div>}
           <TruongNhap nhan={t('hanhDong.ghiChuKy')}>
             <input
               className={LOP_O_NHAP}
