@@ -1,7 +1,7 @@
 """
 Hành động người ký — Phase 8 (#80; plan mục 3.2, 3.4 "Chữ ký", 5.3, 6.2).
 
-- ky: xác nhận ký bằng PIN cho đúng bản tài liệu đã khóa ở lượt trình; đóng cấp khi mọi người ký trong cấp
+- ky: xác nhận ký bằng PIN hoặc OTP cho đúng bản tài liệu đã khóa ở lượt trình; đóng cấp khi mọi người ký trong cấp
   đã ký, mở cấp sau hoặc hoàn thành lượt trình và hồ sơ.
 - tu_choi: "không đồng ý ban hành", bắt buộc lý do; lượt trình và hồ sơ TU_CHOI (kết thúc).
 - thu_hoi: khi cấp của người ký còn mở và lượt chưa hoàn thành.
@@ -20,11 +20,13 @@ from rest_framework import status
 
 from .. import crypto, enums
 from ..errors import ConflictError, SigningError
-from ..models import SigningAttempt, SigningRequest, SigningRequestStep, SigningRequestStepSigner, SigningSignature
+from ..models import (
+    SigningAttempt, SigningOtpPolicy, SigningRequest, SigningRequestStep, SigningRequestStepSigner, SigningSignature,
+)
 from ..permissions import KY_TRINH_KY, co_quyen
 from ..storage import StorageError, get_storage
 from ..tich_hop import to_chuc
-from . import pin as pin_service, quyen_ky, tep_hoan_tat, thong_bao
+from . import otp_ky, pin as pin_service, quyen_ky, tep_hoan_tat, thong_bao
 from .audit import ghi_nhat_ky
 from .bang_chung import chot_bang_chung
 from .trinh_ky import dung_cap_dang_mo, luot_hien_hanh, mo_cap, mo_nguoi_ky_trong_cap
@@ -126,22 +128,38 @@ def _chup_anh_chu_ky(nguoi):
     return meta.vi_tri_luu_tep, crypto.sha256_hex(anh)
 
 
-def ky(yeu_cau, nguoi, *, pin, hash_tai_lieu, ghi_chu_ky="", khoa_chong_trung, dia_chi_ip=None):
-    if _thao_tac_lap(yeu_cau, nguoi, khoa_chong_trung):
-        return SigningRequest.objects.get(pk=yeu_cau.pk)
-    luot = luot_hien_hanh(yeu_cau)
-    if luot is None:
-        raise ConflictError(code="ho_so_chua_gui", detail="Hồ sơ chưa được gửi.")
+def _kiem_tra_hash(luot, hash_tai_lieu):
     if hash_tai_lieu != luot.ma_bam_tai_lieu:
         raise ConflictError(code="ma_bam_khong_khop",
                             detail="Mã băm tài liệu khác bản đã khóa của lượt trình; tải lại hồ sơ trước khi ký.")
-    pin_service.xac_thuc(nguoi, pin, dia_chi_ip=dia_chi_ip)
-    return _ky(yeu_cau, nguoi, hash_tai_lieu=hash_tai_lieu, khoa_chong_trung=khoa_chong_trung,
-               ghi_chu_ky=ghi_chu_ky, dia_chi_ip=dia_chi_ip)
+
+
+def _phuong_thuc_da_doi():
+    return ConflictError(code="ky_phuong_thuc_da_doi", detail="Phương thức xác nhận ký đã thay đổi.")
 
 
 @transaction.atomic
-def _ky(yeu_cau, nguoi, *, hash_tai_lieu, khoa_chong_trung, ghi_chu_ky="", dia_chi_ip=None):
+def yeu_cau_otp(yeu_cau, nguoi, *, hash_tai_lieu, dia_chi_ip=None):
+    luot = _khoa_luot_hien_hanh(yeu_cau)
+    dong = _dong_cua_toi(luot, nguoi)
+    nguoi = _nguoi_ky_hien_hanh(nguoi)
+    _kiem_tra_hash(luot, hash_tai_lieu)
+    cau_hinh = SigningOtpPolicy.objects.filter(nguoi_dung=nguoi, bat=True).first()
+    if cau_hinh is None:
+        raise _phuong_thuc_da_doi()
+    return otp_ky.gui(cau_hinh, nguoi, dong, luot, dia_chi_ip=dia_chi_ip)
+
+
+def ky(yeu_cau, nguoi, *, pin=None, otp=None, hash_tai_lieu, ghi_chu_ky="", khoa_chong_trung, dia_chi_ip=None):
+    ket_qua = _ky(yeu_cau, nguoi, pin=pin, otp=otp, hash_tai_lieu=hash_tai_lieu,
+                  khoa_chong_trung=khoa_chong_trung, ghi_chu_ky=ghi_chu_ky, dia_chi_ip=dia_chi_ip)
+    if isinstance(ket_qua, SigningError):
+        raise ket_qua
+    return ket_qua
+
+
+@transaction.atomic
+def _ky(yeu_cau, nguoi, *, pin, otp, hash_tai_lieu, khoa_chong_trung, ghi_chu_ky, dia_chi_ip):
     if _thao_tac_lap(yeu_cau, nguoi, khoa_chong_trung):
         return SigningRequest.objects.get(pk=yeu_cau.pk)  # ký lặp cùng khóa: trả kết quả lần trước
     luot = _khoa_luot_hien_hanh(yeu_cau)
@@ -149,15 +167,25 @@ def _ky(yeu_cau, nguoi, *, hash_tai_lieu, khoa_chong_trung, ghi_chu_ky="", dia_c
         return SigningRequest.objects.get(pk=yeu_cau.pk)
     dong = _dong_cua_toi(luot, nguoi)
     nguoi = _nguoi_ky_hien_hanh(nguoi)
+    _kiem_tra_hash(luot, hash_tai_lieu)
+    cau_hinh = SigningOtpPolicy.objects.filter(nguoi_dung=nguoi, bat=True).first()
+    if bool(cau_hinh) != (otp is not None):
+        raise _phuong_thuc_da_doi()
+    if cau_hinh:
+        xac_nhan = otp_ky.xac_thuc(cau_hinh, nguoi, dong, hash_tai_lieu, **otp)
+        phuong_thuc = "OTP"
+    else:
+        xac_nhan = pin_service.xac_thuc_trong_giao_dich(nguoi, pin, dia_chi_ip)
+        phuong_thuc = "PIN"
+    if isinstance(xac_nhan, SigningError):
+        return xac_nhan
     thoi_diem = timezone.now()
-    if hash_tai_lieu != luot.ma_bam_tai_lieu:
-        raise ConflictError(code="ma_bam_khong_khop",
-                            detail="Mã băm tài liệu khác bản đã khóa của lượt trình; tải lại hồ sơ trước khi ký.")
     cap = SigningRequestStep.objects.select_for_update().get(pk=dong.buoc_ky_id)
     tre = cap.han_xu_ly is not None and thoi_diem > cap.han_xu_ly
     vi_tri_anh, ma_bam_anh = _chup_anh_chu_ky(nguoi)
     chu_ky = SigningSignature.objects.create(
-        luot_trinh=luot, buoc_ky=dong, hash_tai_lieu=hash_tai_lieu, ghi_chu_ky=ghi_chu_ky, ky_tre_han=tre,
+        luot_trinh=luot, buoc_ky=dong, hash_tai_lieu=hash_tai_lieu, phuong_thuc=phuong_thuc,
+        ghi_chu_ky=ghi_chu_ky, ky_tre_han=tre,
         so_giay_tre=int((thoi_diem - cap.han_xu_ly).total_seconds()) if tre else None,
         ngay_ky=thoi_diem,
         vi_tri_anh_chu_ky=vi_tri_anh, ma_bam_anh_chu_ky=ma_bam_anh,
@@ -170,7 +198,7 @@ def _ky(yeu_cau, nguoi, *, hash_tai_lieu, khoa_chong_trung, ghi_chu_ky="", dia_c
     ghi_nhat_ky(nguoi, LOAI, dong.pk, "KY", trinh_ky=luot.trinh_ky, luot_trinh=luot, buoc_ky=dong,
                 trang_thai_truoc=enums.TrangThaiNguoiKy.CHO_KY, trang_thai_sau=dong.trang_thai,
                 chi_tiet=ghi_chu_ky, dia_chi_ip=dia_chi_ip,
-                du_lieu_kem_theo={"xac_nhan_ky": chu_ky.pk, "phuong_thuc": "PIN", "ky_tre_han": tre})
+                du_lieu_kem_theo={"xac_nhan_ky": chu_ky.pk, "phuong_thuc": phuong_thuc, "ky_tre_han": tre})
     _hoan_tat_neu_du(luot, cap, nguoi, thoi_diem)
     return SigningRequest.objects.get(pk=yeu_cau.pk)
 

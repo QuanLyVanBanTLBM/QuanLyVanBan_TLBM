@@ -268,7 +268,7 @@ class NguoiKyLuotSerializer(serializers.ModelSerializer):
         if ck is None:
             return None
         return {"id": ck.pk, "ngay_ky": ck.ngay_ky, "ghi_chu_ky": ck.ghi_chu_ky, "ky_tre_han": ck.ky_tre_han,
-                "so_giay_tre": ck.so_giay_tre, "phuong_thuc": "PIN",
+                "so_giay_tre": ck.so_giay_tre, "phuong_thuc": ck.phuong_thuc,
                 "co_anh_chu_ky": bool(ck.vi_tri_anh_chu_ky)}
 
 
@@ -422,10 +422,28 @@ class TrinhKyChiTietSerializer(TrinhKySerializer):
 # ── Hành động người ký (Phase 8, #80) ────────────────────────────────────────
 
 
-class KySerializer(serializers.Serializer):
+class CauHinhOtpKySerializer(serializers.Serializer):
+    bat = serializers.BooleanField()
+
+
+class YeuCauOtpKySerializer(serializers.Serializer):
     hash_tai_lieu = serializers.RegexField(r"^[0-9a-f]{64}$")
-    pin = serializers.RegexField(r"^\d{6}$")
+
+
+class XacNhanOtpKySerializer(serializers.Serializer):
+    challenge_id = serializers.UUIDField()
+    ma = serializers.RegexField(r"^[0-9]{6}$")
+
+
+class KySerializer(YeuCauOtpKySerializer):
+    pin = serializers.RegexField(r"^\d{6}$", required=False)
+    otp = XacNhanOtpKySerializer(required=False)
     ghi_chu_ky = serializers.CharField(max_length=MAX_GHI_CHU, required=False, allow_blank=True, default="")
+
+    def validate(self, attrs):
+        if ("pin" in attrs) == ("otp" in attrs):
+            raise serializers.ValidationError("Chọn một phương thức xác nhận ký.")
+        return attrs
 
 
 class TuChoiSerializer(serializers.Serializer):

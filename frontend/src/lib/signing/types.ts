@@ -36,6 +36,7 @@ export interface NguoiDungHienTai {
   /** Quyền ký đang bị quản trị viên khóa (null: không bị khóa); không kèm lý do nội bộ. */
   khoa_quyen_ky?: { khoa_den: string | null } | null;
   da_dat_pin?: boolean;
+  ky_bang_otp?: boolean;
 }
 
 export type ThoiHanKhoaQuyenKy = '1_gio' | '8_gio' | '24_gio' | 'den_khi_bat_lai';
@@ -117,7 +118,7 @@ export interface ChuKyTomTat {
   ghi_chu_ky: string;
   ky_tre_han: boolean;
   so_giay_tre: number | null;
-  phuong_thuc: 'PIN';
+  phuong_thuc: 'PIN' | 'OTP';
   co_anh_chu_ky: boolean;
 }
 

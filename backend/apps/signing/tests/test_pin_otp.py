@@ -57,7 +57,8 @@ class PinOtpTests(TestCase):
                 pin.xac_thuc(self.user, "999999")
             self.assertEqual(ctx.exception.fields["so_lan_con_lai"], [remaining])
 
-        with self.assertRaises(SigningError) as ctx:
+        bat_dau_khoa = timezone.now()
+        with mock.patch.object(pin.timezone, "now", return_value=bat_dau_khoa), self.assertRaises(SigningError) as ctx:
             pin.xac_thuc(self.user, "999999")
         self.assertEqual(ctx.exception.get_codes(), "pin_bi_khoa_tam_thoi")
         self.assertEqual(ctx.exception.fields["so_lan_con_lai"], [0])
@@ -65,7 +66,7 @@ class PinOtpTests(TestCase):
         credential = SigningPinCredential.objects.get(nguoi_dung=self.user)
         self.assertEqual(credential.so_lan_sai_ngay, 5)
         self.assertEqual(credential.so_lan_sai_chu_ky, 5)
-        self.assertAlmostEqual((credential.khoa_den - timezone.now()).total_seconds(), 30 * 60, delta=3)
+        self.assertEqual(credential.khoa_den, bat_dau_khoa + timedelta(minutes=30))
 
         with self.assertRaises(SigningError) as ctx:
             pin.xac_thuc(self.user, PIN_CU)

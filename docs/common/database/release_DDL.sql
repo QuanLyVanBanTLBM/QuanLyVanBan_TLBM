@@ -1547,6 +1547,18 @@ CREATE TABLE signing_pin_otp_challenge (
 
 CREATE INDEX idx_signing_pin_otp_user ON signing_pin_otp_challenge (nguoi_dung_id, created_at);
 
+CREATE TABLE signing_otp_policy (
+    nguoi_dung_id BIGINT PRIMARY KEY,
+    bat BOOLEAN NOT NULL DEFAULT false,
+    so_dien_thoai VARCHAR(20) NOT NULL DEFAULT '',
+    challenge_id UUID,
+    ma_bam VARCHAR(64) NOT NULL DEFAULT '',
+    gui_luc TIMESTAMPTZ,
+    so_lan_sai SMALLINT NOT NULL DEFAULT 0 CHECK (so_lan_sai >= 0),
+    CONSTRAINT fk_signing_otp_policy_nguoi_dung
+        FOREIGN KEY (nguoi_dung_id) REFERENCES accounts_employee (id) ON DELETE CASCADE
+);
+
 -- 9.8d. [v1] Khóa quyền ký của tài khoản do quản trị viên đặt (Nhóm 5, issue #449) — bảng trạng thái.
 -- Một tài khoản có tối đa một dòng đang hiệu lực (bat_lai_luc IS NULL). khoa_den NULL: khóa đến khi được bật lại.
 -- Dòng hết hạn (khoa_den đã qua) được đóng bằng dịch vụ khi khóa lại; nguoi_bat_lai_id NULL là hết hạn tự nhiên.
@@ -1583,6 +1595,7 @@ CREATE TABLE signing_signature (
     luot_trinh_id BIGINT NOT NULL REFERENCES signing_attempt (id) ON DELETE RESTRICT,
     buoc_ky_id BIGINT NOT NULL REFERENCES signing_request_step_signer (id) ON DELETE RESTRICT,
     hash_tai_lieu VARCHAR(64) NOT NULL,
+    phuong_thuc VARCHAR(3) NOT NULL DEFAULT 'PIN',
     ghi_chu_ky TEXT NOT NULL DEFAULT '',
     ky_tre_han BOOLEAN NOT NULL DEFAULT false,
     so_giay_tre INTEGER CHECK (so_giay_tre >= 0),
@@ -1590,7 +1603,8 @@ CREATE TABLE signing_signature (
     vi_tri_anh_chu_ky VARCHAR(500) NOT NULL DEFAULT '',
     ma_bam_anh_chu_ky VARCHAR(64) NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT chk_signing_signature_hash_sha256 CHECK (hash_tai_lieu ~ '^[0-9a-f]{64}$')
+    CONSTRAINT chk_signing_signature_hash_sha256 CHECK (hash_tai_lieu ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT chk_signing_signature_phuong_thuc CHECK (phuong_thuc IN ('PIN', 'OTP'))
 );
 
 CREATE INDEX idx_signing_signature_buoc_ky ON signing_signature (buoc_ky_id);
