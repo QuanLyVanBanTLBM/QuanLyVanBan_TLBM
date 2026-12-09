@@ -178,3 +178,185 @@
 .meeting-cal-backdrop {
   background-color: var(--bg-backdrop);
 }
+
+/* Week View Shell & Clean Time-Grid Layout (tokens only; avoids Claymorphism .bg-surface 20px override on inner cards) */
+.meeting-cal-week-shell {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.meeting-cal-week-topbar {
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.meeting-cal-week-header {
+  background-color: var(--bg-surface);
+  border-bottom: 1.5px solid var(--color-primary);
+}
+
+.meeting-cal-week-gutter {
+  background-color: var(--bg-surface);
+}
+
+.meeting-cal-dot--navy {
+  background-color: var(--color-cal-head-navy);
+}
+
+.meeting-cal-dot--blue {
+  background-color: var(--color-cal-head-blue);
+}
+
+.meeting-cal-dot--orange {
+  background-color: var(--color-cal-head-orange);
+}
+
+.meeting-cal-dot--amber {
+  background-color: var(--color-cal-head-amber);
+}
+
+.meeting-cal-dot--purple {
+  background-color: var(--color-cal-head-purple);
+}
+
+.meeting-cal-dot--teal {
+  background-color: var(--color-cal-head-teal);
+}
+
+/* Two-Zone Floating Week Event Card */
+.meeting-cal-week-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-cal-card);
+  transition: box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.meeting-cal-week-card:hover {
+  box-shadow: var(--shadow-cal-card-hover);
+  border-color: var(--color-primary-border);
+}
+
+.meeting-cal-week-card--cancelled {
+  opacity: 0.85;
+  border-style: dashed;
+  border-color: var(--color-danger-border);
+}
+
+.meeting-cal-week-card--cancelled:hover {
+  opacity: 1;
+}
+
+/* Selector specificity (0,2,0) beats global unlayered `button { border: none; background: transparent; }` */
+.meeting-cal-week-card .meeting-cal-week-card__trigger {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: inherit;
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+}
+
+.meeting-cal-week-card__head {
+  color: var(--color-on-primary);
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.meeting-cal-week-card__head--navy {
+  background-color: var(--color-cal-head-navy);
+}
+
+.meeting-cal-week-card__head--blue {
+  background-color: var(--color-cal-head-blue);
+}
+
+.meeting-cal-week-card__head--orange {
+  background-color: var(--color-cal-head-orange);
+}
+
+.meeting-cal-week-card__head--amber {
+  background-color: var(--color-cal-head-amber);
+}
+
+.meeting-cal-week-card__head--purple {
+  background-color: var(--color-cal-head-purple);
+}
+
+.meeting-cal-week-card__head--teal {
+  background-color: var(--color-cal-head-teal);
+}
+
+.meeting-cal-week-card__head--completed {
+  background-color: var(--color-cal-head-completed);
+}
+
+.meeting-cal-week-card__head--cancelled {
+  background-color: var(--color-cal-head-cancelled);
+}
+
+.meeting-cal-week-card__body {
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.meeting-cal-week-card .meeting-cal-week-card__menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  border: 1px solid color-mix(in srgb, var(--color-on-primary) 65%, transparent);
+  background-color: color-mix(in srgb, var(--color-on-primary) 12%, transparent);
+  color: var(--color-on-primary);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.meeting-cal-week-card .meeting-cal-week-card__menu-btn:hover,
+.meeting-cal-week-card .meeting-cal-week-card__menu-btn:focus-visible {
+  background-color: color-mix(in srgb, var(--color-on-primary) 26%, transparent);
+  border-color: var(--color-on-primary);
+}
+
+.meeting-cal-week-card__popover {
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-main);
+}
+
+.meeting-cal-week-card__popover .meeting-cal-week-card__popover-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.meeting-cal-week-card__popover .meeting-cal-week-card__popover-item:hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.meeting-cal-week-card__popover .meeting-cal-week-card__popover-item--danger {
+  color: var(--color-danger);
+}
+
+.meeting-cal-week-card__popover .meeting-cal-week-card__popover-item--danger:hover {
+  background-color: var(--color-danger-subtle);
+}

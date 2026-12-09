@@ -21,6 +21,7 @@ import {
   parseISODate,
   sortDayBookings,
 } from '@lib/meetingCalendar';
+import { WeekTimelineEventCard } from './WeekTimelineEventCard';
 import './MeetingCalendarView.css';
 
 export type CalendarViewMode = 'month' | 'week' | 'day';
@@ -30,11 +31,14 @@ export interface MeetingCalendarViewProps {
   currentUser: BookingUser | null;
   currentLang: 'vi' | 'en';
   canAddBooking: boolean;
+  canModifyBooking?: (booking: MeetingBooking) => boolean;
   reloadTrigger: number;
   availableFloors: string[];
   selectedFloorFilter: string;
   onFloorFilterChange: (floor: string) => void;
   onSelectBooking: (booking: MeetingBooking) => void;
+  onEditBooking?: (booking: MeetingBooking) => void;
+  onCancelBooking?: (booking: MeetingBooking) => void;
   onCreateBookingForDate: (
     dateStr: string,
     roomId?: number | null,
@@ -48,42 +52,71 @@ const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 const MAX_MONTH_CELL_EVENTS = 3;
 const MAX_CALENDAR_PAGES = 20;
 const HOUR_HEIGHT_PX = 56;
+const WEEK_HOUR_HEIGHT_PX = 84;
+const WEEK_TOP_BUFFER_PX = 24;
+const WEEK_BOTTOM_BUFFER_PX = 16;
 
 interface RoomVisualStyle {
   dot: string;
   event: string;
+  weekHead: string;
 }
 
 const ROOM_PALETTES: RoomVisualStyle[] = [
   {
-    dot: 'bg-primary',
-    event: 'meeting-cal-event meeting-cal-event--primary',
-  },
-  {
-    dot: 'bg-info',
-    event: 'meeting-cal-event meeting-cal-event--info',
-  },
-  {
-    dot: 'bg-purple',
-    event: 'meeting-cal-event meeting-cal-event--purple',
-  },
-  {
-    dot: 'bg-pink',
-    event: 'meeting-cal-event meeting-cal-event--pink',
-  },
-  {
-    dot: 'bg-warning',
-    event: 'meeting-cal-event meeting-cal-event--warning',
-  },
-  {
-    dot: 'bg-success',
+    dot: 'meeting-cal-dot--teal',
     event: 'meeting-cal-event meeting-cal-event--success',
+    weekHead: 'meeting-cal-week-card__head--teal',
+  },
+  {
+    dot: 'meeting-cal-dot--navy',
+    event: 'meeting-cal-event meeting-cal-event--primary',
+    weekHead: 'meeting-cal-week-card__head--navy',
+  },
+  {
+    dot: 'meeting-cal-dot--blue',
+    event: 'meeting-cal-event meeting-cal-event--info',
+    weekHead: 'meeting-cal-week-card__head--blue',
+  },
+  {
+    dot: 'meeting-cal-dot--orange',
+    event: 'meeting-cal-event meeting-cal-event--pink',
+    weekHead: 'meeting-cal-week-card__head--orange',
+  },
+  {
+    dot: 'meeting-cal-dot--amber',
+    event: 'meeting-cal-event meeting-cal-event--warning',
+    weekHead: 'meeting-cal-week-card__head--amber',
+  },
+  {
+    dot: 'meeting-cal-dot--purple',
+    event: 'meeting-cal-event meeting-cal-event--purple',
+    weekHead: 'meeting-cal-week-card__head--purple',
   },
 ];
 
 function getRoomPalette(roomId: number): RoomVisualStyle {
   const idx = Math.abs(roomId) % ROOM_PALETTES.length;
   return ROOM_PALETTES[idx];
+}
+
+function getWeekCardHeaderClass(booking: MeetingBooking): string {
+  if (booking.trang_thai === 'CANCELLED') {
+    return 'meeting-cal-week-card__head--cancelled';
+  }
+  if (booking.trang_thai === 'COMPLETED') {
+    return 'meeting-cal-week-card__head--completed';
+  }
+  return getRoomPalette(booking.room).weekHead;
+}
+
+function formatGmtOffsetLabel(date: Date): string {
+  const offsetMin = -date.getTimezoneOffset();
+  const sign = offsetMin >= 0 ? '+' : '-';
+  const absMin = Math.abs(offsetMin);
+  const hrs = Math.floor(absMin / 60);
+  const mins = absMin % 60;
+  return mins === 0 ? `GMT${sign}${hrs}` : `GMT${sign}${hrs}:${padTwo(mins)}`;
 }
 
 function getBookingCardClasses(booking: MeetingBooking): string {
@@ -141,11 +174,14 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
   currentUser,
   currentLang,
   canAddBooking,
+  canModifyBooking,
   reloadTrigger,
   availableFloors,
   selectedFloorFilter,
   onFloorFilterChange,
   onSelectBooking,
+  onEditBooking,
+  onCancelBooking,
   onCreateBookingForDate,
   onError,
 }) => {
@@ -188,11 +224,31 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
   const [myBookingsOnly, setMyBookingsOnly] = useState<boolean>(false);
   const [deselectedRoomIds, setDeselectedRoomIds] = useState<Set<number>>(() => new Set());
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
+  const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState<boolean>(false);
+  const [openWeekMenuKey, setOpenWeekMenuKey] = useState<string | null>(null);
   const [overlapModalState, setOverlapModalState] = useState<{
     dateStr: string;
     timeLabel: string;
     bookings: MeetingBooking[];
   } | null>(null);
+
+  useEffect(() => {
+    if (!openWeekMenuKey) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-week-card-menu-root="open"]')) return;
+      setOpenWeekMenuKey(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenWeekMenuKey(null);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openWeekMenuKey]);
 
   useEffect(() => {
     if (!overlapModalState) return;
@@ -432,6 +488,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
   };
 
   const handleNavigatePeriod = (direction: -1 | 1) => {
+    setOpenWeekMenuKey(null);
     if (viewMode === 'month') {
       setFocusDate((prev) => addMonths(prev, direction));
     } else if (viewMode === 'week') {
@@ -442,10 +499,12 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
   };
 
   const handleGoToday = () => {
+    setOpenWeekMenuKey(null);
     setFocusDate(todayStr);
   };
 
   const handleOpenDayView = (dateStr: string) => {
+    setOpenWeekMenuKey(null);
     setFocusDate(dateStr);
     setViewMode('day');
   };
@@ -453,6 +512,15 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
   const getRoomName = (booking: MeetingBooking): string => {
     const roomObj = rooms.find((r) => r.id === booking.room) || booking.room_detail;
     return roomObj?.name || t('meetings.table.roomFallback', { id: booking.room });
+  };
+
+  const getRoomLocation = (booking: MeetingBooking): string => {
+    const roomObj = rooms.find((r) => r.id === booking.room) || booking.room_detail;
+    return roomObj?.location || '';
+  };
+
+  const getDepartmentName = (booking: MeetingBooking): string => {
+    return booking.department_name || booking.organizer_detail?.don_vi_ten || '';
   };
 
   const getOrganizerName = (booking: MeetingBooking): string => {
@@ -520,6 +588,55 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
     return hours;
   }, [timelineBounds]);
 
+  const weekTickHours = useMemo(
+    () => [...timelineHours, timelineBounds.endHour],
+    [timelineHours, timelineBounds.endHour]
+  );
+
+  const gmtOffsetLabel = useMemo(() => formatGmtOffsetLabel(nowDate), [nowDate]);
+
+  const renderHourlySlots = (dateStr: string, slotHeightPx: number) =>
+    timelineHours.map((hour) => {
+      const slotStart = `${padTwo(hour)}:00`;
+      const slotEnd = hour === 23 ? '23:59' : `${padTwo(hour + 1)}:00`;
+      const isPastSlot = isTimelineHourSlotPast(dateStr, hour, nowDate);
+      const canBookSlot = canAddBooking && !isPastSlot;
+
+      return (
+        <button
+          key={hour}
+          type="button"
+          disabled={!canBookSlot}
+          onClick={() =>
+            canBookSlot &&
+            onCreateBookingForDate(dateStr, singleSelectedRoomId, slotStart, slotEnd)
+          }
+          title={isPastSlot && canAddBooking ? t('meetings.calendar.pastSlotTitle') : undefined}
+          aria-label={
+            canBookSlot
+              ? t('meetings.calendar.bookAtSlot', {
+                  time: slotStart,
+                  date: formatDisplayDate(dateStr),
+                })
+              : isPastSlot && canAddBooking
+                ? t('meetings.calendar.slotPassed', {
+                    time: slotStart,
+                    date: formatDisplayDate(dateStr),
+                  })
+                : undefined
+          }
+          style={{ height: `${slotHeightPx}px` }}
+          className={`w-full block border-b border-border-subtle transition-colors ${
+            canBookSlot
+              ? 'meeting-cal-slot--open cursor-pointer'
+              : isPastSlot
+                ? 'meeting-cal-slot--past'
+                : 'cursor-default'
+          }`}
+        />
+      );
+    });
+
   return (
     <div className="space-y-4 animate-fadeIn">
       {/* Thanh điều khiển Calendar (Toolbar) */}
@@ -570,6 +687,19 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
               <span>{t('meetings.calendar.toggleSidebar')}</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setIsDesktopSidebarCollapsed((prev) => !prev)}
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-elevated border border-border-subtle text-xs font-bold text-main hover:bg-surface-hover transition-colors cursor-pointer"
+            >
+              <i className={`fa-solid ${isDesktopSidebarCollapsed ? 'fa-sliders' : 'fa-angles-left'} text-primary`} />
+              <span>
+                {isDesktopSidebarCollapsed
+                  ? t('meetings.calendar.showSidebar')
+                  : t('meetings.calendar.hideSidebar')}
+              </span>
+            </button>
+
             <div
               className="inline-flex rounded-xl border border-border-subtle bg-surface-elevated p-1 gap-1"
               role="group"
@@ -588,7 +718,10 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                     key={mode}
                     type="button"
                     aria-pressed={isActive}
-                    onClick={() => setViewMode(mode)}
+                    onClick={() => {
+                      setOpenWeekMenuKey(null);
+                      setViewMode(mode);
+                    }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       isActive
                         ? 'bg-primary text-white shadow-xs'
@@ -672,8 +805,8 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
         {/* LEFT SIDEBAR */}
         <aside
           className={`w-full lg:w-64 xl:w-72 shrink-0 space-y-4 ${
-            isMobileSidebarOpen ? 'block' : 'hidden lg:block'
-          }`}
+            isMobileSidebarOpen ? 'block' : 'hidden'
+          } ${isDesktopSidebarCollapsed ? 'lg:hidden' : 'lg:block'}`}
         >
           {/* Mini Month Calendar */}
           <div className="bg-surface p-4 rounded-2xl border border-border-subtle shadow-sm space-y-3">
@@ -1125,41 +1258,312 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                 </div>
               </div>
             )
-          ) : (
-            /* ===== CHẾ ĐỘ TUẦN (WEEK) & NGÀY (DAY) — LƯỚI TRỤC GIỜ DỌC ===== */
-            <div className="bg-surface rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
-              {viewMode === 'day' && (
-                <div className="px-4 py-2.5 border-b border-border-subtle meeting-cal-header-band flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-xs font-bold text-secondary">
-                    {timelineBookings.length > 0
-                      ? t('meetings.calendar.allDayRoomsShown', {
-                          count: String(timelineBookings.length),
-                        })
-                      : t('meetings.calendar.emptyDayBookings')}
+          ) : viewMode === 'week' ? (
+            /* ===== CHẾ ĐỘ TUẦN (WEEK) — LƯỚI SẠCH GMT+X & THẺ 2 PHẦN NỔI KHỐI ===== */
+            <div className="meeting-cal-week-shell overflow-hidden">
+              <div className="meeting-cal-week-topbar px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-7 h-7 rounded-lg bg-primary-subtle text-primary flex items-center justify-center shrink-0">
+                    <i className="fa-regular fa-calendar-check text-[13px]" aria-hidden="true" />
                   </span>
-                  {canAddBooking && focusDate >= todayStr && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      icon="fa-plus"
-                      onClick={() => onCreateBookingForDate(focusDate, singleSelectedRoomId)}
-                    >
-                      {t('meetings.bookNowBtn')}
-                    </Button>
-                  )}
+                  <span className="text-sm font-bold text-primary truncate">
+                    {t('meetings.calendar.weekPanelTitle')}
+                  </span>
                 </div>
-              )}
+                {canAddBooking && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon="fa-plus"
+                    onClick={() =>
+                      onCreateBookingForDate(
+                        focusDate >= todayStr ? focusDate : todayStr,
+                        singleSelectedRoomId
+                      )
+                    }
+                  >
+                    {t('meetings.bookNowBtn')}
+                  </Button>
+                )}
+              </div>
 
               <div className="overflow-x-auto">
-                <div className={viewMode === 'week' ? 'min-w-[840px]' : 'min-w-full'}>
+                <div className="min-w-[840px]">
+                  {/* Header cột ngày 2 dòng + ô góc trái GMT+X */}
+                  <div className="flex meeting-cal-week-header">
+                    <div className="w-16 shrink-0 py-2 px-1 flex flex-col items-center justify-center gap-0.5 text-muted">
+                      <i className="fa-regular fa-clock text-[12px]" aria-hidden="true" />
+                      <span className="text-[11px] font-semibold leading-none tabular-nums">
+                        {gmtOffsetLabel}
+                      </span>
+                    </div>
+                    <div className="flex-1 grid grid-cols-7">
+                      {timelineDays.map((dayCell) => {
+                        const isToday = dayCell.dateStr === todayStr;
+                        const jsDay = parseISODate(dayCell.dateStr).getDay();
+                        const mondayIdx = (jsDay + 6) % 7;
+                        const weekdayText = t(`meetings.calendar.weekdays.${WEEKDAY_KEYS[mondayIdx]}`);
+
+                        return (
+                          <div key={dayCell.dateStr} className="py-2.5 px-1.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenDayView(dayCell.dateStr)}
+                              title={t('meetings.calendar.viewDaySchedule', {
+                                date: formatDisplayDate(dayCell.dateStr),
+                              })}
+                              className="inline-flex flex-col items-center gap-0.5 cursor-pointer group"
+                            >
+                              <span
+                                className={`text-[12px] font-bold leading-tight tabular-nums px-2 py-0.5 rounded-md transition-colors ${
+                                  isToday
+                                    ? 'bg-primary text-white shadow-xs'
+                                    : 'text-main group-hover:text-primary'
+                                }`}
+                              >
+                                {formatDisplayDate(dayCell.dateStr)}
+                              </span>
+                              <span
+                                className={`text-[11px] font-medium leading-tight ${
+                                  isToday ? 'text-primary font-bold' : 'text-muted'
+                                }`}
+                              >
+                                {weekdayText}
+                              </span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Hàng đệm trên cùng giúp nhãn mốc giờ đầu tiên (07:00) căn giữa vạch mà không bị cắt */}
+                  <div className="flex">
+                    <div
+                      style={{ height: `${WEEK_TOP_BUFFER_PX}px` }}
+                      className="w-16 shrink-0 border-r border-b border-border-subtle meeting-cal-week-gutter"
+                    />
+                    <div className="flex-1 grid grid-cols-7">
+                      {timelineDays.map((dayCell) => {
+                        const isToday = dayCell.dateStr === todayStr;
+                        return (
+                          <div
+                            key={`top-buf-${dayCell.dateStr}`}
+                            style={{ height: `${WEEK_TOP_BUFFER_PX}px` }}
+                            className={`border-r last:border-r-0 border-b border-border-subtle ${
+                              isToday ? 'meeting-cal-today-col' : ''
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Lưới trục giờ Tuần */}
+                  <div className="flex relative">
+                    {/* Cột trục giờ bên trái (nhãn nằm thẳng giữa vạch kẻ ngang) */}
+                    <div className="w-16 shrink-0 border-r border-border-subtle meeting-cal-week-gutter select-none">
+                      <div
+                        className="relative"
+                        style={{ height: `${timelineHours.length * WEEK_HOUR_HEIGHT_PX}px` }}
+                      >
+                        {weekTickHours.map((hour) => (
+                          <span
+                            key={hour}
+                            style={{
+                              top: `${(hour - timelineBounds.startHour) * WEEK_HOUR_HEIGHT_PX}px`,
+                            }}
+                            className="absolute right-2.5 -translate-y-1/2 text-[11px] font-semibold text-muted tabular-nums leading-none"
+                          >
+                            {`${padTwo(hour)}:00`}
+                          </span>
+                        ))}
+                      </div>
+                      <div style={{ height: `${WEEK_BOTTOM_BUFFER_PX}px` }} />
+                    </div>
+
+                    {/* 7 Cột ngày */}
+                    <div className="flex-1 grid grid-cols-7">
+                      {timelineDays.map((dayCell, dayIdx) => {
+                        const dayBookings = bookingsByDate.get(dayCell.dateStr) || [];
+                        const placedEvents = layoutDayTimelineEvents(
+                          dayBookings,
+                          timelineBounds.startHour,
+                          timelineBounds.endHour
+                        );
+                        const isToday = dayCell.dateStr === todayStr;
+                        const showNowIndicator =
+                          isToday &&
+                          nowMinutes >= timelineBounds.startHour * 60 &&
+                          nowMinutes <= timelineBounds.endHour * 60;
+                        const nowTopPx =
+                          ((nowMinutes - timelineBounds.startHour * 60) / 60) *
+                          WEEK_HOUR_HEIGHT_PX;
+
+                        return (
+                          <div
+                            key={dayCell.dateStr}
+                            className={`border-r last:border-r-0 border-border-subtle ${
+                              isToday ? 'meeting-cal-today-col' : ''
+                            }`}
+                          >
+                            <div className="relative">
+                              {renderHourlySlots(dayCell.dateStr, WEEK_HOUR_HEIGHT_PX)}
+
+                              {showNowIndicator && (
+                                <div
+                                  aria-hidden="true"
+                                  style={{ top: `${nowTopPx}px` }}
+                                  className="pointer-events-none absolute left-0 right-0 z-20 flex items-center"
+                                >
+                                  <span className="w-2 h-2 -ml-1 rounded-full meeting-cal-now-line shrink-0" />
+                                  <span className="h-[2px] flex-1 meeting-cal-now-line" />
+                                </div>
+                              )}
+
+                              {buildDisplayTimelineItems(placedEvents, maxVisibleColumns).map(
+                                (displayItem) => {
+                                  if (
+                                    displayItem.kind === 'cluster' &&
+                                    displayItem.bookings.length > 1
+                                  ) {
+                                    const primary = displayItem.primaryBooking;
+                                    const clusterTimeLabel = `${minutesToHHMM(
+                                      displayItem.startMin
+                                    )} - ${minutesToHHMM(displayItem.endMin)}`;
+                                    return (
+                                      <WeekTimelineEventCard
+                                        key={displayItem.id}
+                                        variant="cluster"
+                                        booking={primary}
+                                        clusterBookings={displayItem.bookings}
+                                        startMin={displayItem.startMin}
+                                        endMin={displayItem.endMin}
+                                        column={displayItem.column}
+                                        totalColumns={displayItem.totalColumns}
+                                        isOverlay={displayItem.isOverlay}
+                                        timelineStartHour={timelineBounds.startHour}
+                                        timelineEndHour={timelineBounds.endHour}
+                                        hourHeightPx={WEEK_HOUR_HEIGHT_PX}
+                                        roomName={getRoomName(primary)}
+                                        roomLocation={getRoomLocation(primary)}
+                                        organizerName={getOrganizerName(primary)}
+                                        departmentName={getDepartmentName(primary)}
+                                        headerClass={getWeekCardHeaderClass(primary)}
+                                        isMenuOpen={false}
+                                        canModify={false}
+                                        onToggleMenu={() => {}}
+                                        onCloseMenu={() => {}}
+                                        onSelect={() => {
+                                          setOpenWeekMenuKey(null);
+                                          setOverlapModalState({
+                                            dateStr: dayCell.dateStr,
+                                            timeLabel: clusterTimeLabel,
+                                            bookings: displayItem.bookings,
+                                          });
+                                        }}
+                                      />
+                                    );
+                                  }
+
+                                  const { booking, startMin, endMin, column, totalColumns } =
+                                    displayItem.kind === 'single'
+                                      ? displayItem.item
+                                      : {
+                                          booking: displayItem.primaryBooking,
+                                          startMin: displayItem.startMin,
+                                          endMin: displayItem.endMin,
+                                          column: displayItem.column,
+                                          totalColumns: displayItem.totalColumns,
+                                        };
+                                  const menuKey = `week-card-${booking.id}`;
+                                  const canModify = Boolean(
+                                    canModifyBooking && canModifyBooking(booking)
+                                  );
+
+                                  return (
+                                    <WeekTimelineEventCard
+                                      key={booking.id}
+                                      variant="single"
+                                      booking={booking}
+                                      startMin={startMin}
+                                      endMin={endMin}
+                                      column={column}
+                                      totalColumns={totalColumns}
+                                      timelineStartHour={timelineBounds.startHour}
+                                      timelineEndHour={timelineBounds.endHour}
+                                      hourHeightPx={WEEK_HOUR_HEIGHT_PX}
+                                      roomName={getRoomName(booking)}
+                                      roomLocation={getRoomLocation(booking)}
+                                      organizerName={getOrganizerName(booking)}
+                                      departmentName={getDepartmentName(booking)}
+                                      headerClass={getWeekCardHeaderClass(booking)}
+                                      isFirstColumn={dayIdx === 0}
+                                      isMenuOpen={openWeekMenuKey === menuKey}
+                                      canModify={canModify}
+                                      onToggleMenu={() =>
+                                        setOpenWeekMenuKey((prev) =>
+                                          prev === menuKey ? null : menuKey
+                                        )
+                                      }
+                                      onCloseMenu={() => setOpenWeekMenuKey(null)}
+                                      onSelect={() => {
+                                        setOpenWeekMenuKey(null);
+                                        onSelectBooking(booking);
+                                      }}
+                                      onEdit={
+                                        onEditBooking
+                                          ? () => onEditBooking(booking)
+                                          : undefined
+                                      }
+                                      onCancel={
+                                        onCancelBooking
+                                          ? () => onCancelBooking(booking)
+                                          : undefined
+                                      }
+                                    />
+                                  );
+                                }
+                              )}
+                            </div>
+                            <div style={{ height: `${WEEK_BOTTOM_BUFFER_PX}px` }} />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* ===== CHẾ ĐỘ NGÀY (DAY) — LƯỚI TRỤC GIỜ DỌC ===== */
+            <div className="bg-surface rounded-2xl border border-border-subtle shadow-sm overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-border-subtle meeting-cal-header-band flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-bold text-secondary">
+                  {timelineBookings.length > 0
+                    ? t('meetings.calendar.allDayRoomsShown', {
+                        count: String(timelineBookings.length),
+                      })
+                    : t('meetings.calendar.emptyDayBookings')}
+                </span>
+                {canAddBooking && focusDate >= todayStr && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon="fa-plus"
+                    onClick={() => onCreateBookingForDate(focusDate, singleSelectedRoomId)}
+                  >
+                    {t('meetings.bookNowBtn')}
+                  </Button>
+                )}
+              </div>
+
+              <div className="overflow-x-auto">
+                <div className="min-w-full">
                   {/* Sticky Day Column Headers */}
                   <div className="flex border-b border-border-subtle meeting-cal-header-band">
                     <div className="w-14 shrink-0 border-r border-border-subtle" />
-                    <div
-                      className={`flex-1 grid ${
-                        viewMode === 'week' ? 'grid-cols-7' : 'grid-cols-1'
-                      }`}
-                    >
+                    <div className="flex-1 grid grid-cols-1">
                       {timelineDays.map((dayCell) => {
                         const isToday = dayCell.dateStr === todayStr;
                         const jsDay = parseISODate(dayCell.dateStr).getDay();
@@ -1210,12 +1614,8 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                       ))}
                     </div>
 
-                    {/* Day Columns */}
-                    <div
-                      className={`flex-1 grid ${
-                        viewMode === 'week' ? 'grid-cols-7' : 'grid-cols-1'
-                      }`}
-                    >
+                    {/* Day Column */}
+                    <div className="flex-1 grid grid-cols-1">
                       {timelineDays.map((dayCell) => {
                         const dayBookings = bookingsByDate.get(dayCell.dateStr) || [];
                         const placedEvents = layoutDayTimelineEvents(
@@ -1239,59 +1639,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                             }`}
                           >
                             {/* Clickable / Locked Hourly Slots */}
-                            {timelineHours.map((hour) => {
-                              const slotStart = `${padTwo(hour)}:00`;
-                              const slotEnd = hour === 23 ? '23:59' : `${padTwo(hour + 1)}:00`;
-                              const isPastSlot = isTimelineHourSlotPast(
-                                dayCell.dateStr,
-                                hour,
-                                nowDate
-                              );
-                              const canBookSlot = canAddBooking && !isPastSlot;
-
-                              return (
-                                <button
-                                  key={hour}
-                                  type="button"
-                                  disabled={!canBookSlot}
-                                  onClick={() =>
-                                    canBookSlot &&
-                                    onCreateBookingForDate(
-                                      dayCell.dateStr,
-                                      singleSelectedRoomId,
-                                      slotStart,
-                                      slotEnd
-                                    )
-                                  }
-                                  title={
-                                    isPastSlot && canAddBooking
-                                      ? t('meetings.calendar.pastSlotTitle')
-                                      : undefined
-                                  }
-                                  aria-label={
-                                    canBookSlot
-                                      ? t('meetings.calendar.bookAtSlot', {
-                                          time: slotStart,
-                                          date: formatDisplayDate(dayCell.dateStr),
-                                        })
-                                      : isPastSlot && canAddBooking
-                                        ? t('meetings.calendar.slotPassed', {
-                                            time: slotStart,
-                                            date: formatDisplayDate(dayCell.dateStr),
-                                          })
-                                        : undefined
-                                  }
-                                  style={{ height: `${HOUR_HEIGHT_PX}px` }}
-                                  className={`w-full block border-b border-border-subtle transition-colors ${
-                                    canBookSlot
-                                      ? 'meeting-cal-slot--open cursor-pointer'
-                                      : isPastSlot
-                                        ? 'meeting-cal-slot--past'
-                                        : 'cursor-default'
-                                  }`}
-                                />
-                              );
-                            })}
+                            {renderHourlySlots(dayCell.dateStr, HOUR_HEIGHT_PX)}
 
                             {/* Mốc thời gian hiện tại trên cột Hôm nay */}
                             {showNowIndicator && (
@@ -1321,16 +1669,13 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                                     2
                                 );
                                 const isShortCluster = heightPx < 50;
-                                const isNarrowWeekCluster =
-                                  viewMode === 'week' && displayItem.totalColumns > 1;
                                 const clusterWidthPct = displayItem.isOverlay
                                   ? 38
                                   : 100 / displayItem.totalColumns;
                                 const clusterLeftPct = displayItem.isOverlay
                                   ? 62
                                   : displayItem.column * clusterWidthPct;
-                                const clusterMargin =
-                                  isNarrowWeekCluster || displayItem.isOverlay ? 1 : 2;
+                                const clusterMargin = displayItem.isOverlay ? 1 : 2;
                                 const isCancelled = primary.trang_thai === 'CANCELLED';
                                 const tooltipText = displayItem.bookings
                                   .map(
@@ -1361,9 +1706,9 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                                     aria-label={`${primary.title} (${t('meetings.calendar.overlapClusterCount', { count: String(hiddenCount) })})`}
                                     className={`absolute ${
                                       displayItem.isOverlay ? 'z-20' : 'z-10'
-                                    } rounded-lg text-left overflow-hidden shadow-xs transition-all cursor-pointer ${
-                                      isNarrowWeekCluster ? 'px-1 py-0.5' : 'px-2 py-1'
-                                    } ${getBookingCardClasses(primary)}`}
+                                    } rounded-lg text-left overflow-hidden shadow-xs transition-all cursor-pointer px-2 py-1 ${getBookingCardClasses(
+                                      primary
+                                    )}`}
                                   >
                                     {isShortCluster ? (
                                       <div className="flex items-center justify-between gap-1 min-w-0">
@@ -1430,9 +1775,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                               const timeRange = `${startShort} - ${booking.end_time.slice(0, 5)}`;
                               const roomName = getRoomName(booking);
                               const organizerName = getOrganizerName(booking);
-                              const isNarrowWeekCard = viewMode === 'week' && totalColumns > 1;
-                              const shouldWrapTitle =
-                                isNarrowWeekCard || isMobileViewport || totalColumns > 1;
+                              const shouldWrapTitle = isMobileViewport || totalColumns > 1;
                               const titleClampClass =
                                 heightPx >= 64
                                   ? 'line-clamp-3'
@@ -1451,13 +1794,13 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                                   style={{
                                     top: `${topPx + 1}px`,
                                     height: `${heightPx}px`,
-                                    left: `calc(${leftPct}% + ${isNarrowWeekCard ? 1 : 2}px)`,
-                                    width: `calc(${widthPct}% - ${isNarrowWeekCard ? 2 : 4}px)`,
+                                    left: `calc(${leftPct}% + 2px)`,
+                                    width: `calc(${widthPct}% - 4px)`,
                                   }}
                                   title={`${timeRange} | ${booking.title} | ${roomName} | ${organizerName}`}
-                                  className={`absolute z-10 rounded-lg text-left overflow-hidden shadow-xs transition-all cursor-pointer ${
-                                    isNarrowWeekCard ? 'px-1 py-0.5' : 'px-2 py-1'
-                                  } ${getBookingCardClasses(booking)}`}
+                                  className={`absolute z-10 rounded-lg text-left overflow-hidden shadow-xs transition-all cursor-pointer px-2 py-1 ${getBookingCardClasses(
+                                    booking
+                                  )}`}
                                 >
                                   <p
                                     className={`text-[11px] font-bold leading-tight break-words ${
@@ -1473,9 +1816,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                                   </p>
                                   {heightPx >= 38 && (
                                     <p className="text-[10px] opacity-85 truncate mt-0.5">
-                                      {viewMode === 'week'
-                                        ? `${startShort} · ${roomName}`
-                                        : `${timeRange} · ${roomName} · ${organizerName}`}
+                                      {`${timeRange} · ${roomName} · ${organizerName}`}
                                     </p>
                                   )}
                                 </button>
