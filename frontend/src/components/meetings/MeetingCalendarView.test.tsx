@@ -825,4 +825,124 @@ describe('MeetingCalendarView', () => {
     fireEvent.click(screen.getByText('Chọn tất cả'));
     expect(screen.getByText('Họp Nội Bộ Của Tôi')).toBeInTheDocument();
   });
+
+  it('renders Week view with GMT header, 2-line column headers, two-zone cards, and quick action menu', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 15, 8, 0, 0)); // Thứ 3 15/12/2026
+
+    const weekBookings: MeetingBooking[] = [
+      {
+        ...bookings[0],
+        id: 901,
+        title: 'Họp Giao Ban Tuần Mới',
+        date: '2026-12-15',
+        start_time: '09:00:00',
+        end_time: '11:00:00',
+      },
+      {
+        ...bookings[1],
+        id: 902,
+        room: 2,
+        room_detail: rooms[1],
+        title: 'Trao Đổi Nhanh 30 Phút',
+        date: '2026-12-16',
+        start_time: '13:00:00',
+        end_time: '13:30:00',
+        trang_thai: 'CONFIRMED',
+      },
+    ];
+    getMock().mockResolvedValue(weekBookings);
+
+    const onSelectBooking = vi.fn();
+    const onEditBooking = vi.fn();
+    const onCancelBooking = vi.fn();
+
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        canModifyBooking={(b) => b.organizer === currentUser.id}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={onSelectBooking}
+        onEditBooking={onEditBooking}
+        onCancelBooking={onCancelBooking}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Họp Giao Ban Tuần Mới')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tuần' }));
+
+    // Hiển thị GMT+... và header cột ngày đầy đủ DD/MM/YYYY
+    expect(screen.getByText(/^GMT[+-]\d+/)).toBeInTheDocument();
+    expect(screen.getByText('15/12/2026')).toBeInTheDocument();
+    expect(screen.getByText('09:00 - 11:00')).toBeInTheDocument();
+
+    // Thẻ dài 2 giờ có đủ thông tin phòng + vị trí + người đặt trong phần body
+    expect(screen.getByText('Tầng 2, Tòa A')).toBeInTheDocument();
+    expect(screen.getByText(/Nguyễn Văn A · Phòng Hành chính/)).toBeInTheDocument();
+
+    // Thẻ ngắn 30 phút hiển thị gọn theo chế độ compact
+    expect(screen.getByText('Trao Đổi Nhanh 30 Phút')).toBeInTheDocument();
+
+    // Bấm nút ⋮ mở menu thao tác nhanh mà không kích hoạt onSelectBooking
+    const menuBtn = screen.getByRole('button', {
+      name: 'Thao tác cho cuộc họp Họp Giao Ban Tuần Mới',
+    });
+    fireEvent.click(menuBtn);
+    expect(onSelectBooking).not.toHaveBeenCalled();
+
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Xem chi tiết' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Sửa' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Hủy lịch' })).toBeInTheDocument();
+
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Sửa' }));
+    expect(onEditBooking).toHaveBeenCalledWith(weekBookings[0]);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    // Mở lại và bấm Hủy lịch
+    fireEvent.click(menuBtn);
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Hủy lịch' }));
+    expect(onCancelBooking).toHaveBeenCalledWith(weekBookings[0]);
+
+    // Mở lại và đóng bằng phím Escape
+    fireEvent.click(menuBtn);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('toggles desktop sidebar filter panel cleanly', async () => {
+    render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={vi.fn()}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Họp giao ban của tôi')).toBeInTheDocument();
+    });
+
+    const toggleBtn = screen.getByRole('button', { name: 'Thu gọn bộ lọc' });
+    fireEvent.click(toggleBtn);
+    expect(screen.getByRole('button', { name: 'Hiện bộ lọc' })).toBeInTheDocument();
+  });
 });

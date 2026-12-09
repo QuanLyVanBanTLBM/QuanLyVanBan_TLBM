@@ -1278,11 +1278,25 @@ export const MeetingsPage: React.FC = () => {
           currentUser={currentUser}
           currentLang={currentLang}
           canAddBooking={canAddBooking}
+          canModifyBooking={(b) =>
+            Boolean(
+              (currentUser && b.organizer === currentUser.id && canChangeOwnBooking) ||
+              canChangeAnyBooking
+            )
+          }
           reloadTrigger={reloadBookingsTrigger}
           availableFloors={availableFloors}
           selectedFloorFilter={selectedFloorFilter}
           onFloorFilterChange={setSelectedFloorFilter}
           onSelectBooking={(booking) => setSelectedBookingDetail(booking)}
+          onEditBooking={(booking) => {
+            setBookingToEdit(booking);
+            setIsBookingModalOpen(true);
+          }}
+          onCancelBooking={(booking) => {
+            setCancellingBooking(booking);
+            setCancelReason('');
+          }}
           onCreateBookingForDate={(dateStr, roomId, startTime, endTime) => {
             setBookingToEdit(null);
             setSelectedRoomForBooking(roomId ?? null);
