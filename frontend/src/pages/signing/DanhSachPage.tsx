@@ -11,6 +11,7 @@ import TaiLieuPage from './TaiLieuPage';
 import { Card } from '@components/common';
 import BoLocHoSo from '@components/signing/BoLocHoSo';
 import ChiTietNhanh from '@components/signing/ChiTietNhanh';
+import ThanhTienTrinh from '@components/signing/ThanhTienTrinh';
 import { BoLocKhung } from '@components/signing/BoLocTrinhKy';
 import { DangTai, LoiTai, Rong, TrangThaiHoSo } from '@components/signing/ChungUI';
 import { PhanTrang } from '@components/signing/PhanTrang';
@@ -18,6 +19,7 @@ import { docLoi, SO_HO_SO_MOI_TRANG, signingApi } from '@lib/signing/api';
 import { dinhDangNgay, moTaVanBan } from '@lib/signing/dinhDang';
 import { useTai } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
+import { capTuHoSo } from '@lib/signing/tienTrinh';
 import type { BoLocHoSo as BoLocHoSoState, HoSo } from '@lib/signing/types';
 
 type Hop = 'can_toi_ky' | 'toi_gui' | 'tat_ca';
@@ -141,7 +143,12 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                           <span>{h.dang_cho.map((d) => d.ten_nguoi_ky).join(', ')}</span>
                         </span>
                       ) : (
-                        '—'
+                        !h.tien_trinh?.length && '—'
+                      )}
+                      {!!h.tien_trinh?.length && (
+                        <div className="mt-1 flex justify-start">
+                          <ThanhTienTrinh cap={capTuHoSo(h.tien_trinh, h.trang_thai_luot, t)} />
+                        </div>
                       )}
                     </dd>
                     <dt>{t('danhSach.nguoiTao')}</dt><dd className="text-main font-semibold break-words">{h.ten_nguoi_tao}</dd>
@@ -192,7 +199,12 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                           </span>
                         </div>
                       ) : (
-                        <span className="text-secondary dark:text-main/60">—</span>
+                        !h.tien_trinh?.length && <span className="text-secondary dark:text-main/60">—</span>
+                      )}
+                      {!!h.tien_trinh?.length && (
+                        <div className="mt-1 flex justify-center">
+                          <ThanhTienTrinh cap={capTuHoSo(h.tien_trinh, h.trang_thai_luot, t)} />
+                        </div>
                       )}
                     </td>
                     <td className="px-2.5 py-2.5 text-secondary font-medium dark:text-main whitespace-nowrap truncate text-center">

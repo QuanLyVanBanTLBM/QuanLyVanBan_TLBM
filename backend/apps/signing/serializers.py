@@ -81,10 +81,16 @@ class NguoiKyCauHinhSerializer(serializers.ModelSerializer):
     ten_nguoi_ky = serializers.SerializerMethodField()
     # Tên chức vụ theo Danh mục chức vụ của phân hệ CBNV (FK accounts_position)
     ten_chuc_vu = serializers.CharField(source="chuc_vu.name", read_only=True, default=None)
+    chuc_vu_nguoi_ky = serializers.SerializerMethodField()
 
     class Meta:
         model = SigningProcessStepSigner
-        fields = ["id", "nguoi_ky", "ten_nguoi_ky", "chuc_vu_id", "ten_chuc_vu", "pham_vi_chuc_vu", "vai_tro_ky", "thu_tu"]
+        fields = ["id", "nguoi_ky", "ten_nguoi_ky", "chuc_vu_id", "ten_chuc_vu", "chuc_vu_nguoi_ky",
+                  "pham_vi_chuc_vu", "vai_tro_ky", "thu_tu"]
+
+    def get_chuc_vu_nguoi_ky(self, obj):
+        """Chức vụ hiện giữ của người ký cụ thể, để xem trước quy trình; rỗng khi cấu hình theo chức vụ."""
+        return (to_chuc.ten_chuc_vu(obj.nguoi_ky) or None) if obj.nguoi_ky_id else None
 
     def get_ten_nguoi_ky(self, obj):
         """Tên để xem trước người ký trước khi gửi (UI); người ký theo chức vụ được xác định lúc gửi."""
@@ -328,12 +334,16 @@ class NhatKyTrinhKySerializer(serializers.ModelSerializer):
         return to_chuc.ten_hien_thi(obj.nguoi_thuc_hien)
 
 
+TIEN_TRINH_NAP_TRUOC = "luot_trinh_set__cap_ky_set__nguoi_ky_set"
+
+
 class TrinhKySerializer(serializers.ModelSerializer):
     ma_quy_trinh = serializers.CharField(source="quy_trinh.ma_quy_trinh", read_only=True)
     ten_quy_trinh = serializers.CharField(source="quy_trinh.ten_quy_trinh", read_only=True)
     ten_nguoi_tao = serializers.SerializerMethodField()
     van_ban = serializers.SerializerMethodField()
     dang_cho = serializers.SerializerMethodField()
+    tien_trinh = serializers.SerializerMethodField()
 
     class Meta:
         model = SigningRequest
@@ -341,7 +351,7 @@ class TrinhKySerializer(serializers.ModelSerializer):
                   "phien_ban_quy_trinh", "trang_thai", "han_chot", "ngay_gui", "ngay_hoan_thanh",
                   "ngay_tu_choi", "ly_do_tu_choi", "ngay_huy", "ly_do_huy", "ghi_chu", "ho_so_goc",
                   "phien_ban_van_ban", "ma_bam_tai_lieu", "create_by", "ten_nguoi_tao", "created_at", "update_at",
-                  "dang_cho", "trang_thai_luot", "qua_han", "qua_han_cap", "han_xu_ly_cap"]
+                  "dang_cho", "tien_trinh", "trang_thai_luot", "qua_han", "qua_han_cap", "han_xu_ly_cap"]
         read_only_fields = fields
 
     trang_thai_luot = serializers.SerializerMethodField()
@@ -386,6 +396,22 @@ class TrinhKySerializer(serializers.ModelSerializer):
         """Số hiệu, trích yếu của văn bản trình ký: văn bản đi (đọc qua lớp tích hợp Nhóm 2; rỗng khi chưa đọc được)
         hoặc nội dung nhập tay."""
         return mo_ta_ho_so(obj)
+
+    def get_tien_trinh(self, obj):
+        """Các cấp ký của lượt trình hiện hành cho thanh tiến trình; hồ sơ nháp chưa có lượt nên rỗng.
+        Duyệt trên dữ liệu đã nạp trước (`TIEN_TRINH_NAP_TRUOC`) để không truy vấn thêm theo từng hồ sơ."""
+        luot = max(obj.luot_trinh_set.all(), key=lambda x: x.so_luot, default=None)
+        if luot is None:
+            return []
+        return [{
+            "cap_ky": cap.cap_ky,
+            "ten_cap_ky": cap.ten_cap_ky,
+            "trang_thai": cap.trang_thai,
+            "nguoi_ky": [{
+                "id": n.pk, "ten_nguoi_ky": n.ten_nguoi_ky, "ten_chuc_vu": n.ten_chuc_vu,
+                "trang_thai": n.trang_thai, "thoi_diem_mo": n.thoi_diem_mo, "ngay_ky": n.ngay_ky,
+            } for n in sorted(cap.nguoi_ky_set.all(), key=lambda n: n.pk)],
+        } for cap in sorted(luot.cap_ky_set.all(), key=lambda c: (c.thu_tu, c.cap_ky))]
 
     def get_dang_cho(self, obj):
         """Người ký đang được mở và chờ ký trên lượt trình hiện hành."""

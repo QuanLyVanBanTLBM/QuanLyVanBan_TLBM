@@ -625,5 +625,19 @@
     "thuNho": "Thu nhỏ",
     "datLaiViTri": "Đặt lại",
     "huongDanCat": "Kéo để di chuyển, lăn chuột hoặc chụm hai ngón để thu phóng."
+  },
+  "thanh": {
+    "nhan": "Tiến trình ký",
+    "cap": "Cấp {so}: {ten}",
+    "chuaCoNguoi": "Chưa có người ký",
+    "xemTruoc": "Quy trình ký đã chọn",
+    "trangThai": {
+      "xong": "Đã xong",
+      "dang": "Đang ký",
+      "cho": "Chưa đến lượt",
+      "tu_choi": "Đã từ chối",
+      "tra_sua": "Trả lại để sửa",
+      "huy": "Đã dừng"
+    }
   }
 }
