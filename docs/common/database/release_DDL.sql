@@ -1319,6 +1319,7 @@ CREATE TABLE signing_process (
     trang_thai VARCHAR(20) NOT NULL DEFAULT 'NHAP',
     pham_vi VARCHAR(20) NOT NULL,
     don_vi_ap_dung_id BIGINT REFERENCES organizations_donvi (id) ON DELETE RESTRICT, -- [P7] bắt buộc khi PHONG_BAN
+    so_ngay_xu_ly INTEGER CHECK (so_ngay_xu_ly >= 0),
     -- [6c] Bỏ kieu_ky_mac_dinh: cấp ký luôn tuần tự, song song là nhiều người trong một cấp.
     cau_hinh_nhac_han JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1360,13 +1361,15 @@ CREATE TABLE signing_process_step_signer (
     buoc_quy_trinh_id BIGINT NOT NULL REFERENCES signing_process_step (id) ON DELETE CASCADE,
     nguoi_ky_id BIGINT REFERENCES accounts_employee (id) ON DELETE RESTRICT,
     chuc_vu_id BIGINT REFERENCES accounts_position (id) ON DELETE RESTRICT,
-    pham_vi_chuc_vu VARCHAR(20), -- [P7] DON_VI_NGUOI_TAO | DON_VI_CO_DINH | TOAN_CO_QUAN; chỉ dùng khi cấu hình theo chức vụ
+    nhom_quyen_id BIGINT, -- ID nhóm quyền (auth_group.id); kiểm tra toàn vẹn ở tầng ứng dụng
+    pham_vi_chuc_vu VARCHAR(20), -- [P7] DON_VI_NGUOI_TAO | DON_VI_CO_DINH | TOAN_CO_QUAN; chỉ dùng khi cấu hình theo chức vụ hoặc nhóm quyền
     vai_tro_ky VARCHAR(20) NOT NULL DEFAULT 'KY_CHINH',
     thu_tu SMALLINT NOT NULL CHECK (thu_tu >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT chk_signing_process_step_signer_mot_doi_tuong CHECK (
-        (chuc_vu_id IS NULL AND nguoi_ky_id IS NOT NULL) OR
-        (chuc_vu_id IS NOT NULL AND nguoi_ky_id IS NULL)
+        (nguoi_ky_id IS NOT NULL AND chuc_vu_id IS NULL AND nhom_quyen_id IS NULL) OR
+        (nguoi_ky_id IS NULL AND chuc_vu_id IS NOT NULL AND nhom_quyen_id IS NULL) OR
+        (nguoi_ky_id IS NULL AND chuc_vu_id IS NULL AND nhom_quyen_id IS NOT NULL)
     )
 );
 
@@ -1386,6 +1389,7 @@ CREATE TABLE signing_request (
     ma_bam_tai_lieu VARCHAR(64), -- Cho phép NULL ở bản nháp ban đầu
     quy_trinh_id BIGINT NOT NULL REFERENCES signing_process (id) ON DELETE RESTRICT,
     phien_ban_quy_trinh SMALLINT NOT NULL CHECK (phien_ban_quy_trinh >= 0),
+    don_vi_id BIGINT REFERENCES organizations_donvi (id) ON DELETE RESTRICT,
     -- [6c] Bỏ kieu_ky: cấp ký luôn tuần tự (không còn cách thức ký áp dụng cho toàn yêu cầu).
     trang_thai VARCHAR(20) NOT NULL DEFAULT 'NHAP',
     han_chot TIMESTAMPTZ,
@@ -1414,6 +1418,7 @@ CREATE INDEX idx_signing_request_quy_trinh ON signing_request (quy_trinh_id);
 CREATE INDEX idx_signing_request_nguoi_cap_nhat ON signing_request (nguoi_cap_nhat_id);
 CREATE INDEX idx_signing_request_hanchot ON signing_request (han_chot); -- Issue #47 P2.12
 CREATE INDEX idx_signing_request_ho_so_goc ON signing_request (ho_so_goc_id); -- [P7]
+CREATE INDEX idx_signing_request_don_vi ON signing_request (don_vi_id);
 CREATE UNIQUE INDEX uq_signing_completed_doc ON signing_request (document_type, document_id) WHERE (trang_thai = 'HOAN_THANH' AND document_id IS NOT NULL);
 
 -- 9.5. Lượt trình ký (mỗi lần nộp lại tài liệu sinh 1 lượt mới)
@@ -1479,6 +1484,8 @@ CREATE TABLE signing_request_step_signer (
     buoc_ky_id BIGINT NOT NULL REFERENCES signing_request_step (id) ON DELETE RESTRICT,
     nguoi_ky_id BIGINT NOT NULL REFERENCES accounts_employee (id) ON DELETE RESTRICT,
     chuc_vu_id BIGINT REFERENCES accounts_position (id) ON DELETE SET NULL,
+    cau_hinh_nguoi_ky_id BIGINT REFERENCES signing_process_step_signer (id) ON DELETE RESTRICT,
+    la_nhom_dai_dien BOOLEAN NOT NULL DEFAULT false,
     ten_nguoi_ky VARCHAR(255) NOT NULL,
     ten_chuc_vu VARCHAR(255), -- Cho phép NULL ở bản nháp ban đầu
     vai_tro_ky VARCHAR(20) NOT NULL,
@@ -1769,6 +1776,35 @@ CREATE INDEX idx_signing_notif_outbox ON signing_notification (trang_thai, hen_g
 CREATE INDEX idx_signing_notification_nguoi_nhan ON signing_notification (nguoi_nhan_id);
 CREATE INDEX idx_signing_notification_trinh_ky ON signing_notification (trinh_ky_id);
 CREATE INDEX idx_signing_notification_buoc_ky ON signing_notification (buoc_ky_id);
+
+-- 9.15. Tin nhắn trao đổi (chat) trực tiếp trên hồ sơ trình ký
+CREATE TABLE signing_comment (
+    id BIGSERIAL PRIMARY KEY,
+    trinh_ky_id BIGINT NOT NULL REFERENCES signing_request (id) ON DELETE RESTRICT,
+    nguoi_gui_id BIGINT NOT NULL REFERENCES accounts_employee (id) ON DELETE RESTRICT,
+    noi_dung TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_signing_comment_trinh_ky ON signing_comment (trinh_ky_id);
+CREATE INDEX idx_signing_comment_nguoi_gui ON signing_comment (nguoi_gui_id);
+
+-- 9.16. Tài liệu tham khảo hoặc liên quan đính kèm vào hồ sơ trình ký
+CREATE TABLE signing_reference_file (
+    id BIGSERIAL PRIMARY KEY,
+    trinh_ky_id BIGINT NOT NULL REFERENCES signing_request (id) ON DELETE RESTRICT,
+    ten_tep VARCHAR(255) NOT NULL,
+    vi_tri_luu_tep VARCHAR(500) NOT NULL,
+    loai_noi_dung VARCHAR(150) NOT NULL DEFAULT '',
+    kich_thuoc BIGINT NOT NULL,
+    ma_bam VARCHAR(64) NOT NULL,
+    nguoi_tai_len_id BIGINT NOT NULL REFERENCES accounts_employee (id) ON DELETE RESTRICT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT chk_signing_ref_file_ma_bam_sha256 CHECK (ma_bam ~ '^[0-9a-f]{64}$')
+);
+
+CREATE INDEX idx_signing_ref_file_trinh_ky ON signing_reference_file (trinh_ky_id);
+CREATE INDEX idx_signing_ref_file_nguoi_tai_len ON signing_reference_file (nguoi_tai_len_id);
 
 -- =====================================================================
 -- 10. QUẢN LÝ CÔNG VIỆC (task_*)

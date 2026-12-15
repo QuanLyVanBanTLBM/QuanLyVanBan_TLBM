@@ -14,30 +14,86 @@ import { docLoi, signingApi } from '@lib/signing/api';
 import { boDau, GIOI_HAN, LOP_O_NHAP, MA_QUY_TRINH_HOP_LE, tenNguoiKyCauHinh } from '@lib/signing/dinhDang';
 import { coQuyen, useTai, useToi } from '@lib/signing/hooks';
 import { type HamDich, useSigningT } from '@lib/signing/i18n';
-import type { CanBo, PhamViQuyTrinh, QuyTrinh, VaiTroKy } from '@lib/signing/types';
+import type { CanBo, NhomQuyen, PhamViQuyTrinh, QuyTrinh, VaiTroKy } from '@lib/signing/types';
 
-/** Người ký trong form: theo tài khoản (`nguoi_ky`) hoặc theo chức vụ (giữ nguyên khi sửa quy trình nháp). */
+/** Người ký trong form: theo tài khoản (`nguoi_ky`), theo chức vụ hoặc theo nhóm quyền (giữ nguyên khi sửa quy trình nháp). */
 interface NguoiKyNhap {
   khoa: string; ten: string; chuc_danh?: string; nguoi_ky: number | null; chuc_vu_id: number | null;
-  pham_vi_chuc_vu: string | null; vai_tro_ky: VaiTroKy;
+  nhom_quyen_id?: number | null; pham_vi_chuc_vu: string | null; vai_tro_ky: VaiTroKy;
 }
-interface CapNhap { ten_cap_ky: string; so_gio_xu_ly: string; don_vi_id: number | null; nguoi_ky: NguoiKyNhap[] }
+type LoaiDoiTuongCap = 'chuc_vu' | 'nhom_quyen';
+interface CapNhap {
+  loai_doi_tuong: LoaiDoiTuongCap;
+  ten_cap_ky: string;
+  chuc_vu_cap_id: number | null;
+  nhom_quyen_cap_id: number | null;
+  pham_vi_cap: string;
+  so_gio_xu_ly: string;
+  don_vi_id: number | null;
+  nguoi_ky: NguoiKyNhap[];
+}
 
-const CAP_TRONG: CapNhap = { ten_cap_ky: '', so_gio_xu_ly: '', don_vi_id: null, nguoi_ky: [] };
+const CAP_TRONG: CapNhap = {
+  loai_doi_tuong: 'chuc_vu',
+  ten_cap_ky: '',
+  chuc_vu_cap_id: null,
+  nhom_quyen_cap_id: null,
+  pham_vi_cap: 'TOAN_CO_QUAN',
+  so_gio_xu_ly: '',
+  don_vi_id: null,
+  nguoi_ky: [],
+};
 /** Danh sách chọn người ký cụ thể: hiển thị đầy đủ toàn bộ cán bộ nhân viên trong hệ thống (lên tới 500). */
 const TOI_DA_GOI_Y = 500;
 /** Khối cán bộ đang giữ chức danh: số người hiện sẵn trước khi bấm "Xem thêm". */
 const TOI_DA_UNG_VIEN_GON = 3;
 
 function capTuQuyTrinh(q: QuyTrinh, t: HamDich): CapNhap[] {
-  return q.cap_ky.map((c) => ({
-    ten_cap_ky: c.ten_cap_ky, so_gio_xu_ly: c.so_gio_xu_ly ? String(c.so_gio_xu_ly) : '', don_vi_id: c.don_vi_id,
-    nguoi_ky: c.nguoi_ky.map((n) => ({
-      khoa: `c${n.id}`, ten: tenNguoiKyCauHinh(n, t), nguoi_ky: n.nguoi_ky, chuc_vu_id: n.chuc_vu_id,
-      chuc_danh: n.pham_vi_chuc_vu ? t(`phamViChucVu.${n.pham_vi_chuc_vu}`) : undefined,
-      pham_vi_chuc_vu: n.pham_vi_chuc_vu, vai_tro_ky: n.vai_tro_ky,
-    })),
-  }));
+  return q.cap_ky.map((c) => {
+    const chiMotNhom = c.nguoi_ky.length === 1 && c.nguoi_ky[0].nhom_quyen_id != null && c.nguoi_ky[0].nguoi_ky == null;
+    const chiMotChucVu = c.nguoi_ky.length === 1 && c.nguoi_ky[0].chuc_vu_id != null && c.nguoi_ky[0].nguoi_ky == null;
+    if (chiMotNhom) {
+      const n0 = c.nguoi_ky[0];
+      return {
+        loai_doi_tuong: 'nhom_quyen',
+        ten_cap_ky: c.ten_cap_ky,
+        chuc_vu_cap_id: null,
+        nhom_quyen_cap_id: n0.nhom_quyen_id ?? null,
+        pham_vi_cap: n0.pham_vi_chuc_vu || 'TOAN_CO_QUAN',
+        so_gio_xu_ly: c.so_gio_xu_ly ? String(c.so_gio_xu_ly) : '',
+        don_vi_id: c.don_vi_id,
+        nguoi_ky: [],
+      };
+    }
+    if (chiMotChucVu) {
+      const n0 = c.nguoi_ky[0];
+      return {
+        loai_doi_tuong: 'chuc_vu',
+        ten_cap_ky: c.ten_cap_ky,
+        chuc_vu_cap_id: n0.chuc_vu_id,
+        nhom_quyen_cap_id: null,
+        pham_vi_cap: n0.pham_vi_chuc_vu || 'TOAN_CO_QUAN',
+        so_gio_xu_ly: c.so_gio_xu_ly ? String(c.so_gio_xu_ly) : '',
+        don_vi_id: c.don_vi_id,
+        nguoi_ky: [],
+      };
+    }
+    return {
+      loai_doi_tuong: 'chuc_vu',
+      ten_cap_ky: c.ten_cap_ky,
+      chuc_vu_cap_id: null,
+      nhom_quyen_cap_id: null,
+      pham_vi_cap: 'TOAN_CO_QUAN',
+      so_gio_xu_ly: c.so_gio_xu_ly ? String(c.so_gio_xu_ly) : '',
+      don_vi_id: c.don_vi_id,
+      nguoi_ky: c.nguoi_ky.map((n) => ({
+        khoa: `c${n.id}`, ten: tenNguoiKyCauHinh(n, t), nguoi_ky: n.nguoi_ky, chuc_vu_id: n.chuc_vu_id,
+        nhom_quyen_id: n.nhom_quyen_id ?? null,
+        chuc_danh: n.pham_vi_chuc_vu ? t(`phamViChucVu.${n.pham_vi_chuc_vu}`) : undefined,
+        pham_vi_chuc_vu: n.pham_vi_chuc_vu, vai_tro_ky: n.vai_tro_ky,
+      })),
+    };
+  });
 }
 
 /** Chức danh đầy đủ của cán bộ: chức vụ · đơn vị (danh bạ CBNV). */
@@ -47,6 +103,12 @@ function chucDanh(u: CanBo, khongCo: string): string {
 
 interface ChonNguoiDungProps {
   onChon: (u: CanBo) => void;
+  onChonNhieu?: (ds: CanBo[]) => void;
+  onBoChonTatCa?: () => void;
+  /** Lọc chỉ hiện người giữ đúng chức vụ đã chọn. */
+  chucVuLocId?: number | null;
+  /** Lọc chỉ hiện người thuộc đúng nhóm quyền đã chọn. */
+  nhomQuyenLocId?: number | null;
   /** Người đã chọn của cấp (hiện dạng thẻ nhỏ, không lặp lại trong danh sách thả xuống). */
   daChon?: Array<{ khoa: string; ten: string; nguoi_ky: number | null }>;
   onBoChon?: (khoa: string) => void;
@@ -59,16 +121,36 @@ function nhanCanBo(u: CanBo, trungTen: boolean): string {
 }
 
 /**
- * Chọn cán bộ từ danh bạ CBNV: hiển thị đầy đủ danh sách toàn bộ cán bộ nhân viên trong hệ thống khi mở,
- * hỗ trợ tìm kiếm không dấu theo họ tên, tài khoản, chức danh, đơn vị.
+ * Chọn cán bộ từ danh bạ CBNV: hiển thị danh sách theo chức vụ / nhóm quyền (nếu đang chọn) hoặc toàn bộ danh bạ,
+ * hỗ trợ nút "Chọn tất cả" và tìm kiếm không dấu theo họ tên, tài khoản, chức danh, đơn vị.
  */
-function ChonNguoiDung({ onChon, daChon = [], onBoChon }: ChonNguoiDungProps) {
+function ChonNguoiDung({
+  onChon,
+  onChonNhieu,
+  onBoChonTatCa,
+  chucVuLocId = null,
+  nhomQuyenLocId = null,
+  daChon = [],
+  onBoChon,
+}: ChonNguoiDungProps) {
   const { t, loi } = useSigningT();
   const [q, setQ] = useState('');
   const [mo, setMo] = useState(false);
   const hopRef = useRef<HTMLDivElement>(null);
   const ds = useTai(() => signingApi.danhBaCanBo(), []);
   const coQuyenKy = useTai(() => signingApi.nguoiKyCoQuyen(), []);
+  const theoChucVu = useTai(
+    () => (chucVuLocId && signingApi.canBoTheoChucVu
+      ? signingApi.canBoTheoChucVu(chucVuLocId).catch(() => null)
+      : Promise.resolve(null)),
+    [chucVuLocId],
+  );
+  const theoNhomQuyen = useTai(
+    () => (nhomQuyenLocId && signingApi.canBoTheoNhomQuyen
+      ? signingApi.canBoTheoNhomQuyen(nhomQuyenLocId).catch(() => null)
+      : Promise.resolve(null)),
+    [nhomQuyenLocId],
+  );
   useEffect(() => {
     const onBamNgoai = (e: MouseEvent) => {
       if (hopRef.current && !hopRef.current.contains(e.target as Node)) {
@@ -80,13 +162,48 @@ function ChonNguoiDung({ onChon, daChon = [], onBoChon }: ChonNguoiDungProps) {
   }, []);
 
   const danhSach = useMemo(() => {
-    if (!ds.duLieu) return [];
-    if (Array.isArray(ds.duLieu)) return ds.duLieu;
-    if (Array.isArray((ds.duLieu as { results?: CanBo[] }).results)) {
-      return (ds.duLieu as { results: CanBo[] }).results;
+    if (nhomQuyenLocId) {
+      const kqNhom = theoNhomQuyen.duLieu?.results;
+      if (kqNhom) {
+        return kqNhom.map((u) => ({
+          id: u.id,
+          username: u.username || String(u.id),
+          ho_ten: u.ten,
+          don_vi_id: u.don_vi_id,
+          don_vi_ten: u.don_vi || '',
+          chuc_vu_id: u.chuc_vu_id ?? null,
+          chuc_vu_ten: u.chuc_vu || '',
+        }));
+      }
     }
-    return [];
-  }, [ds.duLieu]);
+    const goc: CanBo[] = !ds.duLieu
+      ? []
+      : Array.isArray(ds.duLieu)
+        ? ds.duLieu
+        : Array.isArray((ds.duLieu as { results?: CanBo[] }).results)
+          ? (ds.duLieu as { results: CanBo[] }).results
+          : [];
+    if (chucVuLocId) {
+      const tuApi = theoChucVu.duLieu?.results;
+      if (tuApi && goc.length === 0) {
+        return tuApi.map((u) => ({
+          id: u.id,
+          username: u.username || String(u.id),
+          ho_ten: u.ten,
+          don_vi_id: u.don_vi_id,
+          don_vi_ten: u.don_vi || '',
+          chuc_vu_id: u.chuc_vu_id ?? chucVuLocId,
+          chuc_vu_ten: u.chuc_vu || '',
+        }));
+      }
+      const idsKiemNhiem = new Set((tuApi || []).map((u) => u.id));
+      return goc.filter((u) => u.chuc_vu_id === chucVuLocId || idsKiemNhiem.has(u.id));
+    }
+    if (nhomQuyenLocId) {
+      return goc.filter((u) => u.nhom_quyen_ids?.includes(nhomQuyenLocId));
+    }
+    return goc;
+  }, [ds.duLieu, chucVuLocId, nhomQuyenLocId, theoChucVu.duLieu, theoNhomQuyen.duLieu]);
 
   const tuKhoa = boDau(q.trim());
   const idDaChon = daChon.map((n) => n.nguoi_ky);
@@ -110,10 +227,40 @@ function ChonNguoiDung({ onChon, daChon = [], onBoChon }: ChonNguoiDungProps) {
   const conThua = ungVien.length > TOI_DA_GOI_Y;
 
   const placeholder = t('quyTrinh.timNguoiDung');
-  const daTaiXong = !ds.dangTai && !!ds.duLieu;
+  const dangTaiDuLieu = ds.dangTai || (Boolean(chucVuLocId) && theoChucVu.dangTai) || (Boolean(nhomQuyenLocId) && theoNhomQuyen.dangTai);
+  const daTaiXong = !dangTaiDuLieu && (Boolean(ds.duLieu) || Boolean(theoNhomQuyen.duLieu) || Boolean(theoChucVu.duLieu));
 
   return (
-    <div ref={hopRef} className="relative space-y-1">
+    <div ref={hopRef} className="relative space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-secondary">
+          {t('quyTrinh.chonCanBoDichDanh')}
+        </span>
+        <div className="flex items-center gap-2">
+          {onChonNhieu && ungVien.length > 0 && (
+            <button
+              type="button"
+              className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+              onClick={() => {
+                onChonNhieu(ungVien);
+                setQ('');
+                setMo(false);
+              }}
+            >
+              {t('quyTrinh.chonTatCa', { so: ungVien.length })}
+            </button>
+          )}
+          {onBoChonTatCa && daChon.length > 1 && (
+            <button
+              type="button"
+              className="text-xs font-semibold text-danger hover:underline cursor-pointer"
+              onClick={onBoChonTatCa}
+            >
+              {t('quyTrinh.boChonTatCa')}
+            </button>
+          )}
+        </div>
+      </div>
       {daChon.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label={t('quyTrinh.nguoiKyDaChon')}>
           {daChon.map((n) => (
@@ -245,24 +392,68 @@ function CanBoChucVu({ chucVuId, donViId, theoNguoiTrinh }: {
   );
 }
 
-/** Khối thêm người ký cho từng cấp: chọn người ký cụ thể từ danh bạ CBNV. */
+/** Thành viên thuộc nhóm quyền (hiện trong chi tiết quy trình, giống CanBoChucVu). */
+function CanBoNhomQuyen({ nhomQuyenId, donViId }: { nhomQuyenId: number; donViId: number | null }) {
+  const { t, loi } = useSigningT();
+  const ds = useTai(
+    () => (signingApi.canBoTheoNhomQuyen ? signingApi.canBoTheoNhomQuyen(nhomQuyenId, donViId) : Promise.resolve({ count: 0, results: [] })),
+    [nhomQuyenId, donViId],
+  );
+  const [moRong, setMoRong] = useState(false);
+  if (ds.dangTai && !ds.duLieu) return <p className="text-xs text-muted">{t('chung.dangTai')}</p>;
+  if (ds.loi) return <p className="text-xs text-danger">{loi(ds.loi)}</p>;
+  if (!ds.duLieu) return null;
+  if (ds.duLieu.count === 0) {
+    return <p className="text-xs font-semibold text-warning-text" role="alert">{t('quyTrinh.khongCoUngVienNhomQuyen')}</p>;
+  }
+  const hienHet = moRong || ds.duLieu.count <= TOI_DA_UNG_VIEN_GON;
+  const dsHien = hienHet ? ds.duLieu.results : ds.duLieu.results.slice(0, TOI_DA_UNG_VIEN_GON);
+  const con = ds.duLieu.count - dsHien.length;
+  return (
+    <div className="space-y-0.5 text-xs" aria-label={t('quyTrinh.ungVienNhomQuyen')}>
+      <span className="font-semibold text-secondary">{t('quyTrinh.ungVienNhomQuyen')} ({ds.duLieu.count}):</span>
+      <ul className="space-y-0.5 text-main">
+        {dsHien.map((u) => (
+          <li key={u.id} className="truncate">{u.ten}{u.don_vi && <span className="text-muted"> · {u.don_vi}</span>}</li>
+        ))}
+        {moRong && con > 0 && <li className="text-muted">{t('quyTrinh.conNguoiKhac', { so: con })}</li>}
+      </ul>
+      {ds.duLieu.count > TOI_DA_UNG_VIEN_GON && (
+        <button type="button" className="text-primary hover:underline" aria-expanded={moRong}
+          onClick={() => setMoRong((m) => !m)}>
+          {moRong ? t('quyTrinh.thuGon') : t('quyTrinh.xemThem', { so: ds.duLieu.count - TOI_DA_UNG_VIEN_GON })}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Khối thêm người ký cho từng cấp: chọn người ký cụ thể từ danh bạ CBNV (lọc theo chức vụ / nhóm quyền đã chọn và hỗ trợ Chọn tất cả). */
 function ThemNguoiKyCap({
   onChonCanBo,
+  onChonNhieuCanBo,
+  onBoChonTatCa,
   nguoiDaChon,
   onBoNguoiKy,
+  chucVuLocId,
+  nhomQuyenLocId,
 }: {
   nguoiDaChon: NguoiKyNhap[];
   onBoNguoiKy: (khoa: string) => void;
   onChonCanBo: (u: CanBo) => void;
+  onChonNhieuCanBo: (ds: CanBo[]) => void;
+  onBoChonTatCa: () => void;
+  chucVuLocId: number | null;
+  nhomQuyenLocId: number | null;
 }) {
-  const { t } = useSigningT();
   return (
     <div className="space-y-1 pt-2 border-t border-border-subtle">
-      <span className="text-xs font-semibold text-secondary">
-        {t('quyTrinh.chonCanBoDichDanh')}
-      </span>
       <ChonNguoiDung
         onChon={onChonCanBo}
+        onChonNhieu={onChonNhieuCanBo}
+        onBoChonTatCa={onBoChonTatCa}
+        chucVuLocId={chucVuLocId}
+        nhomQuyenLocId={nhomQuyenLocId}
         daChon={nguoiDaChon}
         onBoChon={onBoNguoiKy}
       />
@@ -278,23 +469,43 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
   const [phamVi, setPhamVi] = useState<PhamViQuyTrinh>(banDau?.pham_vi ?? (toi?.la_quan_tri ? 'CONG_TY' : 'PHONG_BAN'));
   const donViBanDau = banDau ? banDau.don_vi_ap_dung_id : toi?.don_vi_id;
   const [donVi, setDonVi] = useState(donViBanDau ? String(donViBanDau) : '');
+  const [soNgay, setSoNgay] = useState(banDau?.so_ngay_xu_ly != null ? String(banDau.so_ngay_xu_ly) : '');
   const dsDonVi = useTai(() => signingApi.donVi(), []);
   const dsChucVu = useTai(() => signingApi.chucVu(), []);
+  const dsNhomQuyen = useTai(
+    () => (signingApi.nhomQuyen ? signingApi.nhomQuyen().catch(() => [] as NhomQuyen[]) : Promise.resolve([] as NhomQuyen[])),
+    [],
+  );
   const [cap, setCap] = useState<CapNhap[]>(banDau ? capTuQuyTrinh(banDau, t) : [CAP_TRONG]);
   const [dangLuu, setDangLuu] = useState(false);
   const [thongBao, setThongBao] = useState('');
 
+  // Khi mở sửa quy trình nháp có người ký cụ thể, suy ra chuc_vu_cap_id từ ten_cap_ky để bộ lọc theo chức vụ luôn khớp.
+  const chucVuIdHieuLuc = (c: CapNhap): number | null => {
+    if (c.loai_doi_tuong !== 'chuc_vu') return null;
+    if (c.chuc_vu_cap_id != null) return c.chuc_vu_cap_id;
+    if (!c.ten_cap_ky || !dsChucVu.duLieu) return null;
+    return dsChucVu.duLieu.find((cv) => cv.name === c.ten_cap_ky)?.id ?? null;
+  };
+
   const sua = (i: number, gia_tri: Partial<CapNhap>) => setCap((c) => c.map((x, j) => (j === i ? { ...x, ...gia_tri } : x)));
   const loiMa = !banDau && ma.trim() && !MA_QUY_TRINH_HOP_LE.test(ma.trim()) ? t('quyTrinh.loiMa') : '';
-  const soGioQuaLon = (c: CapNhap) => Number(c.so_gio_xu_ly) > GIOI_HAN.soGio;
+  const soNgaySo = soNgay ? Number(soNgay) : null;
+  const soNgayKhongHopLe = soNgay !== '' && (!Number.isInteger(soNgaySo) || (soNgaySo ?? 0) < 1 || (soNgaySo ?? 0) > GIOI_HAN.soNgay);
+  const loiSoNgay = soNgayKhongHopLe ? t('quyTrinh.loiSoNgay', { so: GIOI_HAN.soNgay }) : '';
+  const capCoDoiTuongKy = (c: CapNhap) => (
+    c.nguoi_ky.length > 0
+    || chucVuIdHieuLuc(c) != null
+    || (c.loai_doi_tuong === 'nhom_quyen' && c.nhom_quyen_cap_id != null)
+  );
   const lyDoChuaLuu = [
     !banDau && !ma.trim() ? t('quyTrinh.thieuMa') : '',
     loiMa ? t('quyTrinh.maKhongHopLe') : '',
     !ten.trim() ? t('quyTrinh.thieuTen') : '',
     phamVi === 'PHONG_BAN' && !donVi ? t('quyTrinh.thieuDonVi') : '',
+    soNgayKhongHopLe ? t('quyTrinh.soNgayKhongHopLe') : '',
     cap.some((c) => !c.ten_cap_ky.trim()) ? t('quyTrinh.thieuTenCap') : '',
-    cap.some((c) => !c.nguoi_ky.length) ? t('quyTrinh.thieuNguoiKy') : '',
-    cap.some(soGioQuaLon) ? t('quyTrinh.soGioKhongHopLe') : '',
+    cap.some((c) => !capCoDoiTuongKy(c)) ? t('quyTrinh.thieuNguoiKy') : '',
   ].filter(Boolean);
   const hopLe = lyDoChuaLuu.length === 0;
 
@@ -305,14 +516,28 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
       const body = {
         ma_quy_trinh: ma.trim(), ten_quy_trinh: ten.trim(), pham_vi: phamVi, mo_ta: banDau?.mo_ta ?? '',
         don_vi_ap_dung_id: phamVi === 'PHONG_BAN' ? Number(donVi) : null,
-        cap_ky: cap.map((c, i) => ({
-          cap_ky: i + 1, thu_tu: i + 1, ten_cap_ky: c.ten_cap_ky.trim(), don_vi_id: c.don_vi_id,
-          so_gio_xu_ly: c.so_gio_xu_ly ? Number(c.so_gio_xu_ly) : null,
-          nguoi_ky: c.nguoi_ky.map((n, j) => ({
-            ...(n.nguoi_ky ? { nguoi_ky: n.nguoi_ky } : { chuc_vu_id: n.chuc_vu_id, pham_vi_chuc_vu: n.pham_vi_chuc_vu }),
-            thu_tu: j + 1, vai_tro_ky: n.vai_tro_ky,
-          })),
-        })),
+        so_ngay_xu_ly: soNgay ? Number(soNgay) : null,
+        cap_ky: cap.map((c, i) => {
+          const dsNguoiKy = c.nguoi_ky.length > 0
+            ? c.nguoi_ky.map((n, j) => ({
+              ...(n.nguoi_ky
+                ? { nguoi_ky: n.nguoi_ky }
+                : n.nhom_quyen_id != null
+                  ? { nhom_quyen_id: n.nhom_quyen_id, pham_vi_chuc_vu: n.pham_vi_chuc_vu || 'TOAN_CO_QUAN' }
+                  : { chuc_vu_id: n.chuc_vu_id, pham_vi_chuc_vu: n.pham_vi_chuc_vu || 'TOAN_CO_QUAN' }),
+              thu_tu: j + 1, vai_tro_ky: n.vai_tro_ky,
+            }))
+            : c.loai_doi_tuong === 'nhom_quyen' && c.nhom_quyen_cap_id != null
+              ? [{ nhom_quyen_id: c.nhom_quyen_cap_id, pham_vi_chuc_vu: c.pham_vi_cap || 'TOAN_CO_QUAN', thu_tu: 1, vai_tro_ky: 'KY_CHINH' as const }]
+              : chucVuIdHieuLuc(c) != null
+                ? [{ chuc_vu_id: chucVuIdHieuLuc(c), pham_vi_chuc_vu: c.pham_vi_cap || 'TOAN_CO_QUAN', thu_tu: 1, vai_tro_ky: 'KY_CHINH' as const }]
+                : [];
+          return {
+            cap_ky: i + 1, thu_tu: i + 1, ten_cap_ky: c.ten_cap_ky.trim(), don_vi_id: c.don_vi_id,
+            so_gio_xu_ly: null,
+            nguoi_ky: dsNguoiKy,
+          };
+        }),
       };
       await (banDau ? signingApi.suaQuyTrinh(banDau.id, body) : signingApi.taoQuyTrinh(body));
       onXong();
@@ -340,7 +565,7 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
         <TruongNhap nhan={t('quyTrinh.ten')} batBuoc>
           <input className={LOP_O_NHAP} maxLength={GIOI_HAN.tenQuyTrinh} value={ten} onChange={(e) => setTen(e.target.value)} />
         </TruongNhap>
-        <TruongNhap nhan={t('quyTrinh.phamVi')} batBuoc className={phamVi === 'CONG_TY' ? 'sm:col-span-2' : ''}>
+        <TruongNhap nhan={t('quyTrinh.phamVi')} batBuoc>
           <select className={LOP_O_NHAP} value={phamVi} onChange={(e) => setPhamVi(e.target.value as PhamViQuyTrinh)}>
             <option value="CONG_TY">{t('phamVi.CONG_TY')}</option>
             <option value="PHONG_BAN">{t('phamVi.PHONG_BAN')}</option>
@@ -354,6 +579,16 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
             </select>
           </TruongNhap>
         )}
+        <TruongNhap nhan={t('quyTrinh.soNgay')} ghiChu={t('quyTrinh.soNgayGhiChu')} loi={loiSoNgay}>
+          <input
+            className={LOP_O_NHAP}
+            inputMode="numeric"
+            maxLength={4}
+            value={soNgay}
+            aria-invalid={loiSoNgay ? true : undefined}
+            onChange={(e) => setSoNgay(e.target.value.replace(/\D/g, ''))}
+          />
+        </TruongNhap>
       </div>
       <div className="space-y-3 max-h-[52vh] overflow-y-auto pr-1">
         <div className="flex items-center gap-2 text-sm font-bold text-main">
@@ -364,32 +599,28 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
           <p className="text-xs text-muted">{t('quyTrinh.khongCoChucVu')}</p>
         )}
         {cap.map((c, i) => (
-          <div key={i} className="space-y-2 rounded-lg border border-border-subtle p-2">
-            <div className="flex gap-2">
-              <span className="pt-2 text-sm font-bold text-main shrink-0">{i + 1}.</span>
-              <select
-                className={LOP_O_NHAP}
-                aria-label={`${t('quyTrinh.tenCap')} ${i + 1} (${t('chung.batBuoc')})`}
-                value={c.ten_cap_ky}
-                disabled={dsChucVu.dangTai && !dsChucVu.duLieu}
-                onChange={(e) => sua(i, { ten_cap_ky: e.target.value })}
-              >
-                <option value="">
-                  {dsChucVu.dangTai && !dsChucVu.duLieu ? t('chung.dangTai') : t('quyTrinh.chonChucVuCapKy')}
-                </option>
-                {c.ten_cap_ky && !dsChucVu.duLieu?.some((cv) => cv.name === c.ten_cap_ky) && (
-                  <option value={c.ten_cap_ky}>
-                    {c.ten_cap_ky} ({t('quyTrinh.tenNgoaiDanhMuc')})
-                  </option>
-                )}
-                {dsChucVu.duLieu?.map((cv) => (
-                  <option key={cv.id} value={cv.name}>{cv.name}</option>
-                ))}
-              </select>
-              <input className={`${LOP_O_NHAP} w-32`} inputMode="numeric" placeholder={t('quyTrinh.soGio')} maxLength={4}
-                aria-label={`${t('quyTrinh.soGio')} ${i + 1}`} value={c.so_gio_xu_ly}
-                aria-invalid={soGioQuaLon(c) ? true : undefined}
-                onChange={(e) => sua(i, { so_gio_xu_ly: e.target.value.replace(/\D/g, '') })} />
+          <div key={i} className="space-y-2 rounded-lg border border-border-subtle p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded-lg border border-border-subtle bg-surface-subtle p-0.5 text-xs font-semibold">
+                <button
+                  type="button"
+                  className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                    c.loai_doi_tuong === 'chuc_vu' ? 'bg-primary text-white' : 'text-secondary hover:text-main'
+                  }`}
+                  onClick={() => sua(i, { loai_doi_tuong: 'chuc_vu', nhom_quyen_cap_id: null, ten_cap_ky: '', nguoi_ky: [] })}
+                >
+                  {t('quyTrinh.kieuChucVu')}
+                </button>
+                <button
+                  type="button"
+                  className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                    c.loai_doi_tuong === 'nhom_quyen' ? 'bg-primary text-white' : 'text-secondary hover:text-main'
+                  }`}
+                  onClick={() => sua(i, { loai_doi_tuong: 'nhom_quyen', chuc_vu_cap_id: null, ten_cap_ky: '', nguoi_ky: [] })}
+                >
+                  {t('quyTrinh.kieuNhomQuyen')}
+                </button>
+              </div>
               {cap.length > 1 && (
                 <button type="button" className="px-1 text-danger cursor-pointer" aria-label={`${t('quyTrinh.xoaCap')} ${i + 1}`}
                   title={t('quyTrinh.xoaCap')} onClick={() => setCap((x) => x.filter((_, j) => j !== i))}>
@@ -397,8 +628,84 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
                 </button>
               )}
             </div>
-            {soGioQuaLon(c) && (
-              <p role="alert" className="text-xs font-semibold text-danger">{t('quyTrinh.loiSoGio', { so: GIOI_HAN.soGio })}</p>
+            <div className="flex gap-2">
+              <span className="pt-2 text-sm font-bold text-main shrink-0">{i + 1}.</span>
+              {c.loai_doi_tuong === 'chuc_vu' ? (
+                <select
+                  className={LOP_O_NHAP}
+                  aria-label={`${t('quyTrinh.tenCap')} ${i + 1} (${t('chung.batBuoc')})`}
+                  value={c.ten_cap_ky}
+                  disabled={dsChucVu.dangTai && !dsChucVu.duLieu}
+                    onChange={(e) => {
+                      const tenChon = e.target.value;
+                      const cvObj = dsChucVu.duLieu?.find((cv) => cv.name === tenChon) ?? null;
+                      const idMoi = cvObj ? cvObj.id : null;
+                      const idCu = chucVuIdHieuLuc(c);
+                      sua(i, {
+                        ten_cap_ky: tenChon,
+                        chuc_vu_cap_id: idMoi,
+                        ...(idCu != null && idCu !== idMoi ? { nguoi_ky: [] } : {}),
+                      });
+                    }}
+                >
+                  <option value="">
+                    {dsChucVu.dangTai && !dsChucVu.duLieu ? t('chung.dangTai') : t('quyTrinh.chonChucVuCapKy')}
+                  </option>
+                  {c.ten_cap_ky && !dsChucVu.duLieu?.some((cv) => cv.name === c.ten_cap_ky) && (
+                    <option value={c.ten_cap_ky}>
+                      {c.ten_cap_ky} ({t('quyTrinh.tenNgoaiDanhMuc')})
+                    </option>
+                  )}
+                  {dsChucVu.duLieu?.map((cv) => (
+                    <option key={cv.id} value={cv.name}>{cv.name}</option>
+                  ))}
+                </select>
+              ) : (
+                <select
+                  className={LOP_O_NHAP}
+                  aria-label={`${t('quyTrinh.tenCap')} ${i + 1} (${t('chung.batBuoc')})`}
+                  value={c.nhom_quyen_cap_id ? String(c.nhom_quyen_cap_id) : ''}
+                  disabled={dsNhomQuyen.dangTai && !dsNhomQuyen.duLieu}
+                  onChange={(e) => {
+                    const idChon = e.target.value ? Number(e.target.value) : null;
+                    const nqObj = dsNhomQuyen.duLieu?.find((nq) => nq.id === idChon) ?? null;
+                    sua(i, {
+                      nhom_quyen_cap_id: idChon,
+                      ten_cap_ky: nqObj ? (nqObj.name || nqObj.ten || '') : '',
+                      ...(c.nhom_quyen_cap_id != null && c.nhom_quyen_cap_id !== idChon ? { nguoi_ky: [] } : {}),
+                    });
+                  }}
+                >
+                  <option value="">
+                    {dsNhomQuyen.dangTai && !dsNhomQuyen.duLieu ? t('chung.dangTai') : t('quyTrinh.chonNhomQuyenCapKy')}
+                  </option>
+                  {c.nhom_quyen_cap_id != null && !dsNhomQuyen.duLieu?.some((nq) => nq.id === c.nhom_quyen_cap_id) && (
+                    <option value={String(c.nhom_quyen_cap_id)}>
+                      {c.ten_cap_ky || `#${c.nhom_quyen_cap_id}`}
+                    </option>
+                  )}
+                  {dsNhomQuyen.duLieu?.map((nq) => (
+                    <option key={nq.id} value={String(nq.id)}>
+                      {nq.name || nq.ten}{nq.ma_nhom_quyen ? ` (${nq.ma_nhom_quyen})` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            {c.loai_doi_tuong === 'nhom_quyen' && dsNhomQuyen.duLieu && dsNhomQuyen.duLieu.length === 0 && (
+              <p className="text-xs text-muted">{t('quyTrinh.khongCoNhomQuyen')}</p>
+            )}
+            {c.nguoi_ky.length === 0 && chucVuIdHieuLuc(c) != null && c.ten_cap_ky && (
+              <p className="rounded-md bg-primary-subtle px-2.5 py-1.5 text-xs font-medium text-primary">
+                <i className="fa-solid fa-users mr-1.5" aria-hidden="true" />
+                {t('quyTrinh.tatCaChucVuDuocKy', { ten: c.ten_cap_ky })}
+              </p>
+            )}
+            {c.nguoi_ky.length === 0 && c.loai_doi_tuong === 'nhom_quyen' && c.nhom_quyen_cap_id != null && c.ten_cap_ky && (
+              <p className="rounded-md bg-primary-subtle px-2.5 py-1.5 text-xs font-medium text-primary">
+                <i className="fa-solid fa-user-shield mr-1.5" aria-hidden="true" />
+                {t('quyTrinh.tatCaNhomQuyenDuocKy', { ten: c.ten_cap_ky })}
+              </p>
             )}
             {c.nguoi_ky.filter((n) => n.nguoi_ky == null).map((n) => (
               <div key={n.khoa} className="flex flex-wrap items-center gap-2 text-sm">
@@ -414,12 +721,25 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
             ))}
             <ThemNguoiKyCap
               nguoiDaChon={c.nguoi_ky.filter((n) => n.nguoi_ky != null)}
+              chucVuLocId={chucVuIdHieuLuc(c)}
+              nhomQuyenLocId={c.loai_doi_tuong === 'nhom_quyen' ? c.nhom_quyen_cap_id : null}
               onBoNguoiKy={(khoa) => sua(i, { nguoi_ky: c.nguoi_ky.filter((x) => x.khoa !== khoa) })}
+              onBoChonTatCa={() => sua(i, { nguoi_ky: c.nguoi_ky.filter((x) => x.nguoi_ky == null) })}
               onChonCanBo={(u: CanBo) => !c.nguoi_ky.some((n) => n.nguoi_ky === u.id)
                 && sua(i, { nguoi_ky: [...c.nguoi_ky, {
-                  khoa: `u${u.id}`, ten: u.ho_ten, chuc_danh: chucDanh(u, ''), nguoi_ky: u.id, chuc_vu_id: null, pham_vi_chuc_vu: null,
-                  vai_tro_ky: 'KY_CHINH',
+                  khoa: `u${u.id}`, ten: u.ho_ten, chuc_danh: chucDanh(u, ''), nguoi_ky: u.id, chuc_vu_id: null,
+                  nhom_quyen_id: null, pham_vi_chuc_vu: null, vai_tro_ky: 'KY_CHINH',
                 }] })}
+              onChonNhieuCanBo={(dsCanBo: CanBo[]) => {
+                const daCo = new Set(c.nguoi_ky.map((n) => n.nguoi_ky));
+                const moi: NguoiKyNhap[] = dsCanBo
+                  .filter((u) => !daCo.has(u.id))
+                  .map((u) => ({
+                    khoa: `u${u.id}`, ten: u.ho_ten, chuc_danh: chucDanh(u, ''), nguoi_ky: u.id, chuc_vu_id: null,
+                    nhom_quyen_id: null, pham_vi_chuc_vu: null, vai_tro_ky: 'KY_CHINH',
+                  }));
+                if (moi.length > 0) sua(i, { nguoi_ky: [...c.nguoi_ky, ...moi] });
+              }}
             />
           </div>
         ))}
@@ -441,12 +761,14 @@ function ChiTietQuyTrinh({
   onDong,
   onSua,
   onNhanBan,
+  onTiepTuc,
 }: {
   id: number;
   quanLy?: boolean;
   onDong: () => void;
   onSua?: (q: QuyTrinh) => void;
   onNhanBan?: (q: QuyTrinh) => void;
+  onTiepTuc?: (q: QuyTrinh) => void;
 }) {
   const { t, loi } = useSigningT();
   const ct = useTai(() => signingApi.chiTietQuyTrinh(id), [id]);
@@ -458,6 +780,9 @@ function ChiTietQuyTrinh({
           <div className="flex items-center gap-2">
             {quanLy && q?.trang_thai === 'NHAP' && onSua && (
               <Button size="sm" icon="fa-pen" onClick={() => onSua(q)}>{t('quyTrinh.sua')}</Button>
+            )}
+            {quanLy && q?.trang_thai === 'NGUNG' && onTiepTuc && (
+              <Button size="sm" icon="fa-play" onClick={() => onTiepTuc(q)}>{t('quyTrinh.tiepTuc')}</Button>
             )}
             {quanLy && q && (q.trang_thai === 'HOAT_DONG' || q.trang_thai === 'NGUNG') && onNhanBan && (
               <Button size="sm" variant="secondary" icon="fa-copy" onClick={() => onNhanBan(q)}>{t('quyTrinh.nhanBan')}</Button>
@@ -476,6 +801,8 @@ function ChiTietQuyTrinh({
             <dt className="text-secondary">{t('danhSach.trangThai')}</dt><dd><TrangThaiBadge trangThai={q.trang_thai} /></dd>
             <dt className="text-secondary">{t('quyTrinh.phamVi')}</dt>
             <dd className="text-main">{t(`phamVi.${q.pham_vi}`)}{q.pham_vi === 'PHONG_BAN' ? ` · ${q.ten_don_vi_ap_dung || t('quyTrinh.donViChuaXacDinh')}` : ''}</dd>
+            <dt className="text-secondary">{t('quyTrinh.soNgayNhan')}</dt>
+            <dd className="text-main">{q.so_ngay_xu_ly ? t('quyTrinh.hienSoNgay', { so: q.so_ngay_xu_ly }) : t('tao.khongGioiHanNgay')}</dd>
             {q.mo_ta && <><dt className="text-secondary">{t('quyTrinh.moTa')}</dt><dd className="text-main">{q.mo_ta}</dd></>}
           </dl>
           <table className="w-full text-left text-sm">
@@ -484,7 +811,6 @@ function ChiTietQuyTrinh({
                 <th className="px-3 py-2 text-center">{t('quyTrinh.thuTu')}</th>
                 <th className="px-3 py-2 text-center">{t('quyTrinh.capKy')}</th>
                 <th className="px-3 py-2 text-center">{t('quyTrinh.nguoiKy')}</th>
-                <th className="px-3 py-2 text-center">{t('quyTrinh.soGioNhan')}</th>
               </tr>
             </thead>
             <tbody>
@@ -503,11 +829,14 @@ function ChiTietQuyTrinh({
                               donViId={donViTimCanBo(n.pham_vi_chuc_vu, c.don_vi_id, q.pham_vi, q.don_vi_ap_dung_id)}
                               theoNguoiTrinh={n.pham_vi_chuc_vu === 'DON_VI_NGUOI_TAO' && q.pham_vi !== 'PHONG_BAN'} />
                           )}
+                          {n.nhom_quyen_id != null && (
+                            <CanBoNhomQuyen nhomQuyenId={n.nhom_quyen_id}
+                              donViId={donViTimCanBo(n.pham_vi_chuc_vu, c.don_vi_id, q.pham_vi, q.don_vi_ap_dung_id)} />
+                          )}
                         </li>
                       ))}
                     </ul>
                   </td>
-                  <td className="px-3 py-2.5 text-secondary text-center">{c.so_gio_xu_ly ?? '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -523,8 +852,8 @@ export default function QuyTrinhPage() {
   const { toi } = useToi();
   const ds = useTai(() => signingApi.quyTrinh());
   const [tim, setTim] = useState('');
-  // Mặc định ẩn phiên bản đã ngừng để không xen giữa bản đang dùng cùng tên
-  const [locTrangThai, setLocTrangThai] = useState('CON_DUNG');
+  // Mặc định hiển thị tất cả để khi bấm "Ngừng", quy trình không bị biến mất khỏi danh sách
+  const [locTrangThai, setLocTrangThai] = useState('');
   const [locPhamVi, setLocPhamVi] = useState('');
   const tuKhoa = boDau(tim.trim());
   const hienThi = (ds.duLieu ?? []).filter((q) => (!locTrangThai || q.trang_thai === locTrangThai
@@ -541,7 +870,7 @@ export default function QuyTrinhPage() {
   const quanLy = coQuyen(toi, 'manage_signing_process');
 
   // Mỗi lần bấm là một thao tác: nhấn đúp "Tạo phiên bản mới" không được sinh hai phiên bản
-  const thaoTac = async (q: QuyTrinh, loai: 'kich-hoat' | 'ngung' | 'nhan-ban') => {
+  const thaoTac = async (q: QuyTrinh, loai: 'kich-hoat' | 'ngung' | 'tiep-tuc' | 'nhan-ban') => {
     if (dangThaoTac) return;
     setDangThaoTac(true);
     setThongBao('');
@@ -585,8 +914,8 @@ export default function QuyTrinhPage() {
           </TruongLoc>
           <TruongLoc nhan={t('danhSach.trangThai')} icon="fa-filter" className="w-full sm:w-auto">
             <select className={`${LOP_O_NHAP} w-auto`} value={locTrangThai} onChange={(e) => setLocTrangThai(e.target.value)}>
-              <option value="CON_DUNG">{t('quyTrinh.conDung')}</option>
               <option value="">{t('danhSach.tatCa')}</option>
+              <option value="CON_DUNG">{t('quyTrinh.conDung')}</option>
               {['NHAP', 'HOAT_DONG', 'NGUNG'].map((s) => <option key={s} value={s}>{t(`trangThai.${s}`)}</option>)}
             </select>
           </TruongLoc>
@@ -616,7 +945,10 @@ export default function QuyTrinhPage() {
                 <Badge variant="info" size="sm">{t(`phamVi.${q.pham_vi}`)}{q.pham_vi === 'PHONG_BAN' ? ` · ${q.ten_don_vi_ap_dung || t('quyTrinh.donViChuaXacDinh')}` : ''}</Badge>
               </div>
             </div>
-            <div className="text-xs text-muted">{t('quyTrinh.phienBan', { so: q.phien_ban })}</div>
+            <div className="text-xs text-muted">
+              {t('quyTrinh.phienBan', { so: q.phien_ban })}
+              {q.so_ngay_xu_ly ? ` · ${t('quyTrinh.soNgayNhan')}: ${t('quyTrinh.hienSoNgay', { so: q.so_ngay_xu_ly })}` : ''}
+            </div>
             <ol className="space-y-1 text-sm">
               {q.cap_ky.map((c) => (
                 <li key={c.id} className="break-words text-main">
@@ -639,6 +971,7 @@ export default function QuyTrinhPage() {
               {quanLy && (
                 <>
                 {q.trang_thai === 'HOAT_DONG' && <Button size="sm" variant="secondary" icon="fa-stop" disabled={dangThaoTac} onClick={() => setCanNgung(q)}>{t('quyTrinh.ngung')}</Button>}
+                {q.trang_thai === 'NGUNG' && <Button size="sm" icon="fa-play" disabled={dangThaoTac} onClick={() => thaoTac(q, 'tiep-tuc')}>{t('quyTrinh.tiepTuc')}</Button>}
                 <Button size="sm" variant="ghost" icon="fa-copy" disabled={dangThaoTac} onClick={() => thaoTac(q, 'nhan-ban')}>{t('quyTrinh.nhanBan')}</Button>
                 <Button size="sm" variant="ghost" icon="fa-trash" disabled={q.so_ho_so > 0}
                   title={q.so_ho_so > 0 ? t('quyTrinh.xoaKhongDuoc', { so: q.so_ho_so }) : undefined}
@@ -668,6 +1001,10 @@ export default function QuyTrinhPage() {
           onNhanBan={(q) => {
             setXemId(null);
             thaoTac(q, 'nhan-ban');
+          }}
+          onTiepTuc={(q) => {
+            setXemId(null);
+            thaoTac(q, 'tiep-tuc');
           }}
         />
       )}

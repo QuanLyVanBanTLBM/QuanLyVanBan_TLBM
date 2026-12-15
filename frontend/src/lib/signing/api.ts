@@ -6,7 +6,7 @@
 import apiClient, { ApiError } from '@lib/apiClient';
 import { resolveDocumentApiUrl } from '@lib/routes';
 import type {
-  BangChung, BoLocHoSo, BoLocTaiLieu, CanBo, CanBoChucVu, ChucVu, DonViApDungHoSo, DonViLuaChon, KenhOtpPin, TepTaiLieu, ThongKeHoSo, UngVienThayNguoiKy, HoSo, HoSoChiTiet, LoiNghiepVu, NguoiDungHienTai, PinOtpYeuCau, QuanTriNguoiDung, QuyTrinh, ThoiHanKhoaQuyenKy, ThongTinAnhChuKyCaNhan,
+  BangChung, BinhLuanHoSo, BoLocHoSo, BoLocTaiLieu, CanBo, CanBoChucVu, ChucVu, ChuyenVanBanDiDuThaoInput, DonViApDungHoSo, DonViLuaChon, KenhOtpPin, NhomQuyen, TaiLieuThamKhao, TepTaiLieu, ThongKeBanKetQua, ThongKeHoSo, UngVienThayNguoiKy, HoSo, HoSoChiTiet, LoiNghiepVu, NguoiDungHienTai, PinOtpYeuCau, QuanTriNguoiDung, QuyTrinh, ThoiHanKhoaQuyenKy, ThongTinAnhChuKyCaNhan,
   TinNhan, TrangKetQua, TrangThaiPin, TraoDoi, VanBanDi, VanBanDiTepDinhKem, ViTriKy,
 } from './types';
 
@@ -105,6 +105,9 @@ export const signingApi = {
   /** Sau khi hoàn tất duyệt nội bộ, liên kết hồ sơ với văn bản đi đã đăng ký. */
   lienKetVanBanDi: (id: number, van_ban_id: number) =>
     apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/lien-ket-van-ban-di/`, { van_ban_id }),
+  /** Tạo bản ghi Văn bản đi dự thảo (`hien_thi=False`) từ hồ sơ đã ký xong kèm PDF hoàn tất. */
+  chuyenVanBanDiDuThao: (id: number, body: ChuyenVanBanDiDuThaoInput) =>
+    apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/chuyen-van-ban-di-du-thao/`, body),
   /** Sửa hồ sơ nháp: hạn chót, ghi chú, số hiệu/trích yếu nhập tay, thay tệp (multipart). */
   suaNhap: (id: number, form: FormData) =>
     apiClient<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/`, { method: 'PATCH', body: form }),
@@ -133,10 +136,13 @@ export const signingApi = {
   yeuCauSua: (id: number, khoa: string, tieu_de: string, ly_do: string) =>
     apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/yeu-cau-sua/`, { tieu_de, ly_do }, tieuDe(khoa)),
 
-  // ── Trả lại để sửa ───────────────────────────────────────────────────────
+  // ── Trả lại để sửa & Chat hồ sơ ─────────────────────────────────────────
   traoDoi: (id: number) => apiClient.get<TraoDoi>(`${SIGNING_BASE}/trinh-ky/${id}/trao-doi/`),
   guiTinNhan: (id: number, noi_dung: string) =>
     apiClient.post<TinNhan>(`${SIGNING_BASE}/trinh-ky/${id}/trao-doi/`, { noi_dung }),
+  binhLuan: (id: number) => apiClient.get<BinhLuanHoSo[]>(`${SIGNING_BASE}/trinh-ky/${id}/binh-luan/`),
+  guiBinhLuan: (id: number, noi_dung: string) =>
+    apiClient.post<BinhLuanHoSo>(`${SIGNING_BASE}/trinh-ky/${id}/binh-luan/`, { noi_dung }),
   giaiQuyet: (id: number, khoa: string, tep: File, vi_tri_ky?: Record<string, ViTriKy>) => {
     const form = new FormData();
     form.append('tep', tep);
@@ -153,6 +159,14 @@ export const signingApi = {
   tepDaKy: (id: number) => layBlob(`/trinh-ky/${id}/tep-da-ky/`),
   tepHoanTat: (id: number) => layBlob(`/trinh-ky/${id}/tep-hoan-tat/`),
   anhChuKy: (id: number, chuKyId: number) => layBlob(`/trinh-ky/${id}/anh-chu-ky/${chuKyId}/`),
+  taiThamKhao: (hoSoId: number, tepId: number) => layBlob(`/trinh-ky/${hoSoId}/tham-khao/${tepId}/`),
+  themThamKhao: (hoSoId: number, dsTep: File[]) => {
+    const form = new FormData();
+    dsTep.forEach((f) => form.append('tai_lieu_tham_khao', f));
+    return postForm<TaiLieuThamKhao[]>(`/trinh-ky/${hoSoId}/tham-khao/`, form);
+  },
+  xoaThamKhao: (hoSoId: number, tepId: number) =>
+    apiClient.delete<unknown>(`${SIGNING_BASE}/trinh-ky/${hoSoId}/tham-khao/${tepId}/`),
 
   // ── Quy trình ────────────────────────────────────────────────────────────
   quyTrinh: (trang_thai?: string) =>
@@ -161,7 +175,7 @@ export const signingApi = {
   chiTietQuyTrinh: (id: number) => apiClient.get<QuyTrinh>(`${SIGNING_BASE}/quy-trinh/${id}/`),
   suaQuyTrinh: (id: number, body: unknown) => apiClient.put<QuyTrinh>(`${SIGNING_BASE}/quy-trinh/${id}/`, body),
   xoaQuyTrinh: (id: number) => apiClient.delete<unknown>(`${SIGNING_BASE}/quy-trinh/${id}/`),
-  thaoTacQuyTrinh: (id: number, thao_tac: 'kich-hoat' | 'ngung' | 'nhan-ban') =>
+  thaoTacQuyTrinh: (id: number, thao_tac: 'kich-hoat' | 'ngung' | 'tiep-tuc' | 'nhan-ban') =>
     apiClient.post<QuyTrinh>(`${SIGNING_BASE}/quy-trinh/${id}/${thao_tac}/`, {}),
   // Dữ liệu cán bộ, chức vụ lấy từ API của phân hệ CBNV (Nhóm 7), không giữ danh sách riêng trong Trình ký
   /**
@@ -234,13 +248,28 @@ export const signingApi = {
         ds.map((c) => ({ id: c.id, name: c.name || c.ten || '', display_order: c.display_order || c.stt || 0 }))
       )
     ),
+  /** Danh sách nhóm quyền hệ thống để chọn người ký theo nhóm quyền. */
+  nhomQuyen: () => apiClient.get<NhomQuyen[]>(`${SIGNING_BASE}/nhom-quyen/`),
   /** Cán bộ đang làm việc giữ chức vụ (trong đơn vị nếu có): tên người khớp người ký cấu hình theo chức vụ. */
   canBoTheoChucVu: (chuc_vu: number, don_vi?: number | null) => {
     const tham_so = new URLSearchParams({ chuc_vu: String(chuc_vu) });
     if (don_vi) tham_so.set('don_vi', String(don_vi));
     return apiClient.get<{ count: number; results: CanBoChucVu[] }>(`${SIGNING_BASE}/can-bo-theo-chuc-vu/?${tham_so}`);
   },
+  /** Cán bộ đang làm việc thuộc nhóm quyền (trong đơn vị nếu có). */
+  canBoTheoNhomQuyen: (nhom_quyen: number, don_vi?: number | null) => {
+    const tham_so = new URLSearchParams({ nhom_quyen: String(nhom_quyen) });
+    if (don_vi) tham_so.set('don_vi', String(don_vi));
+    return apiClient.get<{ count: number; results: CanBoChucVu[] }>(`${SIGNING_BASE}/can-bo-theo-nhom-quyen/?${tham_so}`);
+  },
   donVi: () => apiClient.get<DonViLuaChon[]>(`${SIGNING_BASE}/don-vi/`),
+  danhSachBan: () => apiClient.get<DonViLuaChon[]>(`${SIGNING_BASE}/ban/`),
+  thongKeBan: (loc: { nam?: string; thang?: string; don_vi?: string } = {}) => {
+    const tham_so = new URLSearchParams();
+    Object.entries(loc).forEach(([k, v]) => v && tham_so.set(k, v));
+    const chuoi = tham_so.toString();
+    return apiClient.get<ThongKeBanKetQua>(`${SIGNING_BASE}/thong-ke-ban/${chuoi ? `?${chuoi}` : ''}`);
+  },
   taiLieu: (loc: BoLocTaiLieu = {}, trang = 1) => {
     const tham_so = new URLSearchParams({ page: String(trang), page_size: String(SO_HO_SO_MOI_TRANG) });
     Object.entries(loc).forEach(([k, v]) => v && tham_so.set(k, v));

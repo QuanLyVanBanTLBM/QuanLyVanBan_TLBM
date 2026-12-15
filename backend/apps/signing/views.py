@@ -1,8 +1,11 @@
+from datetime import datetime
+from urllib.parse import quote
 import base64
 from collections.abc import Mapping
 
 from django.contrib.auth import get_user_model
-from django.db.models import Exists, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
+from django.db.models.functions import ExtractYear
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.http import HttpResponse
@@ -17,8 +20,10 @@ from . import crypto, enums, selectors, tim_kiem
 from .errors import ConflictError, SigningAPIView, SigningError
 from .models import (
     SigningAttempt,
+    SigningComment,
     SigningNotification,
     SigningProcess,
+    SigningReferenceFile,
     SigningRequest,
     SigningRequestStep,
     SigningPinCredential,
@@ -31,10 +36,11 @@ from .permissions import (
     XEM_TRINH_KY, co_quyen, yeu_cau_quyen,
 )
 from .serializers import (
-    BatLaiQuyenKySerializer, GiaiQuyetSerializer,
+    BatLaiQuyenKySerializer, BinhLuanHoSoSerializer, ChuyenVanBanDiDuThaoSerializer, GiaiQuyetSerializer,
     GuiTrinhKySerializer, HuyTrinhKySerializer,
     KhoaQuyenKySerializer, KySerializer, LienKetVanBanDiSerializer, PinOtpHuySerializer, PinOtpYeuCauSerializer,
-    PinOtpXacNhanSerializer, QuyTrinhInputSerializer, QuyTrinhSerializer, TrinhKyChiTietSerializer,
+    PinOtpXacNhanSerializer, QuyTrinhInputSerializer, QuyTrinhSerializer, TaiLieuThamKhaoSerializer,
+    TrinhKyChiTietSerializer,
     TrinhKySerializer, TrinhKySuaSerializer, ThayNguoiKySerializer, TrinhKyTaoSerializer, TrinhLaiSerializer,
     TinNhanInputSerializer, TinNhanSerializer, TuChoiSerializer, YeuCauSuaSerializer, YeuCauSuaThreadSerializer,
 )
@@ -51,7 +57,7 @@ from .services import trinh_ky as trinh_ky_service
 from .services import yeu_cau_sua as yeu_cau_sua_service
 from .storage import THU_MUC_ANH_CA_NHAN, StorageError, get_storage, xoa_tep_sau_commit
 from .tich_hop import to_chuc
-from .tich_hop.van_ban import id_van_ban_khop, mo_ta_nhieu_ho_so, tim_van_ban_di
+from .tich_hop.van_ban import co_quyen_tao_van_ban_di, id_van_ban_khop, mo_ta_nhieu_ho_so, tim_van_ban_di
 
 
 @api_view(["GET"])
@@ -128,11 +134,12 @@ class QuyTrinhDetailView(SigningAPIView):
 
 
 class QuyTrinhActionView(SigningAPIView):
-    """POST /quy-trinh/<pk>/<action>/ với action = kich-hoat | ngung | nhan-ban."""
+    """POST /quy-trinh/<pk>/<action>/ với action = kich-hoat | ngung | tiep-tuc | nhan-ban."""
 
     actions = {
         "kich-hoat": process_service.kich_hoat,
         "ngung": process_service.ngung,
+        "tiep-tuc": process_service.tiep_tuc,
         "nhan-ban": process_service.nhan_ban,
     }
     action = None
@@ -321,6 +328,8 @@ def _loc_ho_so(queryset, tham_so):
     if tham_so.get("don_vi_ap_dung"):
         don_vi_id = _doc_so_nguyen(tham_so["don_vi_ap_dung"], "don_vi_ap_dung")
         queryset = queryset.filter(quy_trinh__don_vi_ap_dung_id=don_vi_id)
+    if tham_so.get("don_vi"):
+        queryset = queryset.filter(don_vi_id=_doc_so_nguyen(tham_so["don_vi"], "don_vi"))
     tu_khoa = tu_khoa_tim_kiem(tham_so.get("q"))
     if tu_khoa:
         cot = ("quy_trinh__ten_quy_trinh", "quy_trinh__ma_quy_trinh", "ghi_chu", "so_hieu_van_ban", "trich_yeu_van_ban")
@@ -352,16 +361,30 @@ class TrinhKyListCreateView(SigningAPIView):
 
     def get(self, request):
         queryset = _loc_ho_so(_ho_so_theo_hop(request), request.query_params)
-        queryset = queryset.select_related("quy_trinh").order_by("-created_at", "-pk")
+        queryset = queryset.select_related("quy_trinh", "create_by", "don_vi").order_by("-created_at", "-pk")
         trang = TrangHoSo()
         ho_so = trang.paginate_queryset(queryset, request, view=self)
-        return trang.get_paginated_response(TrinhKySerializer(ho_so, many=True).data)
+        dem_map = dict(
+            SigningComment.objects.filter(trinh_ky_id__in=[h.pk for h in ho_so])
+            .values("trinh_ky_id")
+            .annotate(c=Count("id"))
+            .values_list("trinh_ky_id", "c")
+        ) if ho_so else {}
+        return trang.get_paginated_response(
+            TrinhKySerializer(ho_so, many=True, context={"so_binh_luan_map": dem_map}).data
+        )
 
     def post(self, request):
         yeu_cau_quyen(request.user, TAO_TRINH_KY)
         data = TrinhKyTaoSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        ho_so = trinh_ky_service.tao_nhap(request.user, dia_chi_ip=_ip(request), **data.validated_data)
+        ds_tham_khao = request.FILES.getlist("tai_lieu_tham_khao") if hasattr(request.FILES, "getlist") else []
+        ho_so = trinh_ky_service.tao_nhap(
+            request.user,
+            dia_chi_ip=_ip(request),
+            tai_lieu_tham_khao=ds_tham_khao,
+            **data.validated_data,
+        )
         return Response(_du_lieu_chi_tiet_trinh_ky(ho_so, request), status=status.HTTP_201_CREATED)
 
 
@@ -390,6 +413,100 @@ class TrinhKyLienKetVanBanDiView(SigningAPIView):
             ho_so, request.user, dia_chi_ip=_ip(request), **data.validated_data,
         )
         return Response(_du_lieu_chi_tiet_trinh_ky(ho_so, request))
+
+
+class TrinhKyChuyenVanBanDiDuThaoView(SigningAPIView):
+    """POST /trinh-ky/<pk>/chuyen-van-ban-di-du-thao/: tạo văn bản đi dự thảo từ hồ sơ đã ký xong."""
+
+    def post(self, request, pk):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        data = ChuyenVanBanDiDuThaoSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        ho_so = trinh_ky_service.chuyen_van_ban_di_du_thao(
+            ho_so, request.user, dia_chi_ip=_ip(request), **data.validated_data,
+        )
+        return Response(_du_lieu_chi_tiet_trinh_ky(ho_so, request), status=status.HTTP_201_CREATED)
+
+
+class BinhLuanHoSoView(SigningAPIView):
+    """GET/POST /trinh-ky/<pk>/binh-luan/: chat trao đổi trong hồ sơ (chung cho chi tiết và danh sách)."""
+
+    def get(self, request, pk):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        User = get_user_model()
+        lien_quan = [f"nguoi_gui__{f}" for f in ("chuc_vu",) if any(x.name == f for x in User._meta.get_fields())]
+        ds = SigningComment.objects.filter(trinh_ky=ho_so).select_related("nguoi_gui", *lien_quan).order_by("created_at", "id")
+        return Response(BinhLuanHoSoSerializer(ds, many=True).data)
+
+    def post(self, request, pk):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        noi_dung_goc = request.data.get("noi_dung", "")
+        if isinstance(noi_dung_goc, str) and not noi_dung_goc.strip():
+            raise SigningError(
+                code="thieu_noi_dung",
+                detail="Tin nhắn không được trống.",
+                fields={"noi_dung": ["Tin nhắn không được trống."]},
+            )
+        data = TinNhanInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        noi_dung = data.validated_data["noi_dung"].strip()
+        if not noi_dung:
+            raise SigningError(
+                code="thieu_noi_dung",
+                detail="Tin nhắn không được trống.",
+                fields={"noi_dung": ["Tin nhắn không được trống."]},
+            )
+        bl = SigningComment.objects.create(trinh_ky=ho_so, nguoi_gui=request.user, noi_dung=noi_dung)
+        return Response(BinhLuanHoSoSerializer(bl).data, status=status.HTTP_201_CREATED)
+
+
+class TaiLieuThamKhaoListCreateView(SigningAPIView):
+    """GET/POST /trinh-ky/<pk>/tham-khao/: danh sách hoặc tải lên tài liệu tham khảo/liên quan của hồ sơ."""
+
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get(self, request, pk):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        ds = SigningReferenceFile.objects.filter(trinh_ky=ho_so).select_related("nguoi_tai_len").order_by("created_at", "id")
+        return Response(TaiLieuThamKhaoSerializer(ds, many=True).data)
+
+    def post(self, request, pk):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        ds_tep = request.FILES.getlist("tai_lieu_tham_khao") if hasattr(request.FILES, "getlist") else []
+        if not ds_tep and "tep" in request.FILES:
+            ds_tep = request.FILES.getlist("tep")
+        da_luu = trinh_ky_service.them_tai_lieu_tham_khao(ho_so, request.user, ds_tep)
+        return Response(TaiLieuThamKhaoSerializer(da_luu, many=True).data, status=status.HTTP_201_CREATED)
+
+
+class TaiLieuThamKhaoDetailView(SigningAPIView):
+    """GET/DELETE /trinh-ky/<pk>/tham-khao/<tep_id>/: tải xuống hoặc xóa tài liệu tham khảo."""
+
+    def get(self, request, pk, tep_id):
+        from .storage import StorageError, get_storage
+
+        ho_so = _ho_so_xem_duoc(request, pk)
+        ban_ghi = get_object_or_404(SigningReferenceFile, trinh_ky=ho_so, pk=tep_id)
+        try:
+            data = get_storage().read_bytes(ban_ghi.vi_tri_luu_tep)
+        except StorageError as exc:
+            raise SigningError(
+                code="khong_doc_duoc_tep",
+                detail=str(exc),
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        # Luôn ép application/octet-stream khi tải xuống đính kèm để chặn trình duyệt thực thi nội dung nguy hiểm (XSS).
+        response = HttpResponse(data, content_type="application/octet-stream")
+        ten_ma_hoa = quote(ban_ghi.ten_tep)
+        response["Content-Disposition"] = f"attachment; filename*=UTF-8''{ten_ma_hoa}"
+        response["Cache-Control"] = "private, no-cache"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    def delete(self, request, pk, tep_id):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        trinh_ky_service.xoa_tai_lieu_tham_khao(ho_so, request.user, tep_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class TrinhKyActionView(SigningAPIView):
@@ -865,6 +982,16 @@ class DonViView(SigningAPIView):
         return Response([{"id": d.pk, "ten": d.ten} for d in to_chuc.don_vi_quan_ly_duoc(request.user)])
 
 
+class DanhSachBanView(SigningAPIView):
+    """GET /ban/: danh sách Ban công khai để chọn bắt buộc khi tạo hồ sơ trình ký và lọc thống kê."""
+
+    def get(self, request):
+        return Response([
+            {"id": d.pk, "ten": d.ten, "ten_khoi": d.khoi.ten if d.khoi_id else None}
+            for d in to_chuc.danh_sach_ban()
+        ])
+
+
 class ChucVuView(SigningAPIView):
     """GET /chuc-vu/: danh sách chức vụ công khai từ phân hệ Cán bộ Nhân viên (accounts.Position) để cấu hình người ký (QUAN_LY_QUY_TRINH)."""
 
@@ -894,13 +1021,15 @@ class NguoiDungView(SigningAPIView):
         lien_quan = [f for f in ("chuc_vu", "don_vi") if any(x.name == f for x in User._meta.get_fields())]
         ket_qua = []
         users = User.objects.filter(is_active=True)
-        for u in users.select_related(*lien_quan).order_by("pk").iterator(chunk_size=500):
+        for u in users.select_related(*lien_quan).prefetch_related("groups").order_by("pk").iterator(chunk_size=500):
             ten, chuc_vu, don_vi = to_chuc.ten_hien_thi(u), to_chuc.ten_chuc_vu(u), to_chuc.ten_don_vi(u)
             chuc_danh = getattr(u, "chuc_danh", "") or ""
             if tu_khoa and tu_khoa not in tim_kiem.bo_dau(" ".join((ten, u.get_username(), chuc_vu, chuc_danh, don_vi))):
                 continue
-            ket_qua.append({"id": u.pk, "ten": ten, "ten_dang_nhap": u.get_username(), "chuc_vu": chuc_vu or None,
-                            "don_vi_id": to_chuc.don_vi_cua(u), "don_vi": don_vi or None})
+            ket_qua.append({"id": u.pk, "ten": ten, "ten_dang_nhap": u.get_username(),
+                            "chuc_vu_id": getattr(u, "chuc_vu_id", None), "chuc_vu": chuc_vu or None,
+                            "don_vi_id": to_chuc.don_vi_cua(u), "don_vi": don_vi or None,
+                            "nhom_quyen_ids": [g.pk for g in u.groups.all()]})
             if len(ket_qua) >= self.TOI_DA:
                 break
         return Response(ket_qua)
@@ -924,10 +1053,10 @@ class CanBoTheoChucVuView(SigningAPIView):
     GET /can-bo-theo-chuc-vu/?chuc_vu=<id>[&don_vi=<id>]: cán bộ đang làm việc giữ chức vụ (trong đơn vị nếu có) để
     form và trang chi tiết quy trình hiện tên những người khớp người ký cấu hình theo chức vụ (#275 mục 8). Dữ liệu
     nhân sự của phân hệ CBNV, cùng phạm vi danh bạ `/api/accounts/staffs/`; cần quyền xem hoặc quản lý quy trình.
-    Trả {"count", "results": [{id, ten, chuc_vu, don_vi_id, don_vi}]} (tối đa 50 dòng, sắp theo đơn vị, họ tên).
+    Trả {"count", "results": [{id, ten, username, chuc_vu_id, chuc_vu, don_vi_id, don_vi}]}.
     """
 
-    TOI_DA = 50
+    TOI_DA = 500
 
     def get(self, request):
         if not co_quyen(request.user, QUAN_LY_QUY_TRINH):
@@ -942,7 +1071,41 @@ class CanBoTheoChucVuView(SigningAPIView):
         can_bo = list(queryset.select_related("chuc_vu", "don_vi")
                       .order_by("don_vi__stt_uu_tien", "ho_ten", "pk")[: self.TOI_DA])
         return Response({"count": queryset.count(), "results": [
-            {"id": u.pk, "ten": to_chuc.ten_hien_thi(u), "chuc_vu": to_chuc.ten_chuc_vu(u) or None,
+            {"id": u.pk, "ten": to_chuc.ten_hien_thi(u), "username": u.get_username(),
+             "chuc_vu_id": getattr(u, "chuc_vu_id", None), "chuc_vu": to_chuc.ten_chuc_vu(u) or None,
+             "don_vi_id": to_chuc.don_vi_cua(u), "don_vi": to_chuc.ten_don_vi(u) or None} for u in can_bo]})
+
+
+class NhomQuyenView(SigningAPIView):
+    """GET /nhom-quyen/: danh sách nhóm quyền hệ thống để cấu hình người ký theo nhóm quyền."""
+
+    def get(self, request):
+        if not co_quyen(request.user, QUAN_LY_QUY_TRINH):
+            yeu_cau_quyen(request.user, XEM_TRINH_KY)
+        return Response(to_chuc.danh_sach_nhom_quyen())
+
+
+class CanBoTheoNhomQuyenView(SigningAPIView):
+    """GET /can-bo-theo-nhom-quyen/?nhom_quyen=<id>[&don_vi=<id>]: cán bộ đang làm việc thuộc nhóm quyền."""
+
+    TOI_DA = 500
+
+    def get(self, request):
+        if not co_quyen(request.user, QUAN_LY_QUY_TRINH):
+            yeu_cau_quyen(request.user, XEM_TRINH_KY)
+        tham_so = {}
+        for ten, bat_buoc in (("nhom_quyen", True), ("don_vi", False)):
+            gia_tri = request.query_params.get(ten, "").strip()
+            if not gia_tri and not bat_buoc:
+                continue
+            tham_so[ten] = _doc_so_nguyen(gia_tri, ten)
+        queryset = to_chuc.can_bo_thuoc_nhom_quyen(tham_so["nhom_quyen"], tham_so.get("don_vi"))
+        lien_quan = [f for f in ("chuc_vu", "don_vi") if any(x.name == f for x in get_user_model()._meta.get_fields())]
+        sap_xep = ("don_vi__stt_uu_tien", "ho_ten", "pk") if "don_vi" in lien_quan else ("pk",)
+        can_bo = list(queryset.select_related(*lien_quan).order_by(*sap_xep)[: self.TOI_DA])
+        return Response({"count": queryset.count(), "results": [
+            {"id": u.pk, "ten": to_chuc.ten_hien_thi(u), "username": u.get_username(),
+             "chuc_vu_id": getattr(u, "chuc_vu_id", None), "chuc_vu": to_chuc.ten_chuc_vu(u) or None,
              "don_vi_id": to_chuc.don_vi_cua(u), "don_vi": to_chuc.ten_don_vi(u) or None} for u in can_bo]})
 
 
@@ -956,6 +1119,191 @@ class DashboardView(SigningAPIView):
         return Response(selectors.tong_quan_dashboard(request.user))
 
 
+class ThongKeBanView(SigningAPIView):
+    """GET /thong-ke-ban/?nam=&thang=&don_vi=: thống kê hồ sơ trình ký xem được theo Ban, tháng, năm."""
+
+    def get(self, request):
+        hom_nay = timezone.localdate()
+        nam_str = request.query_params.get("nam", "").strip()
+        thang_str = request.query_params.get("thang", "").strip()
+        don_vi_str = request.query_params.get("don_vi", "").strip()
+
+        nam = _doc_so_nguyen(nam_str, "nam") if nam_str else hom_nay.year
+        if nam < 1900 or nam > 2100:
+            raise SigningError(code="tham_so_khong_hop_le", detail="nam phải từ 1900 đến 2100.",
+                               fields={"nam": ["Năm không hợp lệ."]})
+        thang = _doc_so_nguyen(thang_str, "thang") if thang_str else None
+        if thang is not None and (thang < 1 or thang > 12):
+            raise SigningError(code="tham_so_khong_hop_le", detail="thang phải từ 1 đến 12.",
+                               fields={"thang": ["Tháng không hợp lệ."]})
+        don_vi_loc = _doc_so_nguyen(don_vi_str, "don_vi") if don_vi_str else None
+
+        xem_duoc = trinh_ky_service.trinh_ky_xem_duoc(request.user)
+        User = get_user_model()
+        co_don_vi_user = any(x.name == "don_vi" for x in User._meta.get_fields())
+        lien_quan = ["don_vi", "quy_trinh__don_vi_ap_dung", "create_by"]
+        if co_don_vi_user:
+            lien_quan.append("create_by__don_vi")
+
+        tz_hien_tai = timezone.get_current_timezone()
+        dau_nam = timezone.make_aware(datetime(nam, 1, 1, 0, 0, 0), tz_hien_tai)
+        dau_nam_sau = timezone.make_aware(datetime(nam + 1, 1, 1, 0, 0, 0), tz_hien_tai)
+
+        xem_duoc_pks = xem_duoc.values("pk")
+        cac_nam_db = (
+            SigningRequest.objects.filter(pk__in=xem_duoc_pks)
+            .annotate(nam_tao=ExtractYear("created_at", tzinfo=tz_hien_tai))
+            .values_list("nam_tao", flat=True)
+            .distinct()
+        )
+        cac_nam_set = {hom_nay.year, nam, *(int(y) for y in cac_nam_db if y is not None)}
+
+        ho_so_all = list(
+            SigningRequest.objects.filter(
+                pk__in=xem_duoc_pks,
+                created_at__gte=dau_nam,
+                created_at__lt=dau_nam_sau,
+            )
+            .select_related(*lien_quan)
+            .order_by("pk")
+        )
+        bay_gio = timezone.now()
+        ids_qua_han_cap = set(
+            SigningRequestStep.objects.filter(
+                luot_trinh__trinh_ky_id__in=[h.pk for h in ho_so_all],
+                trang_thai=enums.TrangThaiCapKy.DANG_KY,
+                han_xu_ly__lt=bay_gio,
+            ).values_list("luot_trinh__trinh_ky_id", flat=True)
+        ) if ho_so_all else set()
+
+        ds_ban = to_chuc.danh_sach_ban()
+        ban_map = {
+            d.pk: {
+                "don_vi_id": d.pk,
+                "ten_don_vi": d.ten,
+                "tong": 0,
+                "nhap": 0,
+                "cho_ky": 0,
+                "qua_han": 0,
+                "hoan_thanh": 0,
+                "tu_choi": 0,
+                "huy": 0,
+                "ty_le_hoan_thanh": 0.0,
+            }
+            for d in ds_ban
+        }
+
+        theo_thang = [
+            {"thang": m, "tong": 0, "hoan_thanh": 0, "cho_ky": 0, "qua_han": 0, "tu_choi_huy": 0}
+            for m in range(1, 13)
+        ]
+        tong_quan = {
+            "tong": 0,
+            "nhap": 0,
+            "cho_ky": 0,
+            "qua_han": 0,
+            "hoan_thanh": 0,
+            "tu_choi": 0,
+            "huy": 0,
+            "ty_le_hoan_thanh": 0.0,
+        }
+
+        def _don_vi_cua_ho_so(h):
+            if h.don_vi_id and h.don_vi:
+                return h.don_vi_id, h.don_vi.ten
+            if h.quy_trinh.don_vi_ap_dung_id and h.quy_trinh.don_vi_ap_dung:
+                return h.quy_trinh.don_vi_ap_dung_id, h.quy_trinh.don_vi_ap_dung.ten
+            dv_tao = getattr(h.create_by, "don_vi", None) if co_don_vi_user else None
+            if dv_tao is not None:
+                return dv_tao.pk, dv_tao.ten
+            return None, None
+
+        for h in ho_so_all:
+            ngay_tao = timezone.localtime(h.created_at)
+            if ngay_tao.year != nam:
+                continue
+            dv_id, dv_ten = _don_vi_cua_ho_so(h)
+            la_qua_han = h.trang_thai == enums.TrangThaiYeuCau.CHO_KY and (
+                bool(h.han_chot and h.han_chot < bay_gio) or h.pk in ids_qua_han_cap
+            )
+
+            # Biểu đồ 12 tháng theo năm + Ban đang chọn (không cắt theo tháng để giữ đủ 12 cột so sánh)
+            if don_vi_loc is None or dv_id == don_vi_loc:
+                dong_thang = theo_thang[ngay_tao.month - 1]
+                dong_thang["tong"] += 1
+                if h.trang_thai == enums.TrangThaiYeuCau.HOAN_THANH:
+                    dong_thang["hoan_thanh"] += 1
+                elif h.trang_thai == enums.TrangThaiYeuCau.CHO_KY:
+                    if la_qua_han:
+                        dong_thang["qua_han"] += 1
+                    else:
+                        dong_thang["cho_ky"] += 1
+                elif h.trang_thai in (enums.TrangThaiYeuCau.TU_CHOI, enums.TrangThaiYeuCau.HUY):
+                    dong_thang["tu_choi_huy"] += 1
+
+            if thang is not None and ngay_tao.month != thang:
+                continue
+            if don_vi_loc is not None and dv_id != don_vi_loc:
+                continue
+
+            def _cong_chi_so(dich):
+                dich["tong"] += 1
+                if h.trang_thai == enums.TrangThaiYeuCau.NHAP:
+                    dich["nhap"] += 1
+                elif h.trang_thai == enums.TrangThaiYeuCau.CHO_KY:
+                    if la_qua_han:
+                        dich["qua_han"] += 1
+                    else:
+                        dich["cho_ky"] += 1
+                elif h.trang_thai == enums.TrangThaiYeuCau.HOAN_THANH:
+                    dich["hoan_thanh"] += 1
+                elif h.trang_thai == enums.TrangThaiYeuCau.TU_CHOI:
+                    dich["tu_choi"] += 1
+                elif h.trang_thai == enums.TrangThaiYeuCau.HUY:
+                    dich["huy"] += 1
+
+            _cong_chi_so(tong_quan)
+            khoa_ban = dv_id if dv_id is not None else 0
+            if khoa_ban not in ban_map:
+                ban_map[khoa_ban] = {
+                    "don_vi_id": dv_id,
+                    "ten_don_vi": dv_ten or "",
+                    "tong": 0,
+                    "nhap": 0,
+                    "cho_ky": 0,
+                    "qua_han": 0,
+                    "hoan_thanh": 0,
+                    "tu_choi": 0,
+                    "huy": 0,
+                    "ty_le_hoan_thanh": 0.0,
+                }
+            _cong_chi_so(ban_map[khoa_ban])
+
+        if tong_quan["tong"] > 0:
+            tong_quan["ty_le_hoan_thanh"] = round(tong_quan["hoan_thanh"] * 100.0 / tong_quan["tong"], 1)
+
+        danh_sach_theo_ban = []
+        for khoa_ban, muc in ban_map.items():
+            if don_vi_loc is not None and muc["don_vi_id"] != don_vi_loc:
+                continue
+            if khoa_ban == 0 and muc["tong"] == 0:
+                continue
+            if muc["tong"] > 0:
+                muc["ty_le_hoan_thanh"] = round(muc["hoan_thanh"] * 100.0 / muc["tong"], 1)
+            danh_sach_theo_ban.append(muc)
+        danh_sach_theo_ban.sort(key=lambda x: (-x["tong"], x["don_vi_id"] is None, x["ten_don_vi"]))
+
+        return Response({
+            "nam_chon": nam,
+            "thang_chon": thang,
+            "don_vi_chon": don_vi_loc,
+            "cac_nam": sorted(cac_nam_set, reverse=True),
+            "tong_quan": tong_quan,
+            "theo_thang": theo_thang,
+            "theo_ban": danh_sach_theo_ban,
+        })
+
+
 class ToiView(SigningAPIView):
     """GET /toi/: người dùng hiện tại và quyền Trình ký để UI ẩn/hiện thao tác (server vẫn kiểm từng thao tác)."""
 
@@ -964,8 +1312,11 @@ class ToiView(SigningAPIView):
         don_vi = to_chuc.don_vi_cua(u)
         return Response({
             "id": u.pk, "ten": to_chuc.ten_hien_thi(u), "don_vi_id": don_vi,
-            "quyen": {ma: co_quyen(u, ma) for ma in (XEM_TRINH_KY, TAO_TRINH_KY, GUI_TRINH_KY, KY_TRINH_KY,
-                                                     HUY_TRINH_KY, XEM_NHAT_KY, XEM_TAT_CA, QUAN_LY_QUY_TRINH)},
+            "quyen": {
+                **{ma: co_quyen(u, ma) for ma in (XEM_TRINH_KY, TAO_TRINH_KY, GUI_TRINH_KY, KY_TRINH_KY,
+                                                  HUY_TRINH_KY, XEM_NHAT_KY, XEM_TAT_CA, QUAN_LY_QUY_TRINH)},
+                "add_vanbandi": co_quyen_tao_van_ban_di(u),
+            },
             "la_quan_tri": to_chuc.la_quan_tri(u), "la_lanh_dao_don_vi": to_chuc.la_lanh_dao_don_vi(u, don_vi),
             "co_anh_chu_ky": to_chuc.co_anh_chu_ky(u),
             "da_dat_pin": SigningPinCredential.objects.filter(nguoi_dung=u).exists(),

@@ -34,6 +34,7 @@ class SigningProcess(models.Model):
     don_vi_ap_dung = models.ForeignKey(
         "organizations.DonVi", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    so_ngay_xu_ly = models.PositiveIntegerField(null=True, blank=True)
     cau_hinh_nhac_han = models.JSONField(null=True, blank=True)
     create_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+", db_column="nguoi_tao_id")
     created_at = models.DateTimeField(auto_now_add=True, db_default=DB_NOW)
@@ -95,7 +96,17 @@ class SigningProcessStepSigner(models.Model):
     chuc_vu = models.ForeignKey(
         "accounts.Position", null=True, blank=True, on_delete=models.PROTECT, related_name="+", db_index=False
     )
-    # Chỉ dùng khi cấu hình theo chức vụ; rỗng khi cấu hình theo tài khoản (#80 Phase 7)
+    # Tham chiếu auth_group qua db_constraint=False để giữ nguyên migration C1B của module authorization
+    nhom_quyen = models.ForeignKey(
+        "auth.Group",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_constraint=False,
+        db_index=False,
+    )
+    # Chỉ dùng khi cấu hình theo chức vụ hoặc nhóm quyền; rỗng khi cấu hình theo tài khoản (#80 Phase 7)
     pham_vi_chuc_vu = models.CharField(max_length=20, choices=enums.PhamViChucVu.choices, null=True, blank=True)
     vai_tro_ky = models.CharField(max_length=20, choices=enums.VaiTroKy.choices, db_default="KY_CHINH", default=enums.VaiTroKy.KY_CHINH)
     thu_tu = models.PositiveSmallIntegerField()
@@ -105,8 +116,9 @@ class SigningProcessStepSigner(models.Model):
         db_table = "signing_process_step_signer"
         constraints = [
             models.CheckConstraint(
-                condition=(Q(nguoi_ky__isnull=False) & Q(chuc_vu_id__isnull=True))
-                | (Q(nguoi_ky__isnull=True) & Q(chuc_vu_id__isnull=False)),
+                condition=(Q(nguoi_ky__isnull=False) & Q(chuc_vu_id__isnull=True) & Q(nhom_quyen_id__isnull=True))
+                | (Q(nguoi_ky__isnull=True) & Q(chuc_vu_id__isnull=False) & Q(nhom_quyen_id__isnull=True))
+                | (Q(nguoi_ky__isnull=True) & Q(chuc_vu_id__isnull=True) & Q(nhom_quyen_id__isnull=False)),
                 name="chk_signing_process_step_signer_mot_doi_tuong",
             ),
         ]
@@ -125,6 +137,9 @@ class SigningRequest(models.Model):
     ma_bam_tai_lieu = models.CharField(max_length=64, null=True, blank=True)
     quy_trinh = models.ForeignKey(SigningProcess, on_delete=models.PROTECT, related_name="+")
     phien_ban_quy_trinh = models.PositiveSmallIntegerField()
+    don_vi = models.ForeignKey(
+        "organizations.DonVi", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     # Trình lại sau từ chối tạo yêu cầu mới trỏ về yêu cầu bị từ chối (#80 Phase 7)
     ho_so_goc = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="trinh_lai_set")
     trang_thai = models.CharField(
@@ -243,6 +258,10 @@ class SigningRequestStepSigner(models.Model):
     chuc_vu = models.ForeignKey(
         "accounts.Position", null=True, blank=True, on_delete=models.SET_NULL, related_name="+", db_index=False
     )
+    cau_hinh_nguoi_ky = models.ForeignKey(
+        SigningProcessStepSigner, null=True, blank=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    la_nhom_dai_dien = models.BooleanField(db_default=False, default=False)
     ten_nguoi_ky = models.CharField(max_length=255)
     ten_chuc_vu = models.CharField(max_length=255, null=True, blank=True)
     vai_tro_ky = models.CharField(max_length=20, choices=enums.VaiTroKy.choices)
@@ -560,3 +579,44 @@ class SigningRightLock(models.Model):
 
     def __str__(self):
         return f"Khóa quyền ký của tài khoản {self.nguoi_bi_khoa_id} (đến {self.khoa_den or 'khi bật lại'})"
+
+
+class SigningComment(models.Model):
+    """Tin nhắn trao đổi (chat) trực tiếp trên hồ sơ trình ký — dùng chung ở chi tiết và danh sách."""
+
+    trinh_ky = models.ForeignKey(SigningRequest, on_delete=models.PROTECT, related_name="binh_luan_set")
+    nguoi_gui = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    noi_dung = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True, db_default=DB_NOW)
+
+    class Meta:
+        db_table = "signing_comment"
+        ordering = ["created_at", "id"]
+
+    def __str__(self):
+        return f"Bình luận #{self.id} hồ sơ #{self.trinh_ky_id}"
+
+
+class SigningReferenceFile(models.Model):
+    """Tài liệu tham khảo hoặc tài liệu liên quan đính kèm vào hồ sơ trình ký."""
+
+    trinh_ky = models.ForeignKey(SigningRequest, on_delete=models.PROTECT, related_name="tai_lieu_tham_khao_set")
+    ten_tep = models.CharField(max_length=255)
+    vi_tri_luu_tep = models.CharField(max_length=500)
+    loai_noi_dung = models.CharField(max_length=150, blank=True, db_default="", default="")
+    kich_thuoc = models.BigIntegerField()
+    ma_bam = models.CharField(max_length=64)
+    nguoi_tai_len = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True, db_default=DB_NOW)
+
+    class Meta:
+        db_table = "signing_reference_file"
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(ma_bam__regex=r"^[0-9a-f]{64}$"), name="chk_signing_ref_file_ma_bam_sha256"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.ten_tep} (hồ sơ #{self.trinh_ky_id})"

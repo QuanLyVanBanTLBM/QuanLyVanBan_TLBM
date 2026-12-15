@@ -432,22 +432,24 @@ class GuiTests(TrinhKyBase):
     def test_signer_by_position_zero_one_or_many_candidates(self):
         self.process = self.tao_quy_trinh("QTCV", [{"cap_ky": 1, "ten_cap_ky": "Trưởng phòng", "thu_tu": 1,
                                                    "nguoi_ky": [{"chuc_vu_id": self.position.pk, "thu_tu": 1}]}])
+        cau_hinh_id = self.process.cap_ky_set.get().nguoi_ky_set.get().pk
         tim = "signing.tich_hop.to_chuc.tim_ung_vien_theo_chuc_vu"
         pk = self.tao_nhap().data["id"]
         with mock.patch(tim, return_value=[]):
             r = self.gui(pk, khoa="a")
         self.assertEqual(r.data["fields"]["nguoi_ky"][0]["loai"], "khong_co_ung_vien")
         with mock.patch(tim, return_value=[self.ky1, self.ky2]):
-            r = self.gui(pk, khoa="b")
+            r = self.gui(pk, khoa="c", chon_nguoi_ky={str(cau_hinh_id): self.la.pk})  # ngoài danh sách
             self.assertEqual((r.status_code, r.data["code"]), (400, "can_chon_nguoi_ky"))
             van_de = r.data["fields"]["nguoi_ky"][0]
             self.assertEqual([u["id"] for u in van_de["ung_vien"]], [self.ky1.pk, self.ky2.pk])
-            r = self.gui(pk, khoa="c", chon_nguoi_ky={str(van_de["cau_hinh"]): self.la.pk})  # ngoài danh sách
-            self.assertEqual(r.data["code"], "can_chon_nguoi_ky")
-            r = self.gui(pk, khoa="d", chon_nguoi_ky={str(van_de["cau_hinh"]): self.ky2.pk})
+            # Không chọn người cụ thể: mọi người thuộc chức vụ đều được đưa vào danh sách được ký
+            r = self.gui(pk, khoa="d")
         self.assertEqual(r.status_code, 200, r.data)
-        self.assertEqual(r.data["luot_trinh"][0]["cap_ky"][0]["nguoi_ky"][0]["nguoi_ky"], self.ky2.pk)
-        self.assertEqual(r.data["luot_trinh"][0]["cap_ky"][0]["nguoi_ky"][0]["ten_nguoi_ky"], "phap_che")
+        self.assertEqual(
+            [n["nguoi_ky"] for n in r.data["luot_trinh"][0]["cap_ky"][0]["nguoi_ky"]],
+            [self.ky1.pk, self.ky2.pk],
+        )
 
     def test_same_person_twice_in_level_rejected(self):
         self.process = self.tao_quy_trinh("QTT", [{"cap_ky": 1, "ten_cap_ky": "C", "thu_tu": 1, "nguoi_ky": [
