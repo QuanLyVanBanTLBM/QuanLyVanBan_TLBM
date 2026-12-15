@@ -400,7 +400,10 @@ class TrinhKySerializer(serializers.ModelSerializer):
     def get_tien_trinh(self, obj):
         """Các cấp ký của lượt trình hiện hành cho thanh tiến trình; hồ sơ nháp chưa có lượt nên rỗng.
         Duyệt trên dữ liệu đã nạp trước (`TIEN_TRINH_NAP_TRUOC`) để không truy vấn thêm theo từng hồ sơ."""
-        luot = max(obj.luot_trinh_set.all(), key=lambda x: x.so_luot, default=None)
+        if "luot_trinh_set" in getattr(obj, "_prefetched_objects_cache", {}):
+            luot = max(obj.luot_trinh_set.all(), key=lambda x: x.so_luot, default=None)
+        else:  # nơi chưa nạp trước (chi tiết, tạo, gửi): nạp một lần các cấp và người ký của lượt mới nhất
+            luot = obj.luot_trinh_set.prefetch_related("cap_ky_set__nguoi_ky_set").order_by("-so_luot").first()
         if luot is None:
             return []
         return [{

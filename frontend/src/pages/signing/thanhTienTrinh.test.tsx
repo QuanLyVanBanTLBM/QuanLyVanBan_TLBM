@@ -107,6 +107,37 @@ describe('thanh tiến trình trên danh sách hồ sơ', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
+
+  it('chạm ra ngoài thì đóng khung, chạm vào khung thì giữ nguyên', async () => {
+    trongKhung(<DanhSachPage hop="tat_ca" />);
+    const cham = await chamCuaBang();
+    fireEvent.click(cham[0]);
+    fireEvent.pointerDown(screen.getByRole('tooltip'));
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('trên màn cảm ứng chạm lại vào chấm đang mở thì đóng, không bị mouseenter giả lập mở lại', async () => {
+    trongKhung(<DanhSachPage hop="tat_ca" />);
+    const cham = await chamCuaBang();
+    fireEvent.pointerDown(cham[1], { pointerType: 'touch' });
+    fireEvent.mouseEnter(cham[1]);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.click(cham[1]);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Trần Bình');
+    fireEvent.pointerDown(cham[1], { pointerType: 'touch' });
+    fireEvent.click(cham[1]);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('chữ số trong chấm dùng cỡ chữ chuẩn, không dùng cỡ pixel cứng', async () => {
+    trongKhung(<DanhSachPage hop="tat_ca" />);
+    const cham = await chamCuaBang();
+    const so = cham[2].querySelector('span') as HTMLElement;
+    expect(so).toHaveClass('text-xs');
+    expect(so.className).not.toMatch(/text-\[\d+px\]/);
+  });
 });
 
 describe('xem quy trình khi tạo hồ sơ', () => {

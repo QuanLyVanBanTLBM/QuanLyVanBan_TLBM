@@ -1,7 +1,8 @@
 """Thanh tiến trình ký: dữ liệu các cấp ký trên danh sách hồ sơ và chức vụ người ký khi xem trước quy trình."""
 
 from signing.models import SigningRequest
-from signing.serializers import TIEN_TRINH_NAP_TRUOC, TrinhKySerializer
+from signing.serializers import TIEN_TRINH_NAP_TRUOC, QuyTrinhSerializer, TrinhKySerializer
+from signing.views import _quy_trinh_xem_duoc
 
 from .helpers import cap_quyen, tao_chuc_vu
 from .test_trinh_ky_phase7 import BASE, TrinhKyBase
@@ -40,8 +41,24 @@ class TienTrinhDanhSachTests(TrinhKyBase):
             for h in ho_so:
                 self.assertEqual(len(serializer.get_tien_trinh(h)), 2)
 
+    def test_ho_so_chua_nap_truoc_chi_nap_mot_lan_theo_ba_truy_van(self):
+        pk = self.ho_so_da_gui()["id"]
+        ho_so = SigningRequest.objects.get(pk=pk)
+        with self.assertNumQueries(3):
+            tien_trinh = TrinhKySerializer().get_tien_trinh(ho_so)
+        self.assertEqual([c["cap_ky"] for c in tien_trinh], [1, 2])
+        self.assertEqual([n["ten_nguoi_ky"] for n in tien_trinh[0]["nguoi_ky"]], ["ke_toan", "phap_che"])
+
 
 class ChucVuNguoiKyQuyTrinhTests(TrinhKyBase):
+    def test_quy_trinh_doc_chi_tiet_khong_truy_van_le_theo_nguoi_ky(self):
+        cap_quyen(self.tao, "view_trinhky")
+        tao = type(self.tao).objects.get(pk=self.tao.pk)
+        quy_trinh = _quy_trinh_xem_duoc(tao).get(pk=self.process.pk)
+        # Còn đúng một truy vấn: đếm số hồ sơ của quy trình (`so_ho_so`); cấp ký và người ký đã nạp trước
+        with self.assertNumQueries(1):
+            self.assertTrue(QuyTrinhSerializer(quy_trinh).data["cap_ky"])
+
     def test_nguoi_ky_cu_the_co_chuc_vu_de_xem_truoc(self):
         self.ky1.chuc_vu = self.position
         self.ky1.save(update_fields=["chuc_vu"])

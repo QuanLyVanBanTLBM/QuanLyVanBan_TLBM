@@ -23,7 +23,7 @@ const RONG_KHUNG = 256;
 function Cham({ cap }: { cap: CapThanh }) {
   const { lop, bieuTuong } = KIEU[cap.trang_thai!];
   return (
-    <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${lop}`}>
+    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${lop}`}>
       {bieuTuong ? <i className={`fa-solid ${bieuTuong}`} aria-hidden="true" /> : cap.cap_ky}
     </span>
   );
@@ -49,6 +49,9 @@ function DanhSachNguoi({ cap }: { cap: CapThanh }) {
 function ChangGon({ cap }: { cap: CapThanh }) {
   const { t } = useSigningT();
   const nut = useRef<HTMLButtonElement>(null);
+  const khungRef = useRef<HTMLDivElement>(null);
+  // Lần tương tác gần nhất là chạm: bỏ qua mouseenter/mouseleave giả lập, để bấm vào chấm bật/tắt khung
+  const bangCham = useRef(false);
   const id = useId();
   const [viTri, setViTri] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const tieuDe = t('thanh.cap', { so: cap.cap_ky, ten: cap.ten_cap_ky });
@@ -69,13 +72,21 @@ function ChangGon({ cap }: { cap: CapThanh }) {
     if (!viTri) return undefined;
     const dongKhi = () => setViTri(null);
     const phim = (e: KeyboardEvent) => { if (e.key === 'Escape') dongKhi(); };
+    // Chạm hoặc bấm ra ngoài chấm và khung thông tin thì đóng (màn cảm ứng không có mouseleave)
+    const ngoai = (e: PointerEvent) => {
+      const dich = e.target as Node | null;
+      if (dich && (nut.current?.contains(dich) || khungRef.current?.contains(dich))) return;
+      dongKhi();
+    };
     window.addEventListener('scroll', dongKhi, true);
     window.addEventListener('resize', dongKhi);
     window.addEventListener('keydown', phim);
+    document.addEventListener('pointerdown', ngoai, true);
     return () => {
       window.removeEventListener('scroll', dongKhi, true);
       window.removeEventListener('resize', dongKhi);
       window.removeEventListener('keydown', phim);
+      document.removeEventListener('pointerdown', ngoai, true);
     };
   }, [viTri]);
 
@@ -87,12 +98,16 @@ function ChangGon({ cap }: { cap: CapThanh }) {
       <button ref={nut} type="button" aria-label={nhan} aria-describedby={viTri ? id : undefined}
         aria-current={cap.trang_thai === 'dang' ? 'step' : undefined}
         className="flex h-11 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full lg:h-7 lg:w-6"
-        onMouseEnter={mo} onMouseLeave={dong} onFocus={mo} onBlur={dong}
-        onClick={(e) => { chan(e); mo(); }}>
+        onPointerDown={(e) => { bangCham.current = e.pointerType === 'touch'; }}
+        onKeyDown={() => { bangCham.current = false; }}
+        onMouseEnter={() => { if (!bangCham.current) mo(); }}
+        onMouseLeave={() => { if (!bangCham.current) dong(); }}
+        onFocus={() => { if (!bangCham.current) mo(); }} onBlur={dong}
+        onClick={(e) => { chan(e); if (bangCham.current && viTri) dong(); else mo(); }}>
         <Cham cap={cap} />
       </button>
       {viTri && createPortal(
-        <div role="tooltip" id={id} onClick={chan} style={{ ...viTri, width: RONG_KHUNG }}
+        <div ref={khungRef} role="tooltip" id={id} onClick={chan} style={{ ...viTri, width: RONG_KHUNG }}
           className="fixed z-50 space-y-1.5 rounded-lg border border-border-subtle bg-surface p-3 text-left shadow-lg">
           <div className="text-xs font-bold text-main break-words">{tieuDe}</div>
           <div className="text-xs font-semibold text-secondary">{t(`thanh.trangThai.${cap.trang_thai}`)}</div>

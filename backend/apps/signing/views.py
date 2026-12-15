@@ -74,7 +74,8 @@ def _ip(request):
 def _quy_trinh_xem_duoc(user):
     if not (co_quyen(user, XEM_TRINH_KY) or co_quyen(user, QUAN_LY_QUY_TRINH)):
         yeu_cau_quyen(user, XEM_TRINH_KY)
-    return process_service.quy_trinh_xem_duoc(user).select_related("don_vi_ap_dung")
+    return (process_service.quy_trinh_xem_duoc(user).select_related("don_vi_ap_dung")
+            .prefetch_related("cap_ky_set__nguoi_ky_set__nguoi_ky__chuc_vu", "cap_ky_set__nguoi_ky_set__chuc_vu"))
 
 
 class QuyTrinhListCreateView(SigningAPIView):
@@ -83,8 +84,6 @@ class QuyTrinhListCreateView(SigningAPIView):
         trang_thai = request.query_params.get("trang_thai", "").replace("\x00", "")
         if trang_thai:
             queryset = queryset.filter(trang_thai=trang_thai)
-        queryset = queryset.prefetch_related(
-            "cap_ky_set__nguoi_ky_set__nguoi_ky__chuc_vu", "cap_ky_set__nguoi_ky_set__chuc_vu")
         return Response(QuyTrinhSerializer(queryset, many=True).data)
 
     def post(self, request):
