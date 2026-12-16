@@ -8,12 +8,14 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card } from '@components/common';
 import { DangTai, HopThoai, LoiTai, OChonTep, ThongBao, TruongNhap } from '@components/signing/ChungUI';
+import ThanhTienTrinh from '@components/signing/ThanhTienTrinh';
 import XemPdf, { type KhungHienThi } from '@components/signing/XemPdf';
 import { docLoi, signingApi } from '@lib/signing/api';
 import { GIOI_HAN, hanChotDaQua, kiemTraTepPdf, LOP_O_NHAP, moTaVanBan, tenNguoiKyCauHinh } from '@lib/signing/dinhDang';
 import { kiemTraPdfCoMatKhau } from '@lib/signing/pdf';
 import { coQuyen, useKhoaChongTrung, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
+import { capTuQuyTrinh } from '@lib/signing/tienTrinh';
 import type { HoSoChiTiet, QuyTrinh, VanBanDi, ViTriKy } from '@lib/signing/types';
 import { KHUNG_MAC_DINH, khungTuDiemBam, soKhung } from '@lib/signing/viTri';
 
@@ -56,6 +58,8 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
   // Người tạo chỉ chọn quy trình công ty hoặc quy trình phòng ban của đơn vị mình (server kiểm lại)
   const dungDuoc = (quyTrinh.duLieu || []).filter(
     (p) => p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id));
+
+  const quyTrinhChon = dungDuoc.find((p) => String(p.id) === qtId);
 
   const tepPdf = (chiTietVanBan.duLieu?.attachments || []).filter(
     (item) => !item.is_deleted && item.name.toLowerCase().endsWith('.pdf'),
@@ -302,6 +306,12 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
               ))}
             </select>
           </TruongNhap>
+          {quyTrinhChon && (
+            <section className="rounded-lg border border-border-subtle p-3" aria-label={t('thanh.xemTruoc')}>
+              <h3 className="mb-2 text-sm font-semibold text-main">{t('thanh.xemTruoc')}</h3>
+              <ThanhTienTrinh cap={capTuQuyTrinh(quyTrinhChon, t)} dayDu />
+            </section>
+          )}
           {quyTrinh.duLieu && dungDuoc.length === 0 && (
             <ThongBao loai="canh_bao">
               {t('tao.khongCoQuyTrinh')}{' '}

@@ -35,7 +35,7 @@ from .serializers import (
     GuiTrinhKySerializer, HuyTrinhKySerializer,
     KhoaQuyenKySerializer, KySerializer, LienKetVanBanDiSerializer, PinOtpHuySerializer, PinOtpYeuCauSerializer,
     PinOtpXacNhanSerializer, QuyTrinhInputSerializer, QuyTrinhSerializer, TrinhKyChiTietSerializer,
-    TrinhKySerializer, TrinhKySuaSerializer, ThayNguoiKySerializer, TrinhKyTaoSerializer, TrinhLaiSerializer,
+    TIEN_TRINH_NAP_TRUOC, TrinhKySerializer, TrinhKySuaSerializer, ThayNguoiKySerializer, TrinhKyTaoSerializer, TrinhLaiSerializer,
     TinNhanInputSerializer, TinNhanSerializer, TuChoiSerializer, YeuCauSuaSerializer, YeuCauSuaThreadSerializer,
 )
 from .services import bang_chung as bang_chung_service
@@ -74,7 +74,8 @@ def _ip(request):
 def _quy_trinh_xem_duoc(user):
     if not (co_quyen(user, XEM_TRINH_KY) or co_quyen(user, QUAN_LY_QUY_TRINH)):
         yeu_cau_quyen(user, XEM_TRINH_KY)
-    return process_service.quy_trinh_xem_duoc(user).select_related("don_vi_ap_dung")
+    return (process_service.quy_trinh_xem_duoc(user).select_related("don_vi_ap_dung")
+            .prefetch_related("cap_ky_set__nguoi_ky_set__nguoi_ky__chuc_vu", "cap_ky_set__nguoi_ky_set__chuc_vu"))
 
 
 class QuyTrinhListCreateView(SigningAPIView):
@@ -352,7 +353,8 @@ class TrinhKyListCreateView(SigningAPIView):
 
     def get(self, request):
         queryset = _loc_ho_so(_ho_so_theo_hop(request), request.query_params)
-        queryset = queryset.select_related("quy_trinh").order_by("-created_at", "-pk")
+        queryset = (queryset.select_related("quy_trinh").prefetch_related(TIEN_TRINH_NAP_TRUOC)
+                    .order_by("-created_at", "-pk"))
         trang = TrangHoSo()
         ho_so = trang.paginate_queryset(queryset, request, view=self)
         return trang.get_paginated_response(TrinhKySerializer(ho_so, many=True).data)

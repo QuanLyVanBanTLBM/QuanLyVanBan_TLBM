@@ -625,5 +625,19 @@
     "thuNho": "Zoom out",
     "datLaiViTri": "Reset",
     "huongDanCat": "Drag to move, scroll or pinch to zoom."
+  },
+  "thanh": {
+    "nhan": "Signing progress",
+    "cap": "Level {so}: {ten}",
+    "chuaCoNguoi": "No signer yet",
+    "xemTruoc": "Selected signing workflow",
+    "trangThai": {
+      "xong": "Done",
+      "dang": "Signing",
+      "cho": "Not yet open",
+      "tu_choi": "Rejected",
+      "tra_sua": "Returned for changes",
+      "huy": "Stopped"
+    }
   }
 }
