@@ -546,9 +546,7 @@
     "ghi_chu_ky": "Ghi chú ký"
   },
   "quanTri": {
-    "kyBangOtp": "Xác nhận ký bằng OTP",
-    "kyBangOtpMoTa": "Bật để gửi mã qua SMS đến số điện thoại đã lưu. Tắt để dùng PIN ký. Thay đổi được lưu ngay.",
-    "daLuuOtpKy": "Đã lưu phương thức xác nhận ký.",
+    "kyBangOtp": "Cho phép cá nhân này ký bằng OTP thay vì PIN",
     "capNhatSoNhanOtpKy": "Dùng số điện thoại mới để nhận OTP",
     "tieuDe": "Quản lý quyền ký",
     "moTa": "Xem trạng thái PIN và quyền ký của tài khoản; khóa tạm thời hoặc bật lại quyền ký. Mọi thao tác được ghi nhật ký.",

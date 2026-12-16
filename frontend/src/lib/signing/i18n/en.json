@@ -546,9 +546,7 @@
     "ghi_chu_ky": "Signature note"
   },
   "quanTri": {
-    "kyBangOtp": "Verify signatures with a one-time code",
-    "kyBangOtpMoTa": "When on, a code is sent by SMS to the saved phone number. When off, use the signing PIN. Changes save immediately.",
-    "daLuuOtpKy": "Signing verification method saved.",
+    "kyBangOtp": "Allow this person to sign with OTP instead of PIN",
     "capNhatSoNhanOtpKy": "Use the new phone number for signing codes",
     "tieuDe": "Signing access management",
     "moTa": "View account PIN and signing access status; temporarily lock or restore signing access. All actions are logged.",

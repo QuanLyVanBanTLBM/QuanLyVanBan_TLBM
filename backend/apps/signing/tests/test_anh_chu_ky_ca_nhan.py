@@ -49,6 +49,12 @@ class AnhChuKyCaNhanApiTests(TrinhKyBase):
         self.assertTrue(res.data["co_anh"])
         self.assertTrue(res.data["ma_bam"])
         self.assertEqual(res.data["dung_luong_bytes"], len(png))
+        self.assertEqual(res.data["url"], "/api/v1/signing/anh-chu-ky-ca-nhan/tep/")
+
+        # Kiểm tra GET metadata
+        meta_res = self.client_u.get(f"{BASE}/")
+        self.assertEqual(meta_res.status_code, 200)
+        self.assertEqual(meta_res.data["url"], "/api/v1/signing/anh-chu-ky-ca-nhan/tep/")
 
         # Kiểm tra database
         sig = SigningUserSignature.objects.filter(nguoi_dung=self.u).first()

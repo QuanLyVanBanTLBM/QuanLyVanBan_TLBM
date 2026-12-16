@@ -272,10 +272,10 @@ describe('EmployeesPage Component (Issue #24)', () => {
     });
   });
 
-  it('lets an administrator switch signing verification for the selected employee', async () => {
+  it('lets an administrator switch signing verification only when saving the employee form', async () => {
     mockedApiClient.patch
-      .mockResolvedValueOnce({ bat: true, can_xac_nhan_sdt: false })
-      .mockResolvedValueOnce({ bat: false, can_xac_nhan_sdt: false });
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ bat: true, can_xac_nhan_sdt: false });
     render(
       <MemoryRouter>
         <EmployeesPage />
@@ -284,16 +284,101 @@ describe('EmployeesPage Component (Issue #24)', () => {
 
     await screen.findByText('Nguyễn Văn Bình');
     fireEvent.click((await screen.findAllByTitle('Chỉnh sửa'))[0]);
-    const toggle = screen.getByRole('switch', { name: 'Xác nhận ký bằng OTP' });
-    const endpoint = '/api/v1/signing/quan-tri/nguoi-dung/1/otp-ky/';
+    const toggle = screen.getByRole('switch', { name: 'Cho phép cá nhân này ký bằng OTP thay vì PIN' });
+    const otpEndpoint = '/api/v1/signing/quan-tri/nguoi-dung/1/otp-ky/';
     await waitFor(() => expect(toggle).toBeEnabled());
     expect(toggle).not.toBeChecked();
+
     fireEvent.click(toggle);
-    await waitFor(() => expect(toggle).toBeChecked());
-    expect(mockedApiClient.patch).toHaveBeenCalledWith(endpoint, { bat: true });
+    expect(toggle).toBeChecked();
+    expect(mockedApiClient.patch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() => {
+      expect(mockedApiClient.patch).toHaveBeenNthCalledWith(
+        1,
+        '/api/accounts/employees/1/',
+        expect.objectContaining({ sdt: '0912345678' }),
+      );
+      expect(mockedApiClient.patch).toHaveBeenNthCalledWith(2, otpEndpoint, { bat: true });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Chỉnh Sửa Hồ Sơ Nhân Viên')).not.toBeInTheDocument();
+    });
+  });
+
+  it('re-syncs OTP signing phone number when an admin updates sdt on an OTP-enabled account', async () => {
+    mockedApiClient.get.mockResolvedValueOnce({ bat: true, can_xac_nhan_sdt: false });
+    mockedApiClient.patch
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ bat: true, can_xac_nhan_sdt: false });
+    const { container } = render(
+      <MemoryRouter>
+        <EmployeesPage />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Nguyễn Văn Bình');
+    fireEvent.click((await screen.findAllByTitle('Chỉnh sửa'))[0]);
+    const toggle = screen.getByRole('switch', { name: 'Cho phép cá nhân này ký bằng OTP thay vì PIN' });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).toBeChecked();
+
+    fireEvent.change(container.querySelector('input[name="sdt"]')!, { target: { value: '0988888777' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+    await waitFor(() => {
+      expect(mockedApiClient.patch).toHaveBeenNthCalledWith(
+        1,
+        '/api/accounts/employees/1/',
+        expect.objectContaining({ sdt: '0988888777' }),
+      );
+      expect(mockedApiClient.patch).toHaveBeenNthCalledWith(
+        2,
+        '/api/v1/signing/quan-tri/nguoi-dung/1/otp-ky/',
+        { bat: true },
+      );
+    });
+  });
+
+  it('blocks saving OTP signing when phone number is empty, then saves both once phone is entered', async () => {
+    mockedApiClient.patch
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ bat: true, can_xac_nhan_sdt: false });
+    const { container } = render(
+      <MemoryRouter>
+        <EmployeesPage />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Nguyễn Văn Bình');
+    fireEvent.click((await screen.findAllByTitle('Chỉnh sửa'))[0]);
+    const toggle = screen.getByRole('switch', { name: 'Cho phép cá nhân này ký bằng OTP thay vì PIN' });
+    await waitFor(() => expect(toggle).toBeEnabled());
+
+    const phoneInput = container.querySelector<HTMLInputElement>('input[name="sdt"]')!;
+    fireEvent.change(phoneInput, { target: { value: '' } });
     fireEvent.click(toggle);
-    await waitFor(() => expect(toggle).not.toBeChecked());
-    expect(mockedApiClient.patch).toHaveBeenCalledWith(endpoint, { bat: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+    expect(await screen.findByText('Hãy lưu số điện thoại của tài khoản trước khi bật OTP ký.')).toBeInTheDocument();
+    expect(mockedApiClient.patch).not.toHaveBeenCalled();
+
+    fireEvent.change(phoneInput, { target: { value: '0911222333' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+    await waitFor(() => {
+      expect(mockedApiClient.patch).toHaveBeenNthCalledWith(
+        1,
+        '/api/accounts/employees/1/',
+        expect.objectContaining({ sdt: '0911222333' }),
+      );
+      expect(mockedApiClient.patch).toHaveBeenNthCalledWith(
+        2,
+        '/api/v1/signing/quan-tri/nguoi-dung/1/otp-ky/',
+        { bat: true },
+      );
+    });
   });
 
   it('requires a password reset reason and sends it with an admin reset request', async () => {

@@ -1017,7 +1017,7 @@ class AnhChuKyCaNhanView(SigningAPIView):
             "co_anh": True,
             "ma_bam": sig.ma_bam,
             "dung_luong_bytes": sig.dung_luong_bytes,
-            "url": "/api/signing/anh-chu-ky-ca-nhan/tep/",
+            "url": "/api/v1/signing/anh-chu-ky-ca-nhan/tep/",
             "updated_at": sig.updated_at,
         })
 
@@ -1091,7 +1091,7 @@ class AnhChuKyCaNhanView(SigningAPIView):
             "co_anh": True,
             "ma_bam": sig.ma_bam,
             "dung_luong_bytes": sig.dung_luong_bytes,
-            "url": "/api/signing/anh-chu-ky-ca-nhan/tep/",
+            "url": "/api/v1/signing/anh-chu-ky-ca-nhan/tep/",
             "updated_at": sig.updated_at,
         }, status=status.HTTP_200_OK)
 

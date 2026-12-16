@@ -13,7 +13,7 @@ import { useSigningT } from '@lib/signing/i18n';
 import type { HoSoChiTiet, LuotTrinh } from '@lib/signing/types';
 import { HopThoai, ThongBao, TruongNhap } from './ChungUI';
 
-const URL_ANH_CHU_KY = '/api/signing/anh-chu-ky-ca-nhan/tep/';
+const URL_ANH_CHU_KY = '/api/v1/signing/anh-chu-ky-ca-nhan/tep/';
 
 type NguoiKy = { id: number; co_anh_chu_ky?: boolean } | null;
 

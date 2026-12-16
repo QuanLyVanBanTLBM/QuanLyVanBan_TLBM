@@ -6,7 +6,7 @@ import { Unit } from '@app-types/organization';
 import { Button } from '@components/common/Button';
 import { Badge } from '@components/common/Badge';
 import { Select } from '@components/common/Select';
-import { CauHinhOtpKy } from '@components/signing/CauHinhOtpKy';
+import { CauHinhOtpKy, CauHinhOtpKyHandle } from '@components/signing/CauHinhOtpKy';
 import { ApiError } from '@lib/apiClient';
 import { isValidEmployeePhone } from '../employeeContactRules';
 import { EMPTY_INTRO, NewStaffIntro, toIntroFormData, validateIntro } from '../newStaffIntro';
@@ -88,6 +88,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
 }) => {
   const { t, currentLang } = useTranslation();
   const formRef = useRef<HTMLFormElement>(null);
+  const otpKyRef = useRef<CauHinhOtpKyHandle>(null);
   const birthdayDateInputRef = useRef<HTMLInputElement>(null);
   const birthdayDateButtonRef = useRef<HTMLButtonElement>(null);
   const isSelfEditOnly = Boolean(initialData && !isAdmin);
@@ -231,6 +232,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
   const [confirmResetTwoFactor, setConfirmResetTwoFactor] = useState(false);
   const [isResettingTwoFactor, setIsResettingTwoFactor] = useState(false);
   const [twofaError, setTwofaError] = useState<string | null>(null);
+  const [isSavingOtpKy, setIsSavingOtpKy] = useState(false);
 
   const getPasswordErrorText = (key: string): string => {
     const translated = t(key);
@@ -474,6 +476,11 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
       return;
     }
 
+    if (initialData?.is_active && isAdmin && otpKyRef.current && !otpKyRef.current.kiemTraTruocKhiLuu(formData.sdt)) {
+      formRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
 
     try {
       let payload: EmployeeCreatePayload | EmployeeUpdatePayload;
@@ -570,7 +577,23 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
         }
       }
 
-      const res = wantsIntro ? await onSubmit(payload, { keepOpen: true }) : await onSubmit(payload);
+      const sdtChanged = Boolean(initialData && formData.sdt.trim() !== (initialData.sdt || '').trim());
+      const needsOtpSync = Boolean(initialData?.is_active && isAdmin && otpKyRef.current?.canLuu(sdtChanged));
+
+      const res = (wantsIntro || needsOtpSync)
+        ? await onSubmit(payload, { keepOpen: true })
+        : await onSubmit(payload);
+      if (needsOtpSync && otpKyRef.current) {
+        setIsSavingOtpKy(true);
+        try {
+          const otpSaved = await otpKyRef.current.luu();
+          if (!otpSaved) return;
+        } finally {
+          setIsSavingOtpKy(false);
+        }
+        onClose();
+        return;
+      }
       if (wantsIntro && res && res.id) {
         const sent = await sendIntroduction(res.id);
         if (res.temporary_password) setCreatedPassword(res.temporary_password);
@@ -650,7 +673,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-backdrop backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-backdrop backdrop-blur-sm animate-fade-in">
       <div className="bg-surface border border-border rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-scale-up">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-surface-elevated">
@@ -764,7 +787,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
               </div>
             )}
 
-            {initialData?.is_active && isAdmin && <CauHinhOtpKy nguoiDungId={initialData.id} />}
+            {initialData?.is_active && isAdmin && <CauHinhOtpKy ref={otpKyRef} nguoiDungId={initialData.id} />}
             {initialData && isAdmin && onChangePassword && (
               <section className="p-3 bg-surface-elevated border border-border rounded-lg space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -1468,10 +1491,10 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
                   <NewStaffRecipientsInput value={intro} onChange={setIntro} disabled={!sendIntro} units={units} />
                 </div>
               )}
-              <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
+              <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading || isSavingOtpKy}>
                 {t('employees.actions.cancel')}
               </Button>
-              <Button type="submit" variant="primary" isLoading={isLoading || isSendingIntro}>
+              <Button type="submit" variant="primary" isLoading={isLoading || isSendingIntro || isSavingOtpKy}>
                 {initialData ? t('employees.actions.save') : t('employees.actions.create')}
               </Button>
             </div>
