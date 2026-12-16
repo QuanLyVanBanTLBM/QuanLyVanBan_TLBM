@@ -59,7 +59,7 @@ export default function ConfirmDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4" role="presentation">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-backdrop p-4" role="presentation">
       <div
         ref={dialogRef}
         tabIndex={-1}

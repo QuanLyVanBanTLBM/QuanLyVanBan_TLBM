@@ -75,7 +75,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="meeting-detail-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-backdrop backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-backdrop backdrop-blur-sm animate-fadeIn"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();

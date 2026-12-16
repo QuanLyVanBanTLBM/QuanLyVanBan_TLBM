@@ -231,7 +231,8 @@ export default function DocumentTypesPage() {
 
 
   return (
-    <section className="space-y-5" aria-labelledby="document-types-title">
+    <>
+      <section className="space-y-5" aria-labelledby="document-types-title">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <button
@@ -449,6 +450,7 @@ export default function DocumentTypesPage() {
           </>
         )}
       </Card>
+      </section>
       {editing !== undefined && <RecordModal open mode="documentType" value={editing} isLoading={isSaving}
         error={saveError} onClose={closeEditor} onSubmit={(payload) => void handleSave(payload)}
         dossierOptions={!editing && !dossierId ? dossierOptions : undefined}
@@ -459,6 +461,6 @@ export default function DocumentTypesPage() {
         onConfirm={() => void handleDelete()} />
       {selectedCategory && <DocumentDestinationDialog key={`${dossierId}:${selectedCategory.id}`} category={selectedCategory} dossierId={dossierId || undefined}
         onClose={closeDestination} onNavigate={(destination) => navigate(destination)} />}
-    </section>
+    </>
   );
 }

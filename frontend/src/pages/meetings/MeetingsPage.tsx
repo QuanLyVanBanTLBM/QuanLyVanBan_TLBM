@@ -409,32 +409,9 @@ export const MeetingsPage: React.FC = () => {
   const completedInDay = bookings.filter((b) => b.trang_thai === 'COMPLETED').length;
 
   return (
-    <div className="space-y-6 pb-8 min-h-[calc(100vh-220px)]">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed top-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl text-sm font-semibold transition-all transform animate-fadeIn ${toastMessage.type === 'success'
-              ? 'bg-success text-white border border-success-hover'
-              : 'bg-danger text-white border border-danger-hover'
-            }`}
-        >
-          <i
-            className={`fa-solid ${toastMessage.type === 'success' ? 'fa-circle-check text-lg' : 'fa-circle-exclamation text-lg'
-              }`}
-          />
-          <span>{toastMessage.text}</span>
-          <button
-            onClick={() => setToastMessage(null)}
-            className="ml-2 hover:opacity-80 transition-opacity"
-          >
-            <i className="fa-solid fa-xmark text-sm" />
-          </button>
-        </div>
-      )}
-
-      {/* Header Bar */}
+    <>
+      <div className="space-y-6 pb-8 min-h-[calc(100vh-220px)]">
+        {/* Header Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-surface p-6 rounded-2xl border border-border-subtle shadow-sm">
         <div>
           <div className="flex items-center gap-3">
@@ -1248,6 +1225,31 @@ export const MeetingsPage: React.FC = () => {
           )}
         </div>
       )}
+      </div>
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed top-6 left-1/2 -translate-x-1/2 z-[10000] flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl text-sm font-semibold transition-all transform animate-fadeIn ${toastMessage.type === 'success'
+              ? 'bg-success text-white border border-success-hover'
+              : 'bg-danger text-white border border-danger-hover'
+            }`}
+        >
+          <i
+            className={`fa-solid ${toastMessage.type === 'success' ? 'fa-circle-check text-lg' : 'fa-circle-exclamation text-lg'
+              }`}
+          />
+          <span>{toastMessage.text}</span>
+          <button
+            onClick={() => setToastMessage(null)}
+            className="ml-2 hover:opacity-80 transition-opacity"
+          >
+            <i className="fa-solid fa-xmark text-sm" />
+          </button>
+        </div>
+      )}
 
       {/* Modal Đặt lịch */}
       <BookingModal
@@ -1314,7 +1316,7 @@ export const MeetingsPage: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="cancel-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-backdrop backdrop-blur-sm animate-fadeIn"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-backdrop backdrop-blur-sm animate-fadeIn"
         >
           <div className="bg-surface border border-border-subtle rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-3 text-danger">
@@ -1374,7 +1376,7 @@ export const MeetingsPage: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-room-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-backdrop backdrop-blur-sm animate-fadeIn"
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-backdrop backdrop-blur-sm animate-fadeIn"
         >
           <div className="bg-surface border border-border-subtle rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-3 text-danger">
@@ -1418,7 +1420,7 @@ export const MeetingsPage: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };
 
