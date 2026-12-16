@@ -2,14 +2,15 @@ import re
 
 from django.utils import timezone
 from django.contrib.auth import get_user_model
+from organizations.models import DonVi
 from rest_framework import serializers
 
 from . import enums
 from .errors import SigningError
 from .models import (
-    SigningAttempt, SigningAuditLog, SigningChangeMessage, SigningChangeThread,
-    SigningProcess, SigningProcessStep, SigningProcessStepSigner, SigningRequest, SigningRequestStep,
-    SigningRequestStepSigner,
+    SigningAttempt, SigningAuditLog, SigningChangeMessage, SigningChangeThread, SigningComment,
+    SigningProcess, SigningProcessStep, SigningProcessStepSigner, SigningReferenceFile, SigningRequest,
+    SigningRequestStep, SigningRequestStepSigner,
 )
 from .services import quyen_ky as quyen_ky_service
 from .services import thay_nguoi_ky as thay_nguoi_ky_service
@@ -24,6 +25,7 @@ MAX_LY_DO = 2000
 MAX_TIN_NHAN = 2000
 MA_QUY_TRINH = re.compile(r"[A-Za-z0-9_.\-]+")
 MAX_SO_GIO_XU_LY = 24 * 365  # một năm; lớn hơn thì tràn cột integer hoặc vượt phạm vi ngày giờ
+MAX_SO_NGAY_XU_LY = 365
 
 
 # ── Đầu vào: quy trình ───────────────────────────────────────────────────────
@@ -35,7 +37,11 @@ class NguoiKyInputSerializer(serializers.Serializer):
         queryset=get_user_model().objects.filter(is_active=True), required=False, allow_null=True
     )
     chuc_vu_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    nhom_quyen_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
     pham_vi_chuc_vu = serializers.ChoiceField(choices=enums.PhamViChucVu.choices, required=False, allow_null=True)
+    vai_tro_ky = serializers.ChoiceField(
+        choices=enums.VaiTroKy.choices, required=False, default=enums.VaiTroKy.KY_CHINH
+    )
 
 
 class CapKyInputSerializer(serializers.Serializer):
@@ -48,10 +54,15 @@ class CapKyInputSerializer(serializers.Serializer):
     nguoi_ky = NguoiKyInputSerializer(many=True, required=False)
 
     def validate_nguoi_ky(self, danh_sach):
-        """Một người (hoặc một chức vụ cùng phạm vi) chỉ xuất hiện một lần trong cấp: trùng thì hồ sơ không gửi được."""
+        """Một người (hoặc một chức vụ/nhóm quyền cùng phạm vi) chỉ xuất hiện một lần trong cấp: trùng thì hồ sơ không gửi được."""
         da_co = set()
         for n in danh_sach:
-            khoa = (("nguoi", n["nguoi_ky"].pk) if n.get("nguoi_ky") else ("chuc_vu", n.get("chuc_vu_id"), n.get("pham_vi_chuc_vu")))
+            if n.get("nguoi_ky"):
+                khoa = ("nguoi", n["nguoi_ky"].pk)
+            elif n.get("nhom_quyen_id") is not None:
+                khoa = ("nhom_quyen", n.get("nhom_quyen_id"), n.get("pham_vi_chuc_vu") or enums.PhamViChucVu.TOAN_CO_QUAN)
+            else:
+                khoa = ("chuc_vu", n.get("chuc_vu_id"), n.get("pham_vi_chuc_vu") or enums.PhamViChucVu.DON_VI_NGUOI_TAO)
             if khoa in da_co:
                 raise SigningError(code="nguoi_ky_trung_trong_cap", detail="Người ký bị trùng trong cùng một cấp.")
             da_co.add(khoa)
@@ -64,6 +75,7 @@ class QuyTrinhInputSerializer(serializers.Serializer):
     mo_ta = serializers.CharField(max_length=MAX_GHI_CHU, required=False, allow_blank=True, default="")
     pham_vi = serializers.ChoiceField(choices=enums.PhamViQuyTrinh.choices)
     don_vi_ap_dung_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    so_ngay_xu_ly = serializers.IntegerField(min_value=1, max_value=MAX_SO_NGAY_XU_LY, required=False, allow_null=True)
     cau_hinh_nhac_han = serializers.JSONField(required=False, allow_null=True)
     cap_ky = CapKyInputSerializer(many=True, required=False)
 
@@ -81,15 +93,18 @@ class NguoiKyCauHinhSerializer(serializers.ModelSerializer):
     ten_nguoi_ky = serializers.SerializerMethodField()
     # Tên chức vụ theo Danh mục chức vụ của phân hệ CBNV (FK accounts_position)
     ten_chuc_vu = serializers.CharField(source="chuc_vu.name", read_only=True, default=None)
+    ten_nhom_quyen = serializers.CharField(source="nhom_quyen.name", read_only=True, default=None)
     chuc_vu_nguoi_ky = serializers.SerializerMethodField()
 
     class Meta:
         model = SigningProcessStepSigner
-        fields = ["id", "nguoi_ky", "ten_nguoi_ky", "chuc_vu_id", "ten_chuc_vu", "chuc_vu_nguoi_ky",
-                  "pham_vi_chuc_vu", "vai_tro_ky", "thu_tu"]
+        fields = [
+            "id", "nguoi_ky", "ten_nguoi_ky", "chuc_vu_id", "ten_chuc_vu", "chuc_vu_nguoi_ky",
+            "nhom_quyen_id", "ten_nhom_quyen", "pham_vi_chuc_vu", "vai_tro_ky", "thu_tu",
+        ]
 
     def get_chuc_vu_nguoi_ky(self, obj):
-        """Chức vụ hiện giữ của người ký cụ thể, để xem trước quy trình; rỗng khi cấu hình theo chức vụ."""
+        """Chức vụ hiện giữ của người ký cụ thể, để xem trước quy trình; rỗng khi cấu hình theo chức vụ/nhóm quyền."""
         return (to_chuc.ten_chuc_vu(obj.nguoi_ky) or None) if obj.nguoi_ky_id else None
 
     def get_ten_nguoi_ky(self, obj):
@@ -114,7 +129,7 @@ class QuyTrinhSerializer(serializers.ModelSerializer):
     class Meta:
         model = SigningProcess
         fields = ["id", "ma_quy_trinh", "ten_quy_trinh", "mo_ta", "phien_ban", "trang_thai", "pham_vi",
-                  "don_vi_ap_dung_id", "ten_don_vi_ap_dung", "cau_hinh_nhac_han", "create_by", "created_at",
+                  "don_vi_ap_dung_id", "ten_don_vi_ap_dung", "so_ngay_xu_ly", "cau_hinh_nhac_han", "create_by", "created_at",
                   "update_by", "update_at", "cap_ky", "so_ho_so"]
 
     def get_so_ho_so(self, obj):
@@ -157,6 +172,16 @@ class TrinhKyTaoSerializer(serializers.Serializer):
     van_ban_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
     trich_yeu_van_ban = serializers.CharField(max_length=MAX_TRICH_YEU, required=False, allow_blank=True, default="")
     quy_trinh = serializers.PrimaryKeyRelatedField(queryset=SigningProcess.objects.all())
+    don_vi = serializers.PrimaryKeyRelatedField(
+        queryset=DonVi.objects.filter(is_public=True),
+        required=True,
+        allow_null=False,
+        error_messages={
+            "required": "Vui lòng chọn Ban.",
+            "null": "Vui lòng chọn Ban.",
+            "does_not_exist": "Ban không tồn tại hoặc không còn hoạt động.",
+        },
+    )
     han_chot = serializers.DateTimeField(required=False, allow_null=True)
     ghi_chu = serializers.CharField(max_length=MAX_GHI_CHU, required=False, allow_blank=True, default="")
     tep = serializers.FileField(required=False)
@@ -189,12 +214,45 @@ class LienKetVanBanDiSerializer(serializers.Serializer):
     van_ban_id = serializers.IntegerField(min_value=1)
 
 
+class ChuyenVanBanDiDuThaoSerializer(serializers.Serializer):
+    so_hieu = serializers.CharField(max_length=255)
+    trich_yeu = serializers.CharField(max_length=MAX_TRICH_YEU)
+    noi_ban_hanh = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+    nguoi_ky = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    chuc_vu = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    ngay_ban_hanh = serializers.DateField(required=False, allow_null=True, default=None)
+    ten_loai_van_ban = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    danh_muc_ho_so = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    don_vi_nhan = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+    ghi_chu = serializers.CharField(max_length=MAX_GHI_CHU, required=False, allow_blank=True, default="")
+
+    def validate_so_hieu(self, value):
+        s = value.strip()
+        if not s:
+            raise serializers.ValidationError("Vui lòng nhập số, ký hiệu dự thảo.")
+        return s
+
+    def validate_trich_yeu(self, value):
+        s = value.strip()
+        if not s:
+            raise serializers.ValidationError("Vui lòng nhập trích yếu văn bản.")
+        return s
+
+
 class TrinhKySuaSerializer(serializers.Serializer):
     han_chot = serializers.DateTimeField(required=False, allow_null=True)
     ghi_chu = serializers.CharField(max_length=MAX_GHI_CHU, required=False, allow_blank=True)
     trich_yeu_van_ban = serializers.CharField(max_length=MAX_TRICH_YEU, required=False, allow_blank=True)
     quy_trinh = serializers.PrimaryKeyRelatedField(queryset=SigningProcess.objects.all(), required=False)
+    don_vi = serializers.PrimaryKeyRelatedField(
+        queryset=DonVi.objects.filter(is_public=True), required=False, allow_null=True
+    )
     tep = serializers.FileField(required=False)
+
+    def validate(self, attrs):
+        if "don_vi" in self.initial_data and attrs.get("don_vi") is None:
+            raise serializers.ValidationError({"don_vi": "Vui lòng chọn Ban."})
+        return attrs
 
 
 class ViTriKySerializer(serializers.Serializer):
@@ -259,6 +317,7 @@ class NguoiKyLuotSerializer(serializers.ModelSerializer):
     class Meta:
         model = SigningRequestStepSigner
         fields = ["id", "nguoi_ky", "ten_nguoi_ky", "ten_chuc_vu", "vai_tro_ky", "trang_thai",
+                  "cau_hinh_nguoi_ky_id", "la_nhom_dai_dien",
                   "thoi_diem_mo", "ngay_ky", "ngay_tu_choi", "ly_do_tu_choi", "trang_ky", "toa_do_x", "toa_do_y", "chieu_rong_khung",
                   "chieu_cao_khung", "chu_ky", "co_the_thay"]
 
@@ -340,6 +399,8 @@ TIEN_TRINH_NAP_TRUOC = "luot_trinh_set__cap_ky_set__nguoi_ky_set"
 class TrinhKySerializer(serializers.ModelSerializer):
     ma_quy_trinh = serializers.CharField(source="quy_trinh.ma_quy_trinh", read_only=True)
     ten_quy_trinh = serializers.CharField(source="quy_trinh.ten_quy_trinh", read_only=True)
+    so_ngay_xu_ly = serializers.IntegerField(source="quy_trinh.so_ngay_xu_ly", read_only=True, default=None)
+    ten_don_vi = serializers.SerializerMethodField()
     ten_nguoi_tao = serializers.SerializerMethodField()
     van_ban = serializers.SerializerMethodField()
     dang_cho = serializers.SerializerMethodField()
@@ -348,16 +409,28 @@ class TrinhKySerializer(serializers.ModelSerializer):
     class Meta:
         model = SigningRequest
         fields = ["id", "document_type", "van_ban_id", "so_hieu_van_ban", "trich_yeu_van_ban", "van_ban", "quy_trinh", "ma_quy_trinh", "ten_quy_trinh",
-                  "phien_ban_quy_trinh", "trang_thai", "han_chot", "ngay_gui", "ngay_hoan_thanh",
+                  "phien_ban_quy_trinh", "so_ngay_xu_ly", "don_vi", "ten_don_vi", "trang_thai", "han_chot", "ngay_gui", "ngay_hoan_thanh",
                   "ngay_tu_choi", "ly_do_tu_choi", "ngay_huy", "ly_do_huy", "ghi_chu", "ho_so_goc",
                   "phien_ban_van_ban", "ma_bam_tai_lieu", "create_by", "ten_nguoi_tao", "created_at", "update_at",
-                  "dang_cho", "tien_trinh", "trang_thai_luot", "qua_han", "qua_han_cap", "han_xu_ly_cap"]
+                  "dang_cho", "tien_trinh", "trang_thai_luot", "qua_han", "qua_han_cap", "han_xu_ly_cap", "so_binh_luan"]
         read_only_fields = fields
 
     trang_thai_luot = serializers.SerializerMethodField()
     qua_han = serializers.SerializerMethodField()
     qua_han_cap = serializers.SerializerMethodField()
     han_xu_ly_cap = serializers.SerializerMethodField()
+    so_binh_luan = serializers.SerializerMethodField()
+
+    def get_so_binh_luan(self, obj):
+        dem_map = self.context.get("so_binh_luan_map")
+        if dem_map is not None:
+            return dem_map.get(obj.pk, 0)
+        return obj.binh_luan_set.count()
+
+    def get_ten_don_vi(self, obj):
+        if obj.don_vi_id and obj.don_vi:
+            return obj.don_vi.ten
+        return None
 
     def get_trang_thai_luot(self, obj):
         """Trạng thái lượt trình hiện hành (YEU_CAU_SUA: hồ sơ đang trả lại để sửa dù hồ sơ vẫn CHO_KY)."""
@@ -427,13 +500,30 @@ class TrinhKySerializer(serializers.ModelSerializer):
         ).values("id", "nguoi_ky", "ten_nguoi_ky", "vai_tro_ky"))
 
 
+class TaiLieuThamKhaoSerializer(serializers.ModelSerializer):
+    ten_nguoi_tai_len = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SigningReferenceFile
+        fields = ["id", "ten_tep", "loai_noi_dung", "kich_thuoc", "ma_bam", "nguoi_tai_len", "ten_nguoi_tai_len", "created_at"]
+        read_only_fields = fields
+
+    def get_ten_nguoi_tai_len(self, obj):
+        return to_chuc.ten_hien_thi(obj.nguoi_tai_len)
+
+
 class TrinhKyChiTietSerializer(TrinhKySerializer):
     luot_trinh = serializers.SerializerMethodField()
     lich_su = serializers.SerializerMethodField()
+    tai_lieu_tham_khao = serializers.SerializerMethodField()
 
     class Meta(TrinhKySerializer.Meta):
-        fields = TrinhKySerializer.Meta.fields + ["luot_trinh", "lich_su"]
+        fields = TrinhKySerializer.Meta.fields + ["luot_trinh", "lich_su", "tai_lieu_tham_khao"]
         read_only_fields = fields
+
+    def get_tai_lieu_tham_khao(self, obj):
+        ds = SigningReferenceFile.objects.filter(trinh_ky=obj).select_related("nguoi_tai_len").order_by("created_at", "id")
+        return TaiLieuThamKhaoSerializer(ds, many=True).data
 
     def get_luot_trinh(self, obj):
         luot = obj.luot_trinh_set.order_by("-so_luot").prefetch_related("cap_ky_set__nguoi_ky_set")
@@ -468,6 +558,23 @@ class YeuCauSuaSerializer(serializers.Serializer):
 
 class TinNhanInputSerializer(serializers.Serializer):
     noi_dung = serializers.CharField(max_length=MAX_TIN_NHAN)
+
+
+class BinhLuanHoSoSerializer(serializers.ModelSerializer):
+    ten_nguoi_gui = serializers.SerializerMethodField()
+    chuc_vu_nguoi_gui = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SigningComment
+        fields = ["id", "trinh_ky", "nguoi_gui", "ten_nguoi_gui", "chuc_vu_nguoi_gui", "noi_dung", "created_at"]
+        read_only_fields = fields
+
+    def get_ten_nguoi_gui(self, obj):
+        return to_chuc.ten_hien_thi(obj.nguoi_gui)
+
+    def get_chuc_vu_nguoi_gui(self, obj):
+        return to_chuc.ten_chuc_vu(obj.nguoi_gui) or None
+
 
 
 class GiaiQuyetSerializer(serializers.Serializer):

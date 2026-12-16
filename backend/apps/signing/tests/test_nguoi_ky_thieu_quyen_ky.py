@@ -48,9 +48,10 @@ class NguoiKyThieuQuyenKyTests(TrinhKyBase):
     def test_chosen_candidate_without_permission_rejected_and_flagged(self):
         self.process = self.tao_quy_trinh("QTC", [{"cap_ky": 1, "ten_cap_ky": "Trưởng phòng", "thu_tu": 1,
                                                    "nguoi_ky": [{"chuc_vu_id": self.position.pk, "thu_tu": 1}]}])
+        cau_hinh_id = self.process.cap_ky_set.get().nguoi_ky_set.get().pk
         pk = self.tao_nhap().data["id"]
         with mock.patch(TIM_UNG_VIEN, return_value=[self.ky1, self.la]):
-            r = self.gui(pk, khoa="a")
+            r = self.gui(pk, khoa="a", chon_nguoi_ky={str(cau_hinh_id): 999999})
             self.assertEqual(r.data["code"], "can_chon_nguoi_ky")
             van_de = r.data["fields"]["nguoi_ky"][0]
             self.assertEqual([(u["id"], u["co_quyen_ky"]) for u in van_de["ung_vien"]],
@@ -58,8 +59,9 @@ class NguoiKyThieuQuyenKyTests(TrinhKyBase):
             r = self.gui(pk, khoa="b", chon_nguoi_ky={str(van_de["cau_hinh"]): self.la.pk})
             self.assertEqual((r.status_code, r.data["code"]), (400, "nguoi_ky_thieu_quyen_ky"))
             self.kiem_tra_khong_tao_ban_ghi(pk)
-            r = self.gui(pk, khoa="c", chon_nguoi_ky={str(van_de["cau_hinh"]): self.ky1.pk})
+            r = self.gui(pk, khoa="c")
         self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual([n["nguoi_ky"] for n in r.data["luot_trinh"][0]["cap_ky"][0]["nguoi_ky"]], [self.ky1.pk])
 
     def test_signers_with_permission_endpoint_lists_only_permitted_accounts(self):
         cap_quyen(self.tao, "manage_signing_process")

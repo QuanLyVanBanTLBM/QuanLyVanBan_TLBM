@@ -1,0 +1,279 @@
+/**
+ * Trang thống kê hồ sơ trình ký theo Ban, tháng, năm.
+ * Dữ liệu tổng hợp từ API `/api/v1/signing/thong-ke-ban/` theo đúng phạm vi hồ sơ người dùng được phép xem.
+ */
+import { useState } from 'react';
+import { Button, Card } from '@components/common';
+import { BoLocKhung, TruongLoc } from '@components/signing/BoLocTrinhKy';
+import { DangTai, LoiTai, Rong } from '@components/signing/ChungUI';
+import { signingApi } from '@lib/signing/api';
+import { LOP_O_NHAP } from '@lib/signing/dinhDang';
+import { useTai } from '@lib/signing/hooks';
+import { useSigningT } from '@lib/signing/i18n';
+
+export default function ThongKeBanPage() {
+  const { t, loi } = useSigningT();
+  const namHienTai = String(new Date().getFullYear());
+  const [nam, setNam] = useState(namHienTai);
+  const [thang, setThang] = useState('');
+  const [donVi, setDonVi] = useState('');
+
+  const dsBan = useTai(() => (signingApi.danhSachBan ? signingApi.danhSachBan() : Promise.resolve([])), []);
+  const tk = useTai(
+    () => signingApi.thongKeBan({ nam: nam || undefined, thang: thang || undefined, don_vi: donVi || undefined }),
+    [nam, thang, donVi],
+  );
+
+  const duLieu = tk.duLieu;
+  const cacNam = duLieu?.cac_nam?.length ? duLieu.cac_nam : [Number(namHienTai)];
+  const tq = duLieu?.tong_quan;
+  const theoThang = duLieu?.theo_thang ?? [];
+  const theoBan = duLieu?.theo_ban ?? [];
+  const dinhCaoThang = Math.max(1, ...theoThang.map((m) => m.tong));
+  const dangLoc = Boolean(thang || donVi || nam !== namHienTai);
+
+  return (
+    <div className="space-y-4">
+      <Card className="p-4 sm:p-5 space-y-1">
+        <h2 className="text-lg font-bold text-main flex items-center gap-2">
+          <i className="fa-solid fa-chart-column text-primary" aria-hidden="true" />
+          <span>{t('thongKeBan.tieuDe')}</span>
+        </h2>
+        <p className="text-xs sm:text-sm text-secondary">{t('thongKeBan.moTa')}</p>
+      </Card>
+
+      <BoLocKhung
+        hanhDong={
+          dangLoc ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="fa-rotate-left"
+              onClick={() => {
+                setNam(namHienTai);
+                setThang('');
+                setDonVi('');
+              }}
+            >
+              {t('thongKeBan.xoaLoc')}
+            </Button>
+          ) : undefined
+        }
+      >
+        <div className="flex flex-wrap items-end gap-3">
+          <TruongLoc nhan={t('thongKeBan.ban')} icon="fa-building" className="min-w-52 flex-1 sm:flex-none">
+            <select
+              aria-label={t('thongKeBan.ban')}
+              className={LOP_O_NHAP}
+              value={donVi}
+              onChange={(e) => setDonVi(e.target.value)}
+            >
+              <option value="">{t('thongKeBan.tatCaBan')}</option>
+              {(dsBan.duLieu ?? []).map((b) => (
+                <option key={b.id} value={String(b.id)}>
+                  {b.ten}{b.ten_khoi ? ` (${b.ten_khoi})` : ''}
+                </option>
+              ))}
+            </select>
+          </TruongLoc>
+
+          <TruongLoc nhan={t('thongKeBan.nam')} icon="fa-calendar" className="w-36">
+            <select
+              aria-label={t('thongKeBan.nam')}
+              className={LOP_O_NHAP}
+              value={nam}
+              onChange={(e) => setNam(e.target.value)}
+            >
+              {cacNam.map((y) => (
+                <option key={y} value={String(y)}>{y}</option>
+              ))}
+            </select>
+          </TruongLoc>
+
+          <TruongLoc nhan={t('thongKeBan.thang')} icon="fa-calendar-days" className="w-40">
+            <select
+              aria-label={t('thongKeBan.thang')}
+              className={LOP_O_NHAP}
+              value={thang}
+              onChange={(e) => setThang(e.target.value)}
+            >
+              <option value="">{t('thongKeBan.caNam')}</option>
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                <option key={m} value={String(m)}>{t('thongKeBan.thangSo', { so: m })}</option>
+              ))}
+            </select>
+          </TruongLoc>
+        </div>
+      </BoLocKhung>
+
+      {tk.dangTai && !duLieu && <DangTai />}
+      {tk.loi && <LoiTai thongBao={loi(tk.loi)} onThuLai={tk.tai} />}
+
+      {duLieu && tq && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Card className="p-4 flex items-center gap-3.5">
+              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-subtle text-primary text-lg">
+                <i className="fa-solid fa-folder-open" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-secondary">{t('thongKeBan.tongHoSo')}</div>
+                <div className="text-2xl font-bold text-main">{tq.tong}</div>
+              </div>
+            </Card>
+
+            <Card className="p-4 flex items-center gap-3.5">
+              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-success-subtle text-success text-lg">
+                <i className="fa-solid fa-circle-check" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-secondary">{t('thongKeBan.daHoanThanh')}</div>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-main">{tq.hoan_thanh}</span>
+                  <span className="text-xs font-semibold text-success">({tq.ty_le_hoan_thanh}%)</span>
+                </div>
+              </div>
+            </Card>
+
+            <Card className="p-4 flex items-center gap-3.5">
+              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-warning-subtle text-warning text-lg">
+                <i className="fa-solid fa-clock" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-secondary">
+                  {t('thongKeBan.dangChoKy')} · {t('thongKeBan.quaHan')}
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-main">{tq.cho_ky + tq.qua_han}</span>
+                  {tq.qua_han > 0 && (
+                    <span className="rounded-full bg-danger-subtle px-2 py-0.5 text-xs font-semibold text-danger">
+                      {tq.qua_han} {t('thongKeBan.quaHan').toLowerCase()}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </Card>
+
+            <Card className="p-4 flex items-center gap-3.5">
+              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-danger-subtle text-danger text-lg">
+                <i className="fa-solid fa-ban" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-secondary">{t('thongKeBan.tuChoiHuy')}</div>
+                <div className="text-2xl font-bold text-main">{tq.tu_choi + tq.huy}</div>
+              </div>
+            </Card>
+          </div>
+
+          <Card className="p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-base font-bold text-main">
+                {t('thongKeBan.bieuDoNam', { nam: duLieu.nam_chon })}
+              </h3>
+              <span className="text-xs text-muted">{t('thongKeBan.goiYChonThang')}</span>
+            </div>
+            <div className="overflow-x-auto pb-1">
+            <div className="grid min-w-[36rem] grid-cols-12 gap-1.5 sm:gap-2.5 items-end pt-3">
+              {theoThang.map((m) => {
+                const tyLeCao = m.tong === 0 ? 4 : Math.max(12, Math.round((m.tong / dinhCaoThang) * 100));
+                const dangChonThang = thang === String(m.thang);
+                return (
+                  <button
+                    type="button"
+                    key={m.thang}
+                    aria-pressed={dangChonThang}
+                    title={`${t('thongKeBan.thangSo', { so: m.thang })}: ${m.tong}`}
+                    onClick={() => setThang((cu) => (cu === String(m.thang) ? '' : String(m.thang)))}
+                    className={`flex flex-col items-center gap-1.5 rounded-lg p-1.5 transition-colors cursor-pointer ${
+                      dangChonThang ? 'bg-primary-subtle ring-1 ring-primary' : 'hover:bg-surface-hover'
+                    }`}
+                  >
+                    <span className="text-xs font-bold text-main">{m.tong}</span>
+                    <div className="flex h-28 w-full items-end justify-center rounded-md bg-surface-subtle p-1">
+                      <div
+                        className={`w-full rounded-sm transition-all ${
+                          m.tong === 0 ? 'bg-border-subtle' : dangChonThang ? 'bg-primary' : 'bg-primary/75'
+                        }`}
+                        style={{ height: `${tyLeCao}%` }}
+                      />
+                    </div>
+                    <span className={`text-xs font-semibold ${dangChonThang ? 'text-primary' : 'text-secondary'}`}>
+                      {t('thongKeBan.thangTat', { so: m.thang })}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            </div>
+          </Card>
+
+          <Card className="overflow-hidden p-0 border border-border-subtle">
+            <div className="px-4 py-3 border-b border-border-subtle bg-surface">
+              <h3 className="text-base font-bold text-main">{t('thongKeBan.bangTheoBan')}</h3>
+            </div>
+            {theoBan.length === 0 || tq.tong === 0 ? (
+              <div className="p-4">
+                <Rong icon="fa-chart-pie">{t('thongKeBan.rong')}</Rong>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left min-w-[44rem]">
+                  <thead>
+                    <tr className="border-b border-border-subtle bg-surface-elevated text-xs font-bold uppercase tracking-wider text-secondary">
+                      <th className="px-4 py-2.5">{t('thongKeBan.ban')}</th>
+                      <th className="px-3 py-2.5 text-center">{t('thongKeBan.tongHoSo')}</th>
+                      <th className="px-3 py-2.5 text-center">{t('thongKeBan.nhap')}</th>
+                      <th className="px-3 py-2.5 text-center">{t('thongKeBan.dangChoKy')}</th>
+                      <th className="px-3 py-2.5 text-center">{t('thongKeBan.quaHan')}</th>
+                      <th className="px-3 py-2.5 text-center">{t('thongKeBan.daHoanThanh')}</th>
+                      <th className="px-3 py-2.5 text-center">{t('thongKeBan.tuChoi')}</th>
+                      <th className="px-3 py-2.5 text-center">{t('thongKeBan.daHuy')}</th>
+                      <th className="px-4 py-2.5 text-right">{t('thongKeBan.tyLeHoanThanh')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle">
+                    {theoBan.map((b) => (
+                      <tr key={b.don_vi_id ?? 'khac'} className="hover:bg-surface-hover transition-colors">
+                        <td className="px-4 py-2.5 font-semibold text-main">
+                          {b.ten_don_vi || t('thongKeBan.chuaPhanBan')}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-bold text-main">{b.tong}</td>
+                        <td className="px-3 py-2.5 text-center text-secondary">{b.nhap}</td>
+                        <td className="px-3 py-2.5 text-center text-main font-medium">{b.cho_ky}</td>
+                        <td className="px-3 py-2.5 text-center">
+                          {b.qua_han > 0 ? (
+                            <span className="rounded-full bg-danger-subtle px-2 py-0.5 text-xs font-bold text-danger">
+                              {b.qua_han}
+                            </span>
+                          ) : (
+                            <span className="text-secondary">0</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-semibold text-success">{b.hoan_thanh}</td>
+                        <td className="px-3 py-2.5 text-center text-secondary">{b.tu_choi}</td>
+                        <td className="px-3 py-2.5 text-center text-secondary">{b.huy}</td>
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center justify-end gap-2">
+                            <div className="h-2 w-20 overflow-hidden rounded-full bg-surface-subtle">
+                              <div
+                                className="h-full rounded-full bg-success transition-all"
+                                style={{ width: `${Math.min(100, b.ty_le_hoan_thanh)}%` }}
+                              />
+                            </div>
+                            <span className="w-12 text-right text-xs font-bold text-main">
+                              {b.ty_le_hoan_thanh}%
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </>
+      )}
+    </div>
+  );
+}

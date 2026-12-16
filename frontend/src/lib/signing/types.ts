@@ -81,6 +81,9 @@ export interface NguoiKyCauHinh {
   chuc_vu_id: number | null;
   /** Tên chức vụ theo Danh mục chức vụ (CBNV) khi cấu hình theo chức vụ */
   ten_chuc_vu: string | null;
+  nhom_quyen_id?: number | null;
+  /** Tên nhóm quyền hệ thống khi cấu hình theo nhóm quyền */
+  ten_nhom_quyen?: string | null;
   /** Chức vụ đang giữ của người ký cụ thể */
   chuc_vu_nguoi_ky?: string | null;
   pham_vi_chuc_vu: string | null;
@@ -109,6 +112,7 @@ export interface QuyTrinh {
   pham_vi: PhamViQuyTrinh;
   don_vi_ap_dung_id: number | null;
   ten_don_vi_ap_dung: string | null;
+  so_ngay_xu_ly?: number | null;
   cap_ky: CapKyQuyTrinh[];
   /** Số hồ sơ trình ký (mọi trạng thái) dùng phiên bản này; khác 0 thì không xóa được */
   so_ho_so: number;
@@ -131,6 +135,8 @@ export interface NguoiKyLuot {
   ten_chuc_vu: string | null;
   vai_tro_ky: VaiTroKy;
   trang_thai: TrangThaiNguoiKy;
+  cau_hinh_nguoi_ky_id?: number | null;
+  la_nhom_dai_dien?: boolean;
   /** Backend policy projection for the current user; missing means not eligible. */
   thoi_diem_mo: string | null;
   ngay_ky: string | null;
@@ -240,6 +246,9 @@ export interface HoSo {
   ma_quy_trinh: string;
   ten_quy_trinh: string;
   phien_ban_quy_trinh: number;
+  so_ngay_xu_ly?: number | null;
+  don_vi?: number | null;
+  ten_don_vi?: string | null;
   trang_thai: TrangThaiHoSo;
   han_chot: string | null;
   ngay_gui: string | null;
@@ -260,6 +269,17 @@ export interface HoSo {
   qua_han: boolean;
   qua_han_cap?: boolean;
   han_xu_ly_cap?: string | null;
+  so_binh_luan?: number;
+}
+
+export interface BinhLuanHoSo {
+  id: number;
+  trinh_ky: number;
+  nguoi_gui: number;
+  ten_nguoi_gui: string;
+  chuc_vu_nguoi_gui?: string | null;
+  noi_dung: string;
+  created_at: string;
 }
 
 /** Một trang danh sách (phân trang DRF: `page`, `page_size`). */
@@ -270,9 +290,21 @@ export interface TrangKetQua<T> {
   results: T[];
 }
 
+export interface TaiLieuThamKhao {
+  id: number;
+  ten_tep: string;
+  loai_noi_dung: string;
+  kich_thuoc: number;
+  ma_bam: string;
+  nguoi_tai_len: number;
+  ten_nguoi_tai_len: string;
+  created_at: string;
+}
+
 export interface HoSoChiTiet extends HoSo {
   luot_trinh: LuotTrinh[];
   lich_su: NhatKy[];
+  tai_lieu_tham_khao?: TaiLieuThamKhao[];
 }
 
 export interface TinNhan {
@@ -299,6 +331,54 @@ export interface BangChung {
     tep_hoan_tat_khop: boolean | null;
     chu_ky: Array<{ ten_nguoi_ky: string; hop_le: boolean; anh_chu_ky_khop: boolean | null }>;
   };
+}
+
+export interface ChuyenVanBanDiDuThaoInput {
+  so_hieu: string;
+  trich_yeu: string;
+  noi_ban_hanh?: string;
+  nguoi_ky?: string;
+  chuc_vu?: string;
+  ngay_ban_hanh?: string | null;
+  ten_loai_van_ban?: string;
+  danh_muc_ho_so?: string;
+  don_vi_nhan?: string;
+  ghi_chu?: string;
+}
+
+export interface ThongKeBanTongQuan {
+  tong: number;
+  nhap: number;
+  cho_ky: number;
+  qua_han: number;
+  hoan_thanh: number;
+  tu_choi: number;
+  huy: number;
+  ty_le_hoan_thanh: number;
+}
+
+export interface ThongKeTheoThangMuc {
+  thang: number;
+  tong: number;
+  hoan_thanh: number;
+  cho_ky: number;
+  qua_han: number;
+  tu_choi_huy: number;
+}
+
+export interface ThongKeTheoBanMuc extends ThongKeBanTongQuan {
+  don_vi_id: number | null;
+  ten_don_vi: string;
+}
+
+export interface ThongKeBanKetQua {
+  nam_chon: number;
+  thang_chon: number | null;
+  don_vi_chon: number | null;
+  cac_nam: number[];
+  tong_quan: ThongKeBanTongQuan;
+  theo_thang: ThongKeTheoThangMuc[];
+  theo_ban: ThongKeTheoBanMuc[];
 }
 
 export interface VanBanDi {
@@ -368,6 +448,7 @@ export interface BoLocTaiLieu {
 export interface DonViLuaChon {
   id: number;
   ten: string;
+  ten_khoi?: string;
 }
 
 /** Chức vụ trong Danh mục chức vụ của phân hệ CBNV (`GET /api/positions/?all=true`). */
@@ -377,10 +458,20 @@ export interface ChucVu {
   display_order: number;
 }
 
+/** Nhóm quyền trong hệ thống (`GET /api/v1/signing/nhom-quyen/`). */
+export interface NhomQuyen {
+  id: number;
+  name: string;
+  ten?: string;
+  ma_nhom_quyen?: string | null;
+}
+
 /** Cán bộ đang giữ một chức vụ (`GET /can-bo-theo-chuc-vu/`), để hiện tên người khớp người ký theo chức vụ. */
 export interface CanBoChucVu {
   id: number;
   ten: string;
+  username?: string;
+  chuc_vu_id?: number | null;
   chuc_vu: string | null;
   don_vi_id: number | null;
   don_vi: string | null;

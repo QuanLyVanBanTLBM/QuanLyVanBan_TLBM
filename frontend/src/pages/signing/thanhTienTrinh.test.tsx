@@ -14,7 +14,7 @@ vi.mock('@lib/signing/api', async () => {
   const actual = await vi.importActual<typeof import('@lib/signing/api')>('@lib/signing/api');
   return { ...actual, signingApi: {
     thongKe: vi.fn(), danhSach: vi.fn(), quyTrinh: vi.fn(), timVanBanDi: vi.fn(), chiTietVanBanDi: vi.fn(),
-    donViApDungHoSo: vi.fn(),
+    donViApDungHoSo: vi.fn(), danhSachBan: vi.fn(),
   } };
 });
 vi.mock('@components/signing/BoLocHoSo', () => ({ default: () => null }));
@@ -52,6 +52,7 @@ beforeEach(() => {
   api.thongKe.mockResolvedValue({ tat_ca: 1, cho_ky: 1, qua_han: 0, hoan_thanh: 0, tra_lai: 0 });
   api.danhSach.mockResolvedValue({ count: 1, next: null, previous: null, results: [HO_SO] });
   api.timVanBanDi.mockResolvedValue([]);
+  api.danhSachBan.mockResolvedValue([{ id: 1, ten: 'Ban CNTT' }]);
 });
 
 describe('trạng thái của một chặng', () => {
@@ -157,11 +158,12 @@ describe('xem quy trình khi tạo hồ sơ', () => {
     await screen.findByRole('option', { name: /Duyệt mua sắm/ });
     expect(screen.queryByRole('list', { name: 'Tiến trình ký' })).toBeNull();
 
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: '4' } });
+    const chonQuyTrinh = screen.getByRole('combobox', { name: /Quy trình ký/ });
+    fireEvent.change(chonQuyTrinh, { target: { value: '4' } });
     const thanh = screen.getByRole('list', { name: 'Tiến trình ký' });
     expect(thanh).toHaveTextContent(/Cấp 1: Kiểm tra.*Phạm Dung · Kế toán trưởng.*Cấp 2: Phê duyệt.*Giám đốc đơn vị · Toàn cơ quan/);
 
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } });
+    fireEvent.change(chonQuyTrinh, { target: { value: '' } });
     expect(screen.queryByRole('list', { name: 'Tiến trình ký' })).toBeNull();
   });
 });

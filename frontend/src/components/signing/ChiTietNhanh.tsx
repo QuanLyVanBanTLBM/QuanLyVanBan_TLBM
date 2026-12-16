@@ -31,7 +31,17 @@ function lichSuGanNhat(ds: NhatKy[]): NhatKy[] {
   return [...ds].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, SO_MUC_LICH_SU);
 }
 
-export default function ChiTietNhanh({ hoSo, hop, onDong }: { hoSo: HoSo; hop: string; onDong: () => void }) {
+export default function ChiTietNhanh({
+  hoSo,
+  hop,
+  onDong,
+  onMoChat,
+}: {
+  hoSo: HoSo;
+  hop: string;
+  onDong: () => void;
+  onMoChat?: () => void;
+}) {
   const { t, loi, lang } = useSigningT();
   const { toi } = useToi();
   const navigate = useNavigate();
@@ -42,6 +52,13 @@ export default function ChiTietNhanh({ hoSo, hop, onDong }: { hoSo: HoSo; hop: s
   return (
     <HopThoai moTieuDe={t('danhSach.chiTietHoSo')} mo onDong={onDong} chieuRong="42rem"
       chanDuoi={<>
+        {onMoChat && (
+          <Button variant="ghost" icon="fa-comments" onClick={onMoChat}>
+            {hoSo.so_binh_luan
+              ? t('chatHoSo.moChatCoSo', { so: hoSo.so_binh_luan })
+              : t('chatHoSo.moChat')}
+          </Button>
+        )}
         <Button variant="secondary" onClick={onDong}>{t('chung.dong')}</Button>
         <Button icon="fa-arrow-up-right-from-square" onClick={moHoSo}>
           {t(hop === 'can_toi_ky' ? 'danhSach.moDeKyDuyet' : 'danhSach.moHoSo')}
@@ -52,6 +69,7 @@ export default function ChiTietNhanh({ hoSo, hop, onDong }: { hoSo: HoSo; hop: s
         <Dong nhan={hoSo.van_ban_id == null ? t('chiTiet.taiLieu') : t('danhSach.vanBan')}>{moTaVanBan(hoSo.van_ban, t)}</Dong>
         <Dong nhan={t('danhSach.trangThai')}><TrangThaiHoSo hoSo={hoSo} /></Dong>
         <Dong nhan={t('danhSach.quyTrinh')}>{hoSo.ten_quy_trinh}</Dong>
+        {hoSo.ten_don_vi && <Dong nhan={t('danhSach.ban')}>{hoSo.ten_don_vi}</Dong>}
         <Dong nhan={t('danhSach.nguoiTao')}>{hoSo.ten_nguoi_tao}</Dong>
         <Dong nhan={t('danhSach.ngayGui')}>{dinhDangNgay(hoSo.ngay_gui, lang)}</Dong>
         <Dong nhan={t('danhSach.hanChot')}>{dinhDangNgay(hoSo.han_chot, lang)}</Dong>

@@ -51,10 +51,16 @@ export function capTuQuyTrinh(quyTrinh: QuyTrinh, t: HamDich): CapThanh[] {
       ten_cap_ky: c.ten_cap_ky,
       nguoi: c.nguoi_ky.map((n) => (n.nguoi_ky
         ? { khoa: String(n.id), ten: n.ten_nguoi_ky ?? '', phu: n.chuc_vu_nguoi_ky }
-        : {
-          khoa: String(n.id),
-          ten: n.ten_chuc_vu ? t('quyTrinh.theoChucVu', { ten: n.ten_chuc_vu }) : t('tao.theoChucVu'),
-          phu: n.pham_vi_chuc_vu ? t(`phamViChucVu.${n.pham_vi_chuc_vu}`) : null,
-        })),
+        : n.ten_nhom_quyen
+          ? {
+            khoa: String(n.id),
+            ten: t('quyTrinh.theoNhomQuyen', { ten: n.ten_nhom_quyen }),
+            phu: n.pham_vi_chuc_vu ? t(`phamViChucVu.${n.pham_vi_chuc_vu}`) : null,
+          }
+          : {
+            khoa: String(n.id),
+            ten: n.ten_chuc_vu ? t('quyTrinh.theoChucVu', { ten: n.ten_chuc_vu }) : t('tao.theoChucVu'),
+            phu: n.pham_vi_chuc_vu ? t(`phamViChucVu.${n.pham_vi_chuc_vu}`) : null,
+          })),
     }));
 }
