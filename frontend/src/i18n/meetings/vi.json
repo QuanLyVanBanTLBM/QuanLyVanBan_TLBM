@@ -256,6 +256,10 @@
       "overlapClusterCount": "+{count} cuộc họp",
       "overlapModalTitle": "Danh sách cuộc họp trùng giờ ({count})",
       "overlapModalSubtitle": "Chọn một cuộc họp để xem chi tiết",
+      "weekPanelTitle": "Lịch sử dụng phòng họp theo tuần",
+      "hideSidebar": "Thu gọn bộ lọc",
+      "showSidebar": "Hiện bộ lọc",
+      "cardActionsAria": "Thao tác cho cuộc họp {title}",
       "weekdays": {
         "mon": "Thứ 2",
         "tue": "Thứ 3",

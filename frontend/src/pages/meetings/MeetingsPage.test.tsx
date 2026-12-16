@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import MeetingsPage from './MeetingsPage';
 import { apiClient } from '@lib/apiClient';
+import { getMeetingNowParts } from '@lib/meetingCalendar';
 
 vi.mock('@lib/apiClient', () => {
   const getMock = vi.fn();
@@ -919,8 +920,7 @@ describe('MeetingsPage Component (Issue #22)', () => {
   });
 
   it('switches to Calendar tab, opens detail modal on event click, and pre-fills date on quick add', async () => {
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const todayStr = getMeetingNowParts().dateStr;
     const displayToday = `${todayStr.slice(8, 10)}/${todayStr.slice(5, 7)}/${todayStr.slice(0, 4)}`;
 
     const todayBooking = {

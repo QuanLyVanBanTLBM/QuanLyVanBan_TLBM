@@ -256,6 +256,10 @@
       "overlapClusterCount": "+{count} more",
       "overlapModalTitle": "Overlapping Meetings ({count})",
       "overlapModalSubtitle": "Select a meeting to view details",
+      "weekPanelTitle": "Weekly Room Schedule",
+      "hideSidebar": "Hide filters",
+      "showSidebar": "Show filters",
+      "cardActionsAria": "Actions for meeting {title}",
       "weekdays": {
         "mon": "Mon",
         "tue": "Tue",

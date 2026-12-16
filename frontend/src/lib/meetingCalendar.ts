@@ -17,7 +17,43 @@ export interface TimelineEventLayout {
   totalColumns: number;
 }
 
+export const MEETING_TIMEZONE = 'Asia/Ho_Chi_Minh';
+export const MEETING_GMT_OFFSET_HOURS = 7;
+export const MEETING_GMT_LABEL = 'GMT+7';
+
+export interface MeetingTimeParts {
+  dateStr: string;
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  minutesOfDay: number;
+}
+
 export const padTwo = (n: number): string => String(n).padStart(2, '0');
+
+/**
+ * Quy đổi mốc thời gian Date bất kỳ (dù máy người dùng đặt UTC hay múi giờ khác)
+ * sang ngày/giờ chuẩn của hệ thống phòng họp (Asia/Ho_Chi_Minh, cố định UTC+7).
+ */
+export function getMeetingNowParts(now: Date = new Date()): MeetingTimeParts {
+  const shifted = new Date(now.getTime() + MEETING_GMT_OFFSET_HOURS * 60 * 60 * 1000);
+  const year = shifted.getUTCFullYear();
+  const month = shifted.getUTCMonth() + 1;
+  const day = shifted.getUTCDate();
+  const hour = shifted.getUTCHours();
+  const minute = shifted.getUTCMinutes();
+  return {
+    dateStr: `${year}-${padTwo(month)}-${padTwo(day)}`,
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    minutesOfDay: hour * 60 + minute,
+  };
+}
 
 export function formatISODate(d: Date): string {
   return `${d.getFullYear()}-${padTwo(d.getMonth() + 1)}-${padTwo(d.getDate())}`;
@@ -132,7 +168,7 @@ export function minutesToHHMM(totalMinutes: number): string {
 }
 
 /**
- * Kiểm tra xem ô bắt đầu lúc `hour:00` của ngày `dateStr` đã qua so với `now` chưa.
+ * Kiểm tra xem ô bắt đầu lúc `hour:00` của ngày `dateStr` đã qua so với `now` (theo giờ Việt Nam GMT+7) chưa.
  * Ô của hôm nay có `hour * 60 <= nowMinutes` bị khóa để khớp ràng buộc `bookingInPast`.
  */
 export function isTimelineHourSlotPast(
@@ -140,28 +176,26 @@ export function isTimelineHourSlotPast(
   hour: number,
   now: Date = new Date()
 ): boolean {
-  const todayStr = formatISODate(now);
+  const { dateStr: todayStr, minutesOfDay: nowMinutes } = getMeetingNowParts(now);
   if (dateStr < todayStr) return true;
   if (dateStr > todayStr) return false;
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
   return hour * 60 <= nowMinutes;
 }
 
 /**
- * Tính khung giờ mặc định hợp lệ khi mở form đặt phòng (không chọn sẵn ô giờ).
+ * Tính khung giờ mặc định hợp lệ theo giờ Việt Nam (GMT+7) khi mở form đặt phòng.
  * Trả về `null` nếu ngày đã qua hoặc không còn khoảng trống hợp lệ trong ngày hôm nay.
  */
 export function getDefaultBookingTimeWindow(
   targetDateStr: string,
   now: Date = new Date()
 ): { startTime: string; endTime: string } | null {
-  const todayStr = formatISODate(now);
+  const { dateStr: todayStr, minutesOfDay: nowMinutes } = getMeetingNowParts(now);
   if (targetDateStr < todayStr) return null;
   if (targetDateStr > todayStr) {
     return { startTime: '09:00', endTime: '10:00' };
   }
 
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
   if (nowMinutes < 9 * 60) {
     return { startTime: '09:00', endTime: '10:00' };
   }
