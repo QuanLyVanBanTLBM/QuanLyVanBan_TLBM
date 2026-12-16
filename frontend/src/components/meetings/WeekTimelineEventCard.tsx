@@ -155,7 +155,7 @@ export const WeekTimelineEventCard: React.FC<WeekTimelineEventCardProps> = ({
                 )}
                 <span>{booking.title}</span>
               </p>
-              <p className="text-[10px] opacity-90 leading-tight mt-0.5 truncate tabular-nums">
+              <p className="text-[10px] opacity-95 leading-tight mt-0.5 truncate tabular-nums">
                 {variant === 'cluster' ? clusterTimeLabel : timeRange}
               </p>
             </div>
@@ -164,7 +164,13 @@ export const WeekTimelineEventCard: React.FC<WeekTimelineEventCardProps> = ({
             <div className={`meeting-cal-week-card__body ${paddingBody} flex flex-col justify-between gap-0.5`}>
               {variant === 'cluster' ? (
                 <div className="space-y-1 min-w-0">
-                  <span className="meeting-cal-cluster-badge inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-black leading-none whitespace-nowrap">
+                  <span
+                    className={`meeting-cal-cluster-badge inline-flex items-center rounded font-black leading-tight ${
+                      isNarrow
+                        ? 'max-w-full px-1 py-0.5 text-[9.5px] whitespace-normal text-center'
+                        : 'px-1.5 py-0.5 text-[10px] leading-none whitespace-nowrap'
+                    }`}
+                  >
                     {t('meetings.calendar.overlapClusterCount', {
                       count: String(hiddenCount),
                     })}
@@ -215,7 +221,7 @@ export const WeekTimelineEventCard: React.FC<WeekTimelineEventCardProps> = ({
                 <span>{booking.title}</span>
               </p>
               {heightPx >= 42 && (
-                <p className="text-[10px] opacity-90 truncate leading-tight">
+                <p className="text-[10px] opacity-95 truncate leading-tight">
                   {variant === 'cluster' ? clusterTimeLabel : `${startShort} · ${roomName}`}
                 </p>
               )}

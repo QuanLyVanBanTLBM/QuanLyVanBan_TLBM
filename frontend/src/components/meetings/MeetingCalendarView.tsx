@@ -7,12 +7,13 @@ import { extractFloor, getFloorKey } from '@lib/meetingFloor';
 import { normalizeSearchText } from '@lib/resourceSearch';
 import {
   CalendarDayCell,
+  MEETING_GMT_LABEL,
   addDays,
   addMonths,
   buildDisplayTimelineItems,
   buildMonthGrid,
   buildWeekDays,
-  formatISODate,
+  getMeetingNowParts,
   getTimelineHourBounds,
   isTimelineHourSlotPast,
   layoutDayTimelineEvents,
@@ -110,15 +111,6 @@ function getWeekCardHeaderClass(booking: MeetingBooking): string {
   return getRoomPalette(booking.room).weekHead;
 }
 
-function formatGmtOffsetLabel(date: Date): string {
-  const offsetMin = -date.getTimezoneOffset();
-  const sign = offsetMin >= 0 ? '+' : '-';
-  const absMin = Math.abs(offsetMin);
-  const hrs = Math.floor(absMin / 60);
-  const mins = absMin % 60;
-  return mins === 0 ? `GMT${sign}${hrs}` : `GMT${sign}${hrs}:${padTwo(mins)}`;
-}
-
 function getBookingCardClasses(booking: MeetingBooking): string {
   if (booking.trang_thai === 'CANCELLED') {
     return 'meeting-cal-event meeting-cal-event--cancelled line-through opacity-85 hover:opacity-100';
@@ -193,8 +185,9 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
     }, 30_000);
     return () => window.clearInterval(timer);
   }, []);
-  const todayStr = useMemo(() => formatISODate(nowDate), [nowDate]);
-  const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
+  const meetingNow = useMemo(() => getMeetingNowParts(nowDate), [nowDate]);
+  const todayStr = meetingNow.dateStr;
+  const nowMinutes = meetingNow.minutesOfDay;
 
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -214,7 +207,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
   }, []);
 
   const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
-  const [focusDate, setFocusDate] = useState<string>(() => formatISODate(new Date()));
+  const [focusDate, setFocusDate] = useState<string>(() => getMeetingNowParts(new Date()).dateStr);
   const [loadState, setLoadState] = useState<{ key: string; bookings: MeetingBooking[] }>({
     key: '',
     bookings: [],
@@ -592,8 +585,6 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
     () => [...timelineHours, timelineBounds.endHour],
     [timelineHours, timelineBounds.endHour]
   );
-
-  const gmtOffsetLabel = useMemo(() => formatGmtOffsetLabel(nowDate), [nowDate]);
 
   const renderHourlySlots = (dateStr: string, slotHeightPx: number) =>
     timelineHours.map((hour) => {
@@ -1294,7 +1285,7 @@ export const MeetingCalendarView: React.FC<MeetingCalendarViewProps> = ({
                     <div className="w-16 shrink-0 py-2 px-1 flex flex-col items-center justify-center gap-0.5 text-muted">
                       <i className="fa-regular fa-clock text-[12px]" aria-hidden="true" />
                       <span className="text-[11px] font-semibold leading-none tabular-nums">
-                        {gmtOffsetLabel}
+                        {MEETING_GMT_LABEL}
                       </span>
                     </div>
                     <div className="flex-1 grid grid-cols-7">

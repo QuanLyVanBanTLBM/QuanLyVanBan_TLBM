@@ -11,6 +11,7 @@ import { MeetingCalendarView } from '@components/meetings/MeetingCalendarView';
 import { useTranslation } from '@i18n/translate';
 import { usePermissions } from '@lib/permissions';
 import { extractFloor, getFloorKey, getFloorWeight, compareRoomsByFloor } from '@lib/meetingFloor';
+import { getMeetingNowParts } from '@lib/meetingCalendar';
 import { normalizeSearchText } from '@lib/resourceSearch';
 
 interface PaginatedResponse<T> {
@@ -467,7 +468,7 @@ export const MeetingsPage: React.FC = () => {
                 onClick={() => {
                   setBookingToEdit(null);
                   setSelectedRoomForBooking(null);
-                  setCalendarBookingDate(formatLocalDate());
+                  setCalendarBookingDate(getMeetingNowParts().dateStr);
                   setCalendarStartTime(null);
                   setCalendarEndTime(null);
                   setIsBookingModalOpen(true);

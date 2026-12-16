@@ -4,7 +4,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MeetingBooking, MeetingRoom, BookingUser } from '@app-types/meeting';
 import { MeetingCalendarView } from './MeetingCalendarView';
 import { apiClient } from '@lib/apiClient';
-import { formatISODate } from '@lib/meetingCalendar';
+import { getMeetingNowParts } from '@lib/meetingCalendar';
 
 vi.mock('@lib/apiClient', () => {
   const getMock = vi.fn();
@@ -27,8 +27,7 @@ vi.mock('@lib/apiClient', () => {
 });
 
 describe('MeetingCalendarView', () => {
-  const today = new Date();
-  const todayStr = formatISODate(today);
+  const todayStr = getMeetingNowParts().dateStr;
 
   const currentUser: BookingUser = {
     id: 1,
@@ -249,7 +248,7 @@ describe('MeetingCalendarView', () => {
   });
 
   it('locks past hourly slots on today, displays overlapping Week titles first, and opens future slots', async () => {
-    const fixedNow = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 9, 15, 0);
+    const fixedNow = new Date(`${todayStr}T09:15:00+07:00`);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(fixedNow);
 
@@ -426,7 +425,7 @@ describe('MeetingCalendarView', () => {
 
   it('updates search result count accurately across Month, Week, and Day views', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 11, 15, 10, 0, 0)); // Thứ 3 15/12/2026 (Tuần 14..20/12)
+    vi.setSystemTime(new Date('2026-12-15T10:00:00+07:00')); // Thứ 3 15/12/2026 (Tuần 14..20/12)
 
     const crossPeriodBookings: MeetingBooking[] = [
       { ...bookings[0], id: 201, title: 'Chiến lược Ngày hiện tại', date: '2026-12-15' },
@@ -560,7 +559,7 @@ describe('MeetingCalendarView', () => {
 
   it('passes 23:00 - 23:59 instead of 23:00 - 23:00 when clicking the 23:00 slot', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(today.getFullYear(), today.getMonth(), today.getDate(), 10, 0, 0));
+    vi.setSystemTime(new Date(`${todayStr}T10:00:00+07:00`));
 
     const lateBookings: MeetingBooking[] = [
       {
@@ -601,7 +600,7 @@ describe('MeetingCalendarView', () => {
 
   it('does not block afternoon bookings or empty slots when an all-day event shares a morning overlap in Week view', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 11, 15, 7, 30, 0));
+    vi.setSystemTime(new Date('2026-12-15T07:30:00+07:00'));
 
     const targetDate = '2026-12-15';
     const daySchedule: MeetingBooking[] = [
@@ -702,7 +701,7 @@ describe('MeetingCalendarView', () => {
 
   it('renders 3 staggered long bookings in Week view as regular cards without "+0 cuộc họp"', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date(2026, 11, 14, 8, 0, 0));
+    vi.setSystemTime(new Date('2026-12-14T08:00:00+07:00'));
     const targetDate = '2026-12-16';
     const staggeredBookings: MeetingBooking[] = [
       {
@@ -828,7 +827,7 @@ describe('MeetingCalendarView', () => {
 
   it('renders Week view with GMT header, 2-line column headers, two-zone cards, and quick action menu', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 11, 15, 8, 0, 0)); // Thứ 3 15/12/2026
+    vi.setSystemTime(new Date('2026-12-15T08:00:00+07:00')); // Thứ 3 15/12/2026
 
     const weekBookings: MeetingBooking[] = [
       {
@@ -944,5 +943,71 @@ describe('MeetingCalendarView', () => {
     const toggleBtn = screen.getByRole('button', { name: 'Thu gọn bộ lọc' });
     fireEvent.click(toggleBtn);
     expect(screen.getByRole('button', { name: 'Hiện bộ lọc' })).toBeInTheDocument();
+  });
+
+  it('locks Week GMT+7 label, now line, and past slots to Vietnam time at UTC instants and hides Edit/Cancel for read-only viewers', async () => {
+    // 02:15 UTC ngày 15/12 = 09:15 GMT+7 ngày 15/12
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-15T02:15:00Z'));
+
+    const utcTestBooking: MeetingBooking = {
+      ...bookings[0],
+      id: 951,
+      title: 'Họp Kiểm Tra Múi Giờ UTC',
+      date: '2026-12-15',
+      start_time: '09:00:00',
+      end_time: '10:30:00',
+    };
+    getMock().mockResolvedValue([utcTestBooking]);
+
+    const onSelectBooking = vi.fn();
+
+    const { container } = render(
+      <MeetingCalendarView
+        rooms={rooms}
+        currentUser={currentUser}
+        currentLang="vi"
+        canAddBooking={true}
+        canModifyBooking={() => false}
+        reloadTrigger={0}
+        availableFloors={['Tầng 2', 'Tầng 3']}
+        selectedFloorFilter="all"
+        onFloorFilterChange={vi.fn()}
+        onSelectBooking={onSelectBooking}
+        onEditBooking={vi.fn()}
+        onCancelBooking={vi.fn()}
+        onCreateBookingForDate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Họp Kiểm Tra Múi Giờ UTC')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tuần' }));
+
+    // Đầu cột luôn hiển thị cố định GMT+7
+    expect(screen.getByText('GMT+7')).toBeInTheDocument();
+
+    // Vạch giờ hiện tại nằm tại 09:15 GMT+7 => (9.25 - 7) * 84 = 189px
+    const nowLineDot = container.querySelector('.meeting-cal-now-line');
+    expect(nowLineDot?.parentElement).toHaveStyle({ top: '189px' });
+
+    // Slot 09:00 ngày 15/12 đã qua theo GMT+7 nên bị khóa; slot 10:00 vẫn đặt được
+    expect(
+      screen.getByRole('button', { name: 'Khung giờ 09:00 ngày 15/12/2026 đã qua, không thể đặt mới' })
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Đặt phòng lúc 10:00 ngày 15/12/2026' })
+    ).not.toBeDisabled();
+
+    // Người chỉ xem mở menu ⋮: chỉ thấy "Xem chi tiết", không thấy "Sửa" hoặc "Hủy lịch"
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Thao tác cho cuộc họp Họp Kiểm Tra Múi Giờ UTC' })
+    );
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Xem chi tiết' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Sửa' })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Hủy lịch' })).not.toBeInTheDocument();
   });
 });
