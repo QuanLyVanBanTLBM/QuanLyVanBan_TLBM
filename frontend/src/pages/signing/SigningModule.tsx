@@ -19,6 +19,7 @@ const ChiTietPage = lazy(() => import('./ChiTietPage'));
 const QuyTrinhPage = lazy(() => import('./QuyTrinhPage'));
 const PinPage = lazy(() => import('./PinPage'));
 const QuanTriQuyenKyPage = lazy(() => import('./QuanTriQuyenKyPage'));
+const ThongKeBanPage = lazy(() => import('./ThongKeBanPage'));
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -83,7 +84,10 @@ export default function SigningModule() {
   ];
   const tabPhu = [
     ...(coQuyen(toi.duLieu, 'manage_signing_process') || coQuyen(toi.duLieu, 'view_trinhky')
-      ? [{ den: '/approvals/quy-trinh', nhan: t('nav.quyTrinh'), icon: 'fa-diagram-project' }] : []),
+      ? [
+        { den: '/approvals/quy-trinh', nhan: t('nav.quyTrinh'), icon: 'fa-diagram-project' },
+        { den: '/approvals/thong-ke', nhan: t('nav.thongKe'), icon: 'fa-chart-column' },
+      ] : []),
     ...(coQuyen(toi.duLieu, 'sign_trinhky') ? [{ den: '/approvals/pin', nhan: t('nav.pinCuaToi'), icon: 'fa-lock' }] : []),
     ...(toi.duLieu?.la_quan_tri ? [{ den: '/approvals/quan-ly-quyen-ky', nhan: t('nav.quanLyQuyenKy'), icon: 'fa-user-lock' }] : []),
   ];
@@ -92,10 +96,11 @@ export default function SigningModule() {
       : pathname === '/approvals/tat-ca' ? t('nav.tatCa')
         : pathname === '/approvals/tao-moi' ? t('nav.taoMoi')
           : pathname === '/approvals/quy-trinh' ? t('nav.quyTrinh')
-            : pathname === '/approvals/pin' ? t('nav.pinCuaToi')
-              : pathname === '/approvals/quan-ly-quyen-ky' ? t('nav.quanLyQuyenKy')
-              : pathname === '/approvals/tai-lieu' ? t('nav.taiLieu')
-                : /^\/approvals\/\d+$/.test(pathname) ? t('chiTiet.tienTrinh') : t('chung.trangKhongTonTai');
+            : pathname === '/approvals/thong-ke' ? t('nav.thongKe')
+              : pathname === '/approvals/pin' ? t('nav.pinCuaToi')
+                : pathname === '/approvals/quan-ly-quyen-ky' ? t('nav.quanLyQuyenKy')
+                : pathname === '/approvals/tai-lieu' ? t('nav.taiLieu')
+                  : /^\/approvals\/\d+$/.test(pathname) ? t('chiTiet.tienTrinh') : t('chung.trangKhongTonTai');
 
   return (
     <SigningContext.Provider value={ngu_canh}>
@@ -198,6 +203,7 @@ export default function SigningModule() {
                 <Route path="tat-ca" element={<DanhSachPage key="tat_ca" hop="tat_ca" />} />
                 <Route path="tao-moi" element={<TaoHoSoPage />} />
                 <Route path="quy-trinh" element={<QuyTrinhPage />} />
+                <Route path="thong-ke" element={<ThongKeBanPage />} />
                 <Route path="pin" element={<PinPage />} />
                 <Route path="quan-ly-quyen-ky" element={<QuanTriQuyenKyPage />} />
                 {/* Tab Thông báo đã bỏ: giữ đường dẫn cũ để liên kết lưu sẵn không rơi vào 404 */}
