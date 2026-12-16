@@ -11,6 +11,8 @@ import TaiLieuPage from './TaiLieuPage';
 import { Card } from '@components/common';
 import BoLocHoSo from '@components/signing/BoLocHoSo';
 import ChiTietNhanh from '@components/signing/ChiTietNhanh';
+import { HoSoChatDialog } from '@components/signing/HoSoChatPanel';
+import ThanhTienTrinh from '@components/signing/ThanhTienTrinh';
 import { BoLocKhung } from '@components/signing/BoLocTrinhKy';
 import { DangTai, LoiTai, Rong, TrangThaiHoSo } from '@components/signing/ChungUI';
 import { PhanTrang } from '@components/signing/PhanTrang';
@@ -18,6 +20,7 @@ import { docLoi, SO_HO_SO_MOI_TRANG, signingApi } from '@lib/signing/api';
 import { dinhDangNgay, moTaVanBan } from '@lib/signing/dinhDang';
 import { useTai } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
+import { capTuHoSo } from '@lib/signing/tienTrinh';
 import type { BoLocHoSo as BoLocHoSoState, HoSo } from '@lib/signing/types';
 
 type Hop = 'can_toi_ky' | 'toi_gui' | 'tat_ca';
@@ -38,11 +41,12 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
   };
 
   const [dangXem, setDangXem] = useState<HoSo | null>(null);
+  const [dangChat, setDangChat] = useState<HoSo | null>(null);
   // Bấm thường mở hộp thoại; Ctrl/Cmd/Shift/Alt hoặc chuột giữa giữ hành vi liên kết (mở tab mới). Đưa tiêu điểm về
   // liên kết của hàng trước khi mở để đóng hộp thoại trả tiêu điểm đúng chỗ.
   const moNhanh = (e: MouseEvent<HTMLElement>, h: HoSo, daLaLienKet = false) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    if (!daLaLienKet && (e.target as HTMLElement).closest('a')) return;
+    if (!daLaLienKet && (e.target as HTMLElement).closest('a, button')) return;
     e.preventDefault();
     (e.currentTarget.querySelector('a') ?? e.currentTarget).focus();
     setDangXem(h);
@@ -130,8 +134,27 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                     {moTaVanBan(h.van_ban, t)}
                     {h.van_ban_id == null && <span className="ml-2 rounded-full bg-info-subtle px-2 py-0.5 text-xs text-info">{t('danhSach.taiLieuDocLap')}</span>}
                   </Link>
-                  <div className="text-xs text-secondary font-medium dark:text-main/80 break-words">{t('danhSach.maHoSo')} #{h.id} · {h.ten_quy_trinh}</div>
-                  <div className="flex flex-wrap items-center gap-2 mt-1.5"><TrangThaiHoSo hoSo={h} /></div>
+                  <div className="text-xs text-secondary font-medium dark:text-main/80 break-words">
+                    {t('danhSach.maHoSo')} #{h.id} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5">
+                    <TrangThaiHoSo hoSo={h} />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDangChat(h);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-secondary hover:border-primary hover:text-primary transition-colors cursor-pointer"
+                    >
+                      <i className="fa-regular fa-comments text-primary" aria-hidden="true" />
+                      <span>
+                        {h.so_binh_luan
+                          ? t('chatHoSo.moChatCoSo', { so: h.so_binh_luan })
+                          : t('chatHoSo.moChat')}
+                      </span>
+                    </button>
+                  </div>
                   <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1.5 text-xs text-secondary font-medium pt-2 mt-2 border-t border-border-subtle">
                     <dt>{t('danhSach.dangCho')}</dt>
                     <dd className="text-main font-semibold break-words">
@@ -141,7 +164,12 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                           <span>{h.dang_cho.map((d) => d.ten_nguoi_ky).join(', ')}</span>
                         </span>
                       ) : (
-                        '—'
+                        !h.tien_trinh?.length && '—'
+                      )}
+                      {!!h.tien_trinh?.length && (
+                        <div className="mt-1 flex justify-start">
+                          <ThanhTienTrinh cap={capTuHoSo(h.tien_trinh, h.trang_thai_luot, t)} />
+                        </div>
                       )}
                     </dd>
                     <dt>{t('danhSach.nguoiTao')}</dt><dd className="text-main font-semibold break-words">{h.ten_nguoi_tao}</dd>
@@ -178,7 +206,26 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                         <span className="truncate">{moTaVanBan(h.van_ban, t)}</span>
                         {h.van_ban_id == null && <span className="shrink-0 rounded-full bg-info-subtle px-2 py-0.5 text-xs text-info font-medium">{t('danhSach.taiLieuDocLap')}</span>}
                       </Link>
-                      <div className="mt-0.5 truncate text-xs text-secondary font-medium dark:text-main/75" title={h.ten_quy_trinh}>{t('danhSach.maHoSo')} #{h.id} · {h.ten_quy_trinh}</div>
+                      <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-secondary font-medium dark:text-main/75">
+                        <span className="truncate" title={h.ten_quy_trinh}>
+                          {t('danhSach.maHoSo')} #{h.id} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDangChat(h);
+                          }}
+                          className="shrink-0 inline-flex items-center gap-1 rounded-full border border-border-subtle bg-surface px-2 py-0.5 text-xs font-semibold text-secondary hover:border-primary hover:text-primary transition-colors cursor-pointer"
+                        >
+                          <i className="fa-regular fa-comments text-primary" aria-hidden="true" />
+                          <span>
+                            {h.so_binh_luan
+                              ? t('chatHoSo.moChatCoSo', { so: h.so_binh_luan })
+                              : t('chatHoSo.moChat')}
+                          </span>
+                        </button>
+                      </div>
                     </td>
                     <td className="px-2 py-2.5 text-center"><TrangThaiHoSo hoSo={h} /></td>
                     <td className="px-2 py-2.5 text-center whitespace-nowrap truncate">
@@ -192,7 +239,12 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                           </span>
                         </div>
                       ) : (
-                        <span className="text-secondary dark:text-main/60">—</span>
+                        !h.tien_trinh?.length && <span className="text-secondary dark:text-main/60">—</span>
+                      )}
+                      {!!h.tien_trinh?.length && (
+                        <div className="mt-1 flex justify-center">
+                          <ThanhTienTrinh cap={capTuHoSo(h.tien_trinh, h.trang_thai_luot, t)} />
+                        </div>
                       )}
                     </td>
                     <td className="px-2.5 py-2.5 text-secondary font-medium dark:text-main whitespace-nowrap truncate text-center">
@@ -224,7 +276,25 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
       </Card>
         </>
       )}
-      {dangXem && <ChiTietNhanh hoSo={dangXem} hop={hop} onDong={() => setDangXem(null)} />}
+      {dangXem && (
+        <ChiTietNhanh
+          hoSo={dangXem}
+          hop={hop}
+          onDong={() => setDangXem(null)}
+          onMoChat={() => {
+            const h = dangXem;
+            setDangXem(null);
+            setDangChat(h);
+          }}
+        />
+      )}
+      {dangChat && (
+        <HoSoChatDialog
+          hoSo={dangChat}
+          onDong={() => setDangChat(null)}
+          onDaGui={() => ds.tai()}
+        />
+      )}
     </div>
   );
 }

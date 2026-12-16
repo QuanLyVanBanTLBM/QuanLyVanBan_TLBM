@@ -8,12 +8,14 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card } from '@components/common';
 import { DangTai, HopThoai, LoiTai, OChonTep, ThongBao, TruongNhap } from '@components/signing/ChungUI';
+import ThanhTienTrinh from '@components/signing/ThanhTienTrinh';
 import XemPdf, { type KhungHienThi } from '@components/signing/XemPdf';
 import { docLoi, signingApi } from '@lib/signing/api';
-import { GIOI_HAN, hanChotDaQua, kiemTraTepPdf, LOP_O_NHAP, moTaVanBan, tenNguoiKyCauHinh } from '@lib/signing/dinhDang';
+import { GIOI_HAN, kiemTraTepPdf, LOP_O_NHAP, moTaVanBan, tenNguoiKyCauHinh, TEP_TOI_DA_BYTE } from '@lib/signing/dinhDang';
 import { kiemTraPdfCoMatKhau } from '@lib/signing/pdf';
 import { coQuyen, useKhoaChongTrung, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
+import { capTuQuyTrinh } from '@lib/signing/tienTrinh';
 import type { HoSoChiTiet, QuyTrinh, VanBanDi, ViTriKy } from '@lib/signing/types';
 import { KHUNG_MAC_DINH, khungTuDiemBam, soKhung } from '@lib/signing/viTri';
 
@@ -23,7 +25,7 @@ type NguonVanBan = 'van_ban_di' | 'khac';
 function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | null) => void }) {
   const { t, loi } = useSigningT();
   const { toi } = useToi();
-  const [nguon, setNguon] = useState<NguonVanBan>('van_ban_di');
+  const [nguon, setNguon] = useState<NguonVanBan>('khac');
   const [chon, setChon] = useState<VanBanDi | null>(null);
   const [q, setQ] = useState('');
   const [qTim, setQTim] = useState('');
@@ -37,25 +39,31 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
     () => chon ? signingApi.chiTietVanBanDi(chon.id) : Promise.resolve(null), [chon?.id],
   );
   const quyTrinh = useTai(() => signingApi.quyTrinh('HOAT_DONG'));
+  const dsBan = useTai(() => (signingApi.danhSachBan ? signingApi.danhSachBan() : Promise.resolve([])), []);
   const [trichYeu, setTrichYeu] = useState('');
   const [canhBaoTrichYeu, setCanhBaoTrichYeu] = useState('');
+  const [banId, setBanId] = useState('');
   const [qtId, setQtId] = useState('');
-  const [hanChot, setHanChot] = useState('');
   const [ghiChu, setGhiChu] = useState('');
   const [tep, setTep] = useState<File | null>(null);
+  const [tepThamKhao, setTepThamKhao] = useState<File[]>([]);
+  const [loiThamKhao, setLoiThamKhao] = useState('');
   const [tepDinhKemId, setTepDinhKemId] = useState('');
   const [loiVanBan, setLoiVanBan] = useState('');
   const [loiTepDinhKem, setLoiTepDinhKem] = useState('');
   const [loiTrichYeu, setLoiTrichYeu] = useState('');
+  const [loiBan, setLoiBan] = useState('');
   const [loiQuyTrinh, setLoiQuyTrinh] = useState('');
   const [loiTep, setLoiTep] = useState('');
-  const [loiHanChot, setLoiHanChot] = useState('');
   const [dangGui, setDangGui] = useState(false);
   const [thongBao, setThongBao] = useState('');
 
   // Người tạo chỉ chọn quy trình công ty hoặc quy trình phòng ban của đơn vị mình (server kiểm lại)
   const dungDuoc = (quyTrinh.duLieu || []).filter(
     (p) => p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id));
+  const quyTrinhDangChon = dungDuoc.find((p) => String(p.id) === qtId) ?? null;
+
+  const quyTrinhChon = dungDuoc.find((p) => String(p.id) === qtId);
 
   const tepPdf = (chiTietVanBan.duLieu?.attachments || []).filter(
     (item) => !item.is_deleted && item.name.toLowerCase().endsWith('.pdf'),
@@ -123,6 +131,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
     setLoiVanBan('');
     setLoiTepDinhKem('');
     setLoiTrichYeu('');
+    setLoiBan('');
     setLoiQuyTrinh('');
 
     if (nguon === 'van_ban_di') {
@@ -147,13 +156,13 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
       }
     }
 
-    if (!qtId) {
-      setLoiQuyTrinh(t('tao.loiChuaChonQuyTrinh'));
+    if (!banId) {
+      setLoiBan(t('tao.loiChuaChonBan'));
       coLoi = true;
     }
 
-    if (hanChot && hanChotDaQua(hanChot)) {
-      setLoiHanChot(t('tao.loiHanChot'));
+    if (!qtId) {
+      setLoiQuyTrinh(t('tao.loiChuaChonQuyTrinh'));
       coLoi = true;
     }
 
@@ -173,9 +182,10 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
         form.append('trich_yeu_van_ban', trichYeu.trim());
         if (tep) form.append('tep', tep);
       }
+      form.append('don_vi', banId);
       form.append('quy_trinh', qtId);
-      if (hanChot) form.append('han_chot', new Date(hanChot).toISOString());
       if (ghiChu) form.append('ghi_chu', ghiChu);
+      tepThamKhao.forEach((f) => form.append('tai_lieu_tham_khao', f));
       const ho_so = await signingApi.taoNhap(form);
       onXong(ho_so, nguon === 'khac' && tep ? await tep.arrayBuffer() : null);
     } catch (err) {
@@ -198,7 +208,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
         <fieldset className="space-y-3">
           <legend className="mb-1.5 text-sm font-semibold text-main">{t('tao.vanBanDi')}</legend>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('tao.vanBanDi')}>
-            {(['van_ban_di', 'khac'] as const).map((n) => (
+            {(['khac', 'van_ban_di'] as const).map((n) => (
               <label key={n} className={`flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-semibold ${
                 nguon === n ? 'border-primary bg-primary-subtle text-primary' : 'border-border-subtle text-secondary hover:bg-surface-hover'}`}>
                 <input type="radio" name="nguon-van-ban" className="sr-only" checked={nguon === n} onChange={() => {
@@ -290,6 +300,24 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
         </fieldset>
         </div>
         <div className="space-y-4 min-w-0">
+          <TruongNhap nhan={t('tao.ban')} batBuoc ghiChu={t('tao.banGhiChu')} loi={loiBan}>
+            <select
+              className={LOP_O_NHAP}
+              value={banId}
+              onChange={(e) => {
+                setThongBao('');
+                setLoiBan('');
+                setBanId(e.target.value);
+              }}
+            >
+              <option value="">{t('tao.chonBan')}</option>
+              {(dsBan.duLieu || []).map((b) => (
+                <option key={b.id} value={String(b.id)}>
+                  {b.ten}{b.ten_khoi ? ` (${b.ten_khoi})` : ''}
+                </option>
+              ))}
+            </select>
+          </TruongNhap>
           <TruongNhap nhan={t('tao.quyTrinh')} batBuoc ghiChu={t('tao.quyTrinhGhiChu')} loi={loiQuyTrinh}>
             <select className={LOP_O_NHAP} value={qtId} onChange={(e) => {
               setThongBao('');
@@ -302,6 +330,12 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
               ))}
             </select>
           </TruongNhap>
+          {quyTrinhChon && (
+            <section className="rounded-lg border border-border-subtle p-3" aria-label={t('thanh.xemTruoc')}>
+              <h3 className="mb-2 text-sm font-semibold text-main">{t('thanh.xemTruoc')}</h3>
+              <ThanhTienTrinh cap={capTuQuyTrinh(quyTrinhChon, t)} dayDu />
+            </section>
+          )}
           {quyTrinh.duLieu && dungDuoc.length === 0 && (
             <ThongBao loai="canh_bao">
               {t('tao.khongCoQuyTrinh')}{' '}
@@ -311,13 +345,14 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
             </ThongBao>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <TruongNhap nhan={t('tao.hanChot')} ghiChu={t('tao.hanChotGhiChu')} loi={loiHanChot}>
-              <input type="datetime-local" className={LOP_O_NHAP} value={hanChot} aria-invalid={loiHanChot ? true : undefined}
-                onChange={(e) => {
-                  setThongBao('');
-                  setHanChot(e.target.value);
-                  setLoiHanChot(hanChotDaQua(e.target.value) ? t('tao.loiHanChot') : '');
-                }} />
+            <TruongNhap nhan={t('tao.hanXuLy')}>
+              <div className="rounded-xl border border-border-subtle bg-surface-subtle px-3.5 py-2 text-sm text-main">
+                {quyTrinhDangChon
+                  ? (quyTrinhDangChon.so_ngay_xu_ly
+                    ? t('tao.hanTheoQuyTrinh', { so: quyTrinhDangChon.so_ngay_xu_ly })
+                    : t('tao.khongGioiHanNgay'))
+                  : <span className="text-muted">{t('tao.chonQuyTrinhDeXemHan')}</span>}
+              </div>
             </TruongNhap>
             {nguon === 'khac' && (
               <TruongNhap nhan={t('tao.tep')} batBuoc ghiChu={t('tao.tepGhiChu')} loi={loiTep}>
@@ -328,11 +363,70 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
           <TruongNhap nhan={t('tao.ghiChu')} ghiChu={t('tao.ghiChuHuongDan')}>
             <textarea className={LOP_O_NHAP} rows={3} maxLength={GIOI_HAN.ghiChu} value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
           </TruongNhap>
+          <TruongNhap nhan={t('thamKhao.tieuDe')} ghiChu={t('thamKhao.ghiChu')} loi={loiThamKhao}>
+            <div className="space-y-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-sm font-semibold text-main hover:bg-surface-hover transition-colors">
+                <i className="fa-solid fa-paperclip text-primary" aria-hidden="true" />
+                <span>{t('thamKhao.chonTep')}</span>
+                <input
+                  type="file"
+                  multiple
+                  className="sr-only"
+                  aria-label={t('thamKhao.tieuDe')}
+                  onChange={(e) => {
+                    const chonMoi = Array.from(e.target.files ?? []);
+                    e.target.value = '';
+                    if (!chonMoi.length) return;
+                    setLoiThamKhao('');
+                    for (const f of chonMoi) {
+                      if (f.size === 0) {
+                        setLoiThamKhao(t('thamKhao.loiTepRong', { ten: f.name }));
+                        return;
+                      }
+                      if (f.size > TEP_TOI_DA_BYTE) {
+                        setLoiThamKhao(t('thamKhao.loiTepQuaLon', { ten: f.name }));
+                        return;
+                      }
+                    }
+                    if (tepThamKhao.length + chonMoi.length > 10) {
+                      setLoiThamKhao(t('thamKhao.loiQuaSoLuong', { so: 10 }));
+                      return;
+                    }
+                    setTepThamKhao((cu) => [...cu, ...chonMoi]);
+                  }}
+                />
+              </label>
+              {tepThamKhao.length > 0 && (
+                <ul className="space-y-1.5">
+                  {tepThamKhao.map((f, idx) => (
+                    <li
+                      key={`${f.name}-${f.size}-${idx}`}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-subtle px-3 py-1.5 text-xs text-main"
+                    >
+                      <span className="min-w-0 truncate font-medium">
+                        <i className="fa-solid fa-paperclip mr-1.5 text-secondary" aria-hidden="true" />
+                        {f.name}
+                        <span className="ml-1.5 text-muted">({Math.max(1, Math.round(f.size / 1024))} KB)</span>
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`${t('thamKhao.xoaTep')}: ${f.name}`}
+                        className="shrink-0 text-muted hover:text-danger cursor-pointer"
+                        onClick={() => setTepThamKhao((cu) => cu.filter((_, i) => i !== idx))}
+                      >
+                        <i className="fa-solid fa-xmark" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </TruongNhap>
         </div>
       </div>
       {thongBao && <ThongBao>{thongBao}</ThongBao>}
       <div className="flex justify-end">
-        <Button icon="fa-floppy-disk" isLoading={dangGui} disabled={dangGui || Boolean(loiTep) || Boolean(loiHanChot)} onClick={luu}>
+        <Button icon="fa-floppy-disk" isLoading={dangGui} disabled={dangGui || Boolean(loiTep)} onClick={luu}>
           {t('tao.taoNhap')}
         </Button>
       </div>

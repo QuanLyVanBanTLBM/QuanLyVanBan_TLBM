@@ -9,15 +9,17 @@ import { Button, Card } from '@components/common';
 import { DangTai, HopThoai, KhongTimThay, LoiTai, ThongBao, TrangThaiHoSo } from '@components/signing/ChungUI';
 import HanhDong from '@components/signing/HanhDong';
 import KetQuaPanel from '@components/signing/KetQuaPanel';
+import ChuyenVanBanDiDialog from '@components/signing/ChuyenVanBanDiDialog';
 import SuaNhapDialog from '@components/signing/SuaNhapDialog';
 import ThayNguoiKyDialog from '@components/signing/ThayNguoiKyDialog';
 import TaiLieuPanel from '@components/signing/TaiLieuPanel';
 import TienTrinh from '@components/signing/TienTrinh';
 import TraoDoiPanel from '@components/signing/TraoDoiPanel';
+import HoSoChatPanel from '@components/signing/HoSoChatPanel';
 import XemPdf, { type KhungHienThi } from '@components/signing/XemPdf';
 import { docLoi, signingApi } from '@lib/signing/api';
 import { chiTietNhatKy, dinhDangNgay, inPdf, moTaVanBan, tenTepTaiVe } from '@lib/signing/dinhDang';
-import { useTai, useToi } from '@lib/signing/hooks';
+import { coQuyen, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import { sha256Hex } from '@lib/signing/hash';
 import type { HoSoChiTiet } from '@lib/signing/types';
@@ -57,11 +59,20 @@ function ChiTietHoSo({ id }: { id: number }) {
   const luot = hoSo?.luot_trinh[0] || null;
   const coTheLienKet = Boolean(hoSo && toi?.id === hoSo.create_by && hoSo.van_ban_id == null
     && hoSo.trang_thai === 'HOAN_THANH' && luot?.trang_thai_tep_hoan_tat === 'THANH_CONG');
+  const coTheChuyenDuThao = Boolean(
+    hoSo
+    && (toi?.id === hoSo.create_by || toi?.la_quan_tri || coQuyen(toi, 'add_vanbandi'))
+    && hoSo.van_ban_id == null
+    && hoSo.trang_thai === 'HOAN_THANH'
+    && luot?.trang_thai === 'HOAN_THANH',
+  );
   const [tepTai, setTepTai] = useState<{ khoa: string; buf: ArrayBuffer | null; maBam: string | null; loi: unknown } | null>(null);
   const [anh, setAnh] = useState<Record<number, string>>({});
   const [loiTaiTep, setLoiTaiTep] = useState('');
   const [dangSua, setDangSua] = useState(false);
   const [dangThayNguoiKy, setDangThayNguoiKy] = useState(false);
+  const [moChuyenDuThao, setMoChuyenDuThao] = useState(false);
+  const [daChuyenDuThao, setDaChuyenDuThao] = useState(false);
   const [qVanBan, setQVanBan] = useState('');
   const [qVanBanTim, setQVanBanTim] = useState('');
   const [vanBanDinhLienKet, setVanBanDinhLienKet] = useState('');
@@ -137,16 +148,26 @@ function ChiTietHoSo({ id }: { id: number }) {
   }
   if (!hoSo) return null;
 
-  const khung: KhungHienThi[] = xepKhungKhongChong((luot?.cap_ky || []).flatMap((c) => c.nguoi_ky).flatMap((n) => {
+  const daGopPool = new Set<string>();
+  const khung: KhungHienThi[] = xepKhungKhongChong((luot?.cap_ky || []).flatMap((c) => c.nguoi_ky.flatMap((n) => {
     const v = viTriCuaNguoiKy(n);
     if (!v) return [];
     const da_ky = n.trang_thai === 'DA_KY' && n.chu_ky;
+    if (!da_ky && n.la_nhom_dai_dien && n.cau_hinh_nguoi_ky_id != null) {
+      const khoaPool = `${c.id}:${n.cau_hinh_nguoi_ky_id}`;
+      if (daGopPool.has(khoaPool)) return [];
+      daGopPool.add(khoaPool);
+      return [{
+        id: String(n.id), ...soKhung(v), nhan: c.ten_cap_ky,
+        phu: t(`vaiTro.${n.vai_tro_ky}`), kieu: 'cho',
+      } as KhungHienThi];
+    }
     return [{
       id: String(n.id), ...soKhung(v), nhan: n.ten_nguoi_ky,
       phu: da_ky ? dinhDangNgay(n.chu_ky.ngay_ky, lang) : t(`vaiTro.${n.vai_tro_ky}`),
       anhUrl: da_ky ? anh[n.chu_ky.id] : undefined, kieu: da_ky ? 'da_ky' : 'cho',
     } as KhungHienThi];
-  }));
+  })));
   const nguoiKyThayDuoc = (luot?.cap_ky ?? []).flatMap((c) => c.nguoi_ky).filter((n) => n.co_the_thay);
   const coTraoDoi = hoSo.luot_trinh.some((l) => l.yeu_cau_sua.length > 0);
   const vanBanChon = (vanBanDi.duLieu || []).find((vb) => String(vb.id) === vanBanDinhLienKet) || null;
@@ -244,6 +265,7 @@ function ChiTietHoSo({ id }: { id: number }) {
             {moTaVanBan(hoSo.van_ban, t)}
           </DongThongTin>
           <DongThongTin nhan={t('danhSach.quyTrinh')}>{hoSo.ten_quy_trinh}</DongThongTin>
+          {hoSo.ten_don_vi && <DongThongTin nhan={t('danhSach.ban')}>{hoSo.ten_don_vi}</DongThongTin>}
           <DongThongTin nhan={t('danhSach.nguoiTao')}>{hoSo.ten_nguoi_tao}</DongThongTin>
           <DongThongTin nhan={t('danhSach.ngayGui')}>{dinhDangNgay(hoSo.ngay_gui, lang)}</DongThongTin>
           <DongThongTin nhan={t('danhSach.hanChot')}>{dinhDangNgay(hoSo.han_chot, lang)}</DongThongTin>
@@ -251,39 +273,64 @@ function ChiTietHoSo({ id }: { id: number }) {
             {hoSo.dang_cho.length ? hoSo.dang_cho.map((d) => d.ten_nguoi_ky).join(', ') : t('chiTiet.khongAiCho')}
           </DongThongTin>
           {hoSo.ghi_chu && <DongThongTin nhan={t('chiTiet.ghiChu')}><span className="whitespace-pre-wrap">{hoSo.ghi_chu}</span></DongThongTin>}
-          {coTheLienKet && (
+          {daChuyenDuThao && hoSo.van_ban_id != null && (
+            <div className="space-y-2 rounded-lg border border-success/30 bg-success-subtle p-3 text-sm">
+              <p className="text-main font-medium">{t('chuyenDuThao.daChuyenThanhCong')}</p>
+              <Link
+                to={`/documents/outgoing?detail=${hoSo.van_ban_id}`}
+                className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
+              >
+                <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
+                {t('chuyenDuThao.moVanBanDiDeBanHanh')}
+              </Link>
+            </div>
+          )}
+          {(coTheChuyenDuThao || coTheLienKet) && (
             <div className="space-y-2 border-t border-border-subtle pt-3">
               <h3 className="text-sm font-semibold text-main">{t('chiTiet.dangKyVanBanDi')}</h3>
-              <p className="text-xs text-muted">{t('chiTiet.goiYLienKetVanBan')}</p>
-              <Link to="/documents/outgoing" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
-                <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
-                {t('chiTiet.moPhanVanBanDi')}
-              </Link>
-              <input className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm text-main"
-                aria-label={t('chiTiet.timVanBanDi')} placeholder={t('chiTiet.timVanBanDi')}
-                value={qVanBan} onChange={(e) => {
-                  setQVanBan(e.target.value);
-                  setVanBanDinhLienKet('');
-                  setLoiLienKet(null);
-                }} />
-              {vanBanDi.dangTai ? <DangTai /> : vanBanDi.loi ? (
-                <LoiTai thongBao={loi(vanBanDi.loi)} onThuLai={vanBanDi.tai} />
-              ) : (
-                <select className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm text-main"
-                  aria-label={t('chiTiet.chonVanBanDi')} value={vanBanDinhLienKet}
-                  onChange={(e) => setVanBanDinhLienKet(e.target.value)}>
-                  <option value="">{t('chiTiet.chonVanBanDi')}</option>
-                  {(vanBanDi.duLieu || []).map((vb) => (
-                    <option key={vb.id} value={vb.id}>{moTaVanBan(vb, t)}</option>
-                  ))}
-                </select>
+              {coTheChuyenDuThao && (
+                <Button
+                  size="sm"
+                  icon="fa-file-export"
+                  onClick={() => setMoChuyenDuThao(true)}
+                >
+                  {t('chuyenDuThao.nut')}
+                </Button>
               )}
-              {vanBanDi.duLieu?.length === 0 && !vanBanDi.dangTai && !vanBanDi.loi && (
-                <p className="text-xs text-muted">{t('chiTiet.khongCoVanBanDi')}</p>
+              {coTheLienKet && (
+                <>
+                  <p className="text-xs text-muted">{t('chiTiet.goiYLienKetVanBan')}</p>
+                  <Link to="/documents/outgoing" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+                    <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
+                    {t('chiTiet.moPhanVanBanDi')}
+                  </Link>
+                  <input className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm text-main"
+                    aria-label={t('chiTiet.timVanBanDi')} placeholder={t('chiTiet.timVanBanDi')}
+                    value={qVanBan} onChange={(e) => {
+                      setQVanBan(e.target.value);
+                      setVanBanDinhLienKet('');
+                      setLoiLienKet(null);
+                    }} />
+                  {vanBanDi.dangTai ? <DangTai /> : vanBanDi.loi ? (
+                    <LoiTai thongBao={loi(vanBanDi.loi)} onThuLai={vanBanDi.tai} />
+                  ) : (
+                    <select className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm text-main"
+                      aria-label={t('chiTiet.chonVanBanDi')} value={vanBanDinhLienKet}
+                      onChange={(e) => setVanBanDinhLienKet(e.target.value)}>
+                      <option value="">{t('chiTiet.chonVanBanDi')}</option>
+                      {(vanBanDi.duLieu || []).map((vb) => (
+                        <option key={vb.id} value={vb.id}>{moTaVanBan(vb, t)}</option>
+                      ))}
+                    </select>
+                  )}
+                  {vanBanDi.duLieu?.length === 0 && !vanBanDi.dangTai && !vanBanDi.loi && (
+                    <p className="text-xs text-muted">{t('chiTiet.khongCoVanBanDi')}</p>
+                  )}
+                  {loiLienKet != null && <ThongBao>{loi(loiLienKet)}</ThongBao>}
+                  <Button size="sm" variant="secondary" icon="fa-link" disabled={!vanBanChon || vanBanDi.dangTai}
+                    onClick={() => setMoXacNhanLienKet(true)}>{t('chiTiet.lienKetVanBanDi')}</Button>
+                </>
               )}
-              {loiLienKet != null && <ThongBao>{loi(loiLienKet)}</ThongBao>}
-              <Button size="sm" icon="fa-link" disabled={!vanBanChon || vanBanDi.dangTai}
-                onClick={() => setMoXacNhanLienKet(true)}>{t('chiTiet.lienKetVanBanDi')}</Button>
             </div>
           )}
           {hoSo.ho_so_goc && (
@@ -293,8 +340,13 @@ function ChiTietHoSo({ id }: { id: number }) {
           )}
         </Card>
         {hoSo.trang_thai === 'HOAN_THANH' && luot && <KetQuaPanel hoSo={hoSo} luot={luot} onTaiLai={capNhat} />}
-        <TaiLieuPanel hoSo={hoSo} />
+        <TaiLieuPanel
+          hoSo={hoSo}
+          choPhepCapNhatThamKhao={Boolean(toi?.id === hoSo.create_by && (hoSo.trang_thai === 'NHAP' || hoSo.trang_thai === 'CHO_KY'))}
+          onCapNhat={() => capNhat()}
+        />
         {coTraoDoi && luot?.trang_thai === 'YEU_CAU_SUA' && <TraoDoiPanel hoSo={hoSo} onXong={capNhat} />}
+        <HoSoChatPanel hoSoId={hoSo.id} />
         {luot && (
           <Card className="p-4 space-y-2">
             <h3 className="text-xl font-bold text-main">{t('chiTiet.tienTrinh')}</h3>
@@ -344,6 +396,17 @@ function ChiTietHoSo({ id }: { id: number }) {
           onXong={(moi) => { setDangThayNguoiKy(false); capNhat(moi); }} />
       )}
       {dangSua && <SuaNhapDialog hoSo={hoSo} onDong={() => setDangSua(false)} onXong={(moi) => { setDangSua(false); capNhat(moi); }} />}
+      {moChuyenDuThao && (
+        <ChuyenVanBanDiDialog
+          hoSo={hoSo}
+          onDong={() => setMoChuyenDuThao(false)}
+          onXong={(moi) => {
+            setMoChuyenDuThao(false);
+            setDaChuyenDuThao(true);
+            capNhat(moi);
+          }}
+        />
+      )}
       <HopThoai moTieuDe={t('chiTiet.lienKetVanBanDi')} mo={moXacNhanLienKet}
         onDong={() => setMoXacNhanLienKet(false)} dangXuLy={dangLienKet}
         chanDuoi={<>

@@ -26,7 +26,7 @@ vi.mock('@lib/signing/api', async () => {
   const actual = await vi.importActual<typeof import('@lib/signing/api')>('@lib/signing/api');
   return { ...actual, signingApi: {
     toi: vi.fn(), danhSach: vi.fn(), thongKe: vi.fn(), chiTiet: vi.fn(), tepGoc: vi.fn(), taiLieu: vi.fn(), huy: vi.fn(),
-    timVanBanDi: vi.fn(), chiTietVanBanDi: vi.fn(), lienKetVanBanDi: vi.fn(), quyTrinh: vi.fn(), taoNhap: vi.fn(), traoDoi: vi.fn(),
+    timVanBanDi: vi.fn(), chiTietVanBanDi: vi.fn(), lienKetVanBanDi: vi.fn(), quyTrinh: vi.fn(), danhSachBan: vi.fn(), taoNhap: vi.fn(), traoDoi: vi.fn(),
     guiTinNhan: vi.fn(), giaiQuyet: vi.fn(), thaoTacQuyTrinh: vi.fn(), taoQuyTrinh: vi.fn(), xoaQuyTrinh: vi.fn(),
     donVi: vi.fn(), donViApDungTheoHop: vi.fn(), chucVu: vi.fn(), danhBaCanBo: vi.fn(), nguoiKyCoQuyen: vi.fn(), canBoTheoChucVu: vi.fn(),
   } };
@@ -51,6 +51,7 @@ beforeEach(() => {
   localStorage.setItem('tlbm_lang', 'vi');
   api.timVanBanDi.mockResolvedValue([]);
   api.quyTrinh.mockResolvedValue([]);
+  api.danhSachBan.mockResolvedValue([{ id: 1, ten: 'Ban CNTT', ten_khoi: 'Khối Văn phòng' }]);
   api.donViApDungTheoHop.mockResolvedValue([]);
   api.donVi.mockResolvedValue([]);
   api.chucVu.mockResolvedValue([]);
@@ -180,11 +181,12 @@ describe('Kiểm tra tệp và hạn chót phía trình duyệt', () => {
     api.timVanBanDi.mockResolvedValue([]);
     api.quyTrinh.mockResolvedValue([{
       id: 2, ma_quy_trinh: 'QT', ten_quy_trinh: 'Duyệt hai cấp', mo_ta: '', phien_ban: 1, trang_thai: 'HOAT_DONG',
-      pham_vi: 'CONG_TY', don_vi_ap_dung_id: null, ten_don_vi_ap_dung: null, cap_ky: [], so_ho_so: 0,
+      pham_vi: 'CONG_TY', don_vi_ap_dung_id: null, ten_don_vi_ap_dung: null, so_ngay_xu_ly: 7, cap_ky: [], so_ho_so: 0,
     } as unknown as QuyTrinh]);
     api.taoNhap.mockReturnValue(new Promise(() => undefined));
     boc(<TaoHoSoPage />);
-    fireEvent.click(await screen.findByLabelText(/Tải PDF dự thảo/));
+    expect(await screen.findByLabelText(/Tải bản dự thảo/)).toBeChecked();
+    fireEvent.change(await screen.findByLabelText(/^Ban/), { target: { value: '1' } });
     fireEvent.change(await screen.findByLabelText(/Quy trình ký/), { target: { value: '2' } });
     fireEvent.change(screen.getByLabelText('Trích yếu'), { target: { value: 'Tờ trình thử' } });
     return screen.getByRole('button', { name: /Lưu nháp và xem trước/ });
@@ -208,16 +210,11 @@ describe('Kiểm tra tệp và hạn chót phía trình duyệt', () => {
     expect(api.taoNhap).not.toHaveBeenCalled();
   });
 
-  it('hạn chót ở quá khứ: báo lỗi, khóa nút lưu; đổi sang tương lai thì lưu được', async () => {
+  it('hạn xử lý hiển thị tự động theo số ngày của quy trình đã chọn và lưu nháp thành công', async () => {
     const luu = await moFormNhapKhac();
     chonTep('a.pdf', 100);
-    const o = screen.getByLabelText(/Hạn chót/);
-    fireEvent.change(o, { target: { value: '2020-01-01T10:00' } });
-    expect(await screen.findByText('Hạn chót phải sau thời điểm hiện tại.')).toBeInTheDocument();
-    expect(luu).toBeDisabled();
-    fireEvent.change(o, { target: { value: '2999-01-01T10:00' } });
+    expect(await screen.findByText('7 ngày (tính từ lúc tạo hồ sơ)')).toBeInTheDocument();
     await waitFor(() => expect(luu).toBeEnabled());
-    expect(screen.queryByText('Hạn chót phải sau thời điểm hiện tại.')).not.toBeInTheDocument();
     fireEvent.click(luu);
     await waitFor(() => expect(api.taoNhap).toHaveBeenCalledTimes(1));
   });
@@ -226,6 +223,7 @@ describe('Kiểm tra tệp và hạn chót phía trình duyệt', () => {
     api.timVanBanDi.mockResolvedValue([]);
     api.quyTrinh.mockResolvedValue([]);
     boc(<TaoHoSoPage />);
+    fireEvent.click(await screen.findByLabelText(/Chọn văn bản đi đã đăng ký/));
     const o = await screen.findByLabelText('Tìm theo số hiệu hoặc trích yếu…');
     await waitFor(() => expect(api.timVanBanDi).toHaveBeenCalledWith(''));
     const truoc = api.timVanBanDi.mock.calls.length;
@@ -332,11 +330,11 @@ describe('QuyTrinhPage: thao tác an toàn', () => {
     fireEvent.change(ma, { target: { value: 'QT_PB.2026-01' } });
     expect(within(hop).queryByText(/chỉ gồm chữ không dấu/)).not.toBeInTheDocument();
     expect(within(hop).getByLabelText(/Tên quy trình/)).toHaveAttribute('maxlength', '255');
-    const gio = within(hop).getByLabelText('Số giờ xử lý (tùy chọn) 1');
-    fireEvent.change(gio, { target: { value: '9000' } });
-    expect(within(hop).getByText('Số giờ xử lý tối đa 8760 (một năm).')).toBeInTheDocument();
-    fireEvent.change(gio, { target: { value: '24' } });
-    expect(within(hop).queryByText(/Số giờ xử lý tối đa/)).not.toBeInTheDocument();
+    const ngay = within(hop).getByLabelText(/Hạn xử lý \(ngày\)/);
+    fireEvent.change(ngay, { target: { value: '400' } });
+    expect(within(hop).getByText('Số ngày xử lý từ 1 đến 365 ngày (một năm).')).toBeInTheDocument();
+    fireEvent.change(ngay, { target: { value: '7' } });
+    expect(within(hop).queryByText(/Số ngày xử lý từ 1 đến 365/)).not.toBeInTheDocument();
     expect(within(hop).queryByRole('button', { name: /Xóa cấp ký/ })).not.toBeInTheDocument();
     fireEvent.click(within(hop).getByRole('button', { name: /Thêm cấp/ }));
     expect(within(hop).getAllByRole('button', { name: /Xóa cấp ký/ })).toHaveLength(2);

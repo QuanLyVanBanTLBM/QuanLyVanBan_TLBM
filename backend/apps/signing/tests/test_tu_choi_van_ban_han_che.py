@@ -18,7 +18,7 @@ from signing.errors import SigningError
 from signing.services import process as process_service
 from signing.tich_hop import van_ban as tich_hop_van_ban
 
-from .helpers import cap_quyen
+from .helpers import cap_quyen, tao_don_vi
 from .test_trinh_ky_phase7 import BASE, PDF
 
 User = get_user_model()
@@ -51,6 +51,7 @@ class TuChoiVanBanHanCheTests(TestCase):
             cap_ky=[{"cap_ky": 1, "ten_cap_ky": "Duyệt", "thu_tu": 1, "nguoi_ky": [{"nguoi_ky": self.ky, "thu_tu": 1}]}],
         )
         self.quy_trinh = process_service.kich_hoat(quy_trinh, self.tao)
+        self.don_vi = tao_don_vi("Ban Kiểm thử HC")
         self.han_che = self.tao_van_ban("01/HC", pham_vi=PhamVi.HAN_CHE)
         self.han_che.nguoi_nhan.add(self.nguoi_nhan)
         self.noi_bo = self.tao_van_ban("02/NB", pham_vi=PhamVi.NOI_BO)
@@ -69,8 +70,8 @@ class TuChoiVanBanHanCheTests(TestCase):
     def tao_nhap_tu_van_ban(self, nguoi, van_ban):
         tep = van_ban.attachments.get()
         return self.client_cua(nguoi).post(f"{BASE}/", {
-            "document_type": "vanbandi", "van_ban_id": van_ban.pk, "quy_trinh": self.quy_trinh.pk,
-            "tep_dinh_kem_id": tep.pk}, format="multipart")
+            "document_type": "vanbandi", "van_ban_id": van_ban.pk, "don_vi": self.don_vi.pk,
+            "quy_trinh": self.quy_trinh.pk, "tep_dinh_kem_id": tep.pk}, format="multipart")
 
     def test_create_draft_from_restricted_document_rejected_for_creator_and_recipient(self):
         for nguoi in (self.tao, self.nguoi_nhan):  # người được xem theo Nhóm 2 vẫn không được trình ký

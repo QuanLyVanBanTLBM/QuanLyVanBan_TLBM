@@ -1,3 +1,4 @@
+from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
 from rest_framework import status
@@ -128,7 +129,11 @@ def quy_trinh_xem_duoc(nguoi):
     Quản trị thấy mọi quy trình; lãnh đạo đơn vị thấy mọi trạng thái của quy trình đơn vị mình; người có
     view_trinhky thấy quy trình đang hoạt động mình dùng được (không thấy quy trình phòng ban khác).
     """
-    queryset = SigningProcess.objects.prefetch_related("cap_ky_set__nguoi_ky_set")
+    queryset = SigningProcess.objects.prefetch_related(
+        "cap_ky_set__nguoi_ky_set__nguoi_ky",
+        "cap_ky_set__nguoi_ky_set__chuc_vu",
+        "cap_ky_set__nguoi_ky_set__nhom_quyen",
+    )
     if to_chuc.la_quan_tri(nguoi):
         return queryset
     dieu_kien = Q(pk__in=[])
@@ -142,11 +147,11 @@ def quy_trinh_xem_duoc(nguoi):
 
 @transaction.atomic
 def tao_quy_trinh(nguoi_tao, *, ma_quy_trinh, ten_quy_trinh, pham_vi, don_vi_ap_dung_id=None,
-                  mo_ta="", cau_hinh_nhac_han=None, cap_ky=()):
+                  so_ngay_xu_ly=None, mo_ta="", cau_hinh_nhac_han=None, cap_ky=()):
     """Tạo quy trình nháp (phiên bản 1) kèm các cấp và người ký cấu hình sẵn.
 
     `cap_ky`: danh sách dict {cap_ky, ten_cap_ky, thu_tu, don_vi_id?, so_gio_xu_ly?, ghi_chu?,
-    nguoi_ky: [{nguoi_ky?, chuc_vu_id?, pham_vi_chuc_vu?, thu_tu}]}.
+    nguoi_ky: [{nguoi_ky?, chuc_vu_id?, nhom_quyen_id?, pham_vi_chuc_vu?, thu_tu}]}.
     """
     kiem_tra_pham_vi(pham_vi, don_vi_ap_dung_id)
     _kiem_tra_tham_chieu(
@@ -159,7 +164,7 @@ def tao_quy_trinh(nguoi_tao, *, ma_quy_trinh, ten_quy_trinh, pham_vi, don_vi_ap_
         with transaction.atomic():
             process = SigningProcess.objects.create(
                 ma_quy_trinh=ma_quy_trinh, ten_quy_trinh=ten_quy_trinh, mo_ta=mo_ta, pham_vi=pham_vi,
-                don_vi_ap_dung_id=don_vi_ap_dung_id,
+                don_vi_ap_dung_id=don_vi_ap_dung_id, so_ngay_xu_ly=so_ngay_xu_ly,
                 cau_hinh_nhac_han=cau_hinh_nhac_han or CAU_HINH_NHAC_HAN_MAC_DINH,
                 phien_ban=1, create_by=nguoi_tao,
             )
@@ -203,21 +208,29 @@ def them_cap_ky(process, nguoi_thuc_hien, *, cap_ky, ten_cap_ky, thu_tu, nguoi_k
 
 
 @transaction.atomic
-def them_nguoi_ky(step, nguoi_thuc_hien, *, thu_tu, nguoi_ky=None, chuc_vu_id=None, pham_vi_chuc_vu=None):
+def them_nguoi_ky(step, nguoi_thuc_hien, *, thu_tu, nguoi_ky=None, chuc_vu_id=None, nhom_quyen_id=None,
+                  pham_vi_chuc_vu=None, vai_tro_ky=None):
     process = _khoa(step.quy_trinh_id)
     _yeu_cau_ban_nhap(process)
-    if (nguoi_ky is None) == (chuc_vu_id is None):
+    so_doi_tuong = sum(x is not None for x in (nguoi_ky, chuc_vu_id, nhom_quyen_id))
+    if so_doi_tuong != 1:
         raise SigningError(
             code="nguoi_ky_hoac_chuc_vu",
-            detail="Phải nhập đúng một trong hai: người ký hoặc chức vụ ký.",
+            detail="Phải chọn đúng một trong ba: người ký cụ thể, chức vụ hoặc nhóm quyền.",
         )
     if nguoi_ky is not None:
         if pham_vi_chuc_vu:
             raise SigningError(code="pham_vi_chuc_vu_khong_ap_dung",
-                               detail="Phạm vi chức vụ chỉ dùng cho người ký cấu hình theo chức vụ.",
+                               detail="Phạm vi đơn vị chỉ dùng cho người ký cấu hình theo chức vụ hoặc nhóm quyền.",
                                fields={"pham_vi_chuc_vu": ["Bỏ trống khi chọn người ký cụ thể."]})
-    else:
+    elif chuc_vu_id is not None:
         pham_vi_chuc_vu = pham_vi_chuc_vu or enums.PhamViChucVu.DON_VI_NGUOI_TAO
+        if pham_vi_chuc_vu == enums.PhamViChucVu.DON_VI_CO_DINH and step.don_vi_id is None:
+            raise SigningError(code="cap_ky_thieu_don_vi",
+                               detail="Phạm vi 'đơn vị cố định' cần cấp ký có đơn vị.",
+                               fields={"pham_vi_chuc_vu": ["Cấp ký chưa có don_vi_id."]})
+    else:
+        pham_vi_chuc_vu = pham_vi_chuc_vu or enums.PhamViChucVu.TOAN_CO_QUAN
         if pham_vi_chuc_vu == enums.PhamViChucVu.DON_VI_CO_DINH and step.don_vi_id is None:
             raise SigningError(code="cap_ky_thieu_don_vi",
                                detail="Phạm vi 'đơn vị cố định' cần cấp ký có đơn vị.",
@@ -225,8 +238,13 @@ def them_nguoi_ky(step, nguoi_thuc_hien, *, thu_tu, nguoi_ky=None, chuc_vu_id=No
     _kiem_tra_tham_chieu(
         Position, chuc_vu_id, field="chuc_vu_id", code="chuc_vu_khong_ton_tai", ten="Chức vụ"
     )
+    _kiem_tra_tham_chieu(
+        Group, nhom_quyen_id, field="nhom_quyen_id", code="nhom_quyen_khong_ton_tai", ten="Nhóm quyền"
+    )
     return SigningProcessStepSigner.objects.create(
-        buoc_quy_trinh=step, nguoi_ky=nguoi_ky, chuc_vu_id=chuc_vu_id, pham_vi_chuc_vu=pham_vi_chuc_vu,
+        buoc_quy_trinh=step, nguoi_ky=nguoi_ky, chuc_vu_id=chuc_vu_id, nhom_quyen_id=nhom_quyen_id,
+        pham_vi_chuc_vu=pham_vi_chuc_vu,
+        vai_tro_ky=vai_tro_ky or enums.VaiTroKy.KY_CHINH,
         thu_tu=thu_tu,
     )
 
@@ -292,8 +310,35 @@ def ngung(process, nguoi_thuc_hien):
 
 
 @transaction.atomic
-def sua_quy_trinh(process, nguoi_thuc_hien, *, ten_quy_trinh, pham_vi, don_vi_ap_dung_id=None, mo_ta="",
-                  cau_hinh_nhac_han=None, cap_ky=(), ma_quy_trinh=None):
+def tiep_tuc(process, nguoi_thuc_hien):
+    """Tiếp tục sử dụng quy trình đang ngừng: chuyển NGUNG -> HOAT_DONG (ngừng phiên bản đang hoạt động khác cùng mã nếu có)."""
+    ma = SigningProcess.objects.values_list("ma_quy_trinh", flat=True).get(pk=process.pk)
+    cung_ma = list(SigningProcess.objects.select_for_update().filter(ma_quy_trinh=ma).order_by("pk"))
+    process = next(p for p in cung_ma if p.pk == process.pk)
+    if process.trang_thai != enums.TrangThaiQuyTrinh.NGUNG:
+        raise ConflictError(code="quy_trinh_khong_o_trang_thai_ngung", detail="Chỉ tiếp tục được quy trình đang ngừng.")
+    kiem_tra_truoc_khi_kich_hoat(process)
+    for cu in cung_ma:
+        if cu.pk != process.pk and cu.trang_thai == enums.TrangThaiQuyTrinh.HOAT_DONG:
+            cu.trang_thai = enums.TrangThaiQuyTrinh.NGUNG
+            cu.update_by = nguoi_thuc_hien
+            cu.save(update_fields=["trang_thai", "update_by", "update_at"])
+            ghi_nhat_ky(nguoi_thuc_hien, LOAI, cu.pk, "NGUNG_QUY_TRINH",
+                        trang_thai_truoc=enums.TrangThaiQuyTrinh.HOAT_DONG, trang_thai_sau=cu.trang_thai,
+                        chi_tiet=f"Thay bằng phiên bản {process.phien_ban}",
+                        du_lieu_kem_theo={"thay_the_boi": process.pk, "phien_ban_moi": process.phien_ban})
+    truoc = process.trang_thai
+    process.trang_thai = enums.TrangThaiQuyTrinh.HOAT_DONG
+    process.update_by = nguoi_thuc_hien
+    process.save(update_fields=["trang_thai", "update_by", "update_at"])
+    ghi_nhat_ky(nguoi_thuc_hien, LOAI, process.pk, "TIEP_TUC_QUY_TRINH",
+                trang_thai_truoc=truoc, trang_thai_sau=process.trang_thai)
+    return process
+
+
+@transaction.atomic
+def sua_quy_trinh(process, nguoi_thuc_hien, *, ten_quy_trinh, pham_vi, don_vi_ap_dung_id=None,
+                  so_ngay_xu_ly=None, mo_ta="", cau_hinh_nhac_han=None, cap_ky=(), ma_quy_trinh=None):
     """Sửa quy trình nháp: cập nhật thông tin và thay toàn bộ cấp ký, người ký. Mã quy trình giữ nguyên."""
     process = _khoa(process.pk)
     _yeu_cau_ban_nhap(process)
@@ -304,6 +349,7 @@ def sua_quy_trinh(process, nguoi_thuc_hien, *, ten_quy_trinh, pham_vi, don_vi_ap
     _kiem_tra_thu_bac_chuc_vu_cap_ky(cap_ky)
     process.ten_quy_trinh, process.mo_ta, process.pham_vi = ten_quy_trinh, mo_ta, pham_vi
     process.don_vi_ap_dung_id = don_vi_ap_dung_id
+    process.so_ngay_xu_ly = so_ngay_xu_ly
     process.cau_hinh_nhac_han = cau_hinh_nhac_han or process.cau_hinh_nhac_han or CAU_HINH_NHAC_HAN_MAC_DINH
     process.update_by = nguoi_thuc_hien
     process.save()
@@ -345,6 +391,7 @@ def nhan_ban(process, nguoi_thuc_hien):
     moi = SigningProcess.objects.create(
         ma_quy_trinh=nguon.ma_quy_trinh, ten_quy_trinh=nguon.ten_quy_trinh, mo_ta=nguon.mo_ta,
         pham_vi=nguon.pham_vi, don_vi_ap_dung_id=nguon.don_vi_ap_dung_id,
+        so_ngay_xu_ly=nguon.so_ngay_xu_ly,
         cau_hinh_nhac_han=nguon.cau_hinh_nhac_han, phien_ban=ban_moi_nhat + 1,
         create_by=nguoi_thuc_hien,
     )
@@ -357,6 +404,7 @@ def nhan_ban(process, nguoi_thuc_hien):
         for nk in step.nguoi_ky_set.all():
             SigningProcessStepSigner.objects.create(
                 buoc_quy_trinh=step_moi, nguoi_ky=nk.nguoi_ky, chuc_vu_id=nk.chuc_vu_id,
+                nhom_quyen_id=nk.nhom_quyen_id,
                 pham_vi_chuc_vu=nk.pham_vi_chuc_vu,
                 vai_tro_ky=nk.vai_tro_ky, thu_tu=nk.thu_tu,
             )
