@@ -90,7 +90,7 @@ class PhamViQuyTrinhTests(TrinhKyBase):
         self.assertEqual(self.client_cua(User.objects.get(pk=self.tao.pk)).get(f"{QT}/{nhap5}/").status_code, 404)
 
         r = self.client_cua(User.objects.get(pk=self.cv6.pk)).post(f"{BASE}/", {
-            "quy_trinh": pb5.data["id"], "trich_yeu_van_ban": "Tài liệu kiểm tra",
+            "quy_trinh": pb5.data["id"], "don_vi": self.don_vi.pk, "trich_yeu_van_ban": "Tài liệu kiểm tra",
             "tep": tep_pdf()}, format="multipart")
         self.assertEqual((r.status_code, r.data["code"]), (403, "quy_trinh_khong_ap_dung"))
         r = self.tao_nhap(quy_trinh=pb5.data["id"])  # người tạo cùng đơn vị dv5
@@ -107,7 +107,7 @@ class PhamViQuyTrinhTests(TrinhKyBase):
         self.assertEqual([u["ten_dang_nhap"] for u in r.data], ["ke_toan"])
         self.assertEqual(
             set(r.data[0]),
-            {"id", "ten", "ten_dang_nhap", "chuc_vu_id", "chuc_vu", "don_vi_id", "don_vi", "nhom_quyen_ids"},
+            {"id", "ten", "ten_dang_nhap", "chuc_vu_id", "chuc_vu", "don_vi_id", "don_vi"},
         )
         self.assertEqual(self.c.get("/api/v1/signing/nguoi-dung/").status_code, 403)
 

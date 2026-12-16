@@ -175,6 +175,7 @@ function ChonNguoiDung({
           chuc_vu_ten: u.chuc_vu || '',
         }));
       }
+      return [];
     }
     const goc: CanBo[] = !ds.duLieu
       ? []
@@ -198,9 +199,6 @@ function ChonNguoiDung({
       }
       const idsKiemNhiem = new Set((tuApi || []).map((u) => u.id));
       return goc.filter((u) => u.chuc_vu_id === chucVuLocId || idsKiemNhiem.has(u.id));
-    }
-    if (nhomQuyenLocId) {
-      return goc.filter((u) => u.nhom_quyen_ids?.includes(nhomQuyenLocId));
     }
     return goc;
   }, [ds.duLieu, chucVuLocId, nhomQuyenLocId, theoChucVu.duLieu, theoNhomQuyen.duLieu]);

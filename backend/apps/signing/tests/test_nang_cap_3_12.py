@@ -274,7 +274,7 @@ class NangCap3Den12Tests(TestCase):
         process_service.kich_hoat(qt, self.quan_tri)
         c_trinh = self._client(self.nguoi_trinh)
 
-        # Mục 8: gửi don_vi rỗng phải bị chặn 400
+        # Mục 8: gửi don_vi rỗng hoặc bỏ hẳn khóa don_vi đều phải bị chặn 400
         res_thieu_ban = c_trinh.post(
             "/api/v1/signing/trinh-ky/",
             {
@@ -286,6 +286,19 @@ class NangCap3Den12Tests(TestCase):
             format="multipart",
         )
         self.assertEqual(res_thieu_ban.status_code, 400)
+        self.assertIn("don_vi", res_thieu_ban.json().get("fields", {}))
+
+        res_khong_gui_ban = c_trinh.post(
+            "/api/v1/signing/trinh-ky/",
+            {
+                "trich_yeu_van_ban": "Không gửi khóa Ban",
+                "quy_trinh": qt.pk,
+                "tep": tep_pdf(),
+            },
+            format="multipart",
+        )
+        self.assertEqual(res_khong_gui_ban.status_code, 400)
+        self.assertIn("don_vi", res_khong_gui_ban.json().get("fields", {}))
 
         # Tạo hồ sơ kèm Ban (Mục 8) và tài liệu tham khảo (Mục 10)
         tk_1 = SimpleUploadedFile("bao-gia.txt", b"Bang bao gia chi tiet", content_type="text/plain")
@@ -592,6 +605,15 @@ class NangCap3Den12Tests(TestCase):
         )
         self.assertEqual(res_svg.status_code, 400)
 
+        # Chặn cả tên tệp có dấu chấm hoặc khoảng trắng ở cuối (VD: x.HTML., anh.svg. )
+        for ten_la in ("x.HTML.", "x.html. ", "anh.svg.."):
+            res_cham = c_trinh.post(
+                f"/api/v1/signing/trinh-ky/{yeu_cau.pk}/tham-khao/",
+                {"tai_lieu_tham_khao": [SimpleUploadedFile(ten_la, b"<script>1</script>", content_type="text/plain")]},
+                format="multipart",
+            )
+            self.assertEqual(res_cham.status_code, 400, ten_la)
+
         # Tệp hợp lệ tải xuống phải luôn trả octet-stream + nosniff + attachment
         res_ok = c_trinh.post(
             f"/api/v1/signing/trinh-ky/{yeu_cau.pk}/tham-khao/",
@@ -686,3 +708,29 @@ class NangCap3Den12Tests(TestCase):
         self.assertEqual(body["tong_quan"]["tong"], 1)
         self.assertEqual(body["theo_ban"][0]["ten_don_vi"], self.ban_nhan_su.ten)
         self.assertNotEqual(hs_nay.pk, hs_cu.pk)
+
+        # Kiểm tra SQL GROUP BY phân biệt đúng chờ ký (han_chot=None) với quá hạn (han_chot < now)
+        hs_cho_ky = trinh_ky_service.tao_nhap(
+            self.nguoi_trinh,
+            quy_trinh=qt,
+            tep=tep_pdf(),
+            trich_yeu_van_ban="Hồ sơ chờ ký không hạn",
+            don_vi=self.ban_cntt,
+        )
+        trinh_ky_service.gui(hs_cho_ky, self.nguoi_trinh, khoa_chong_trung="gui-tk-choky")
+
+        hs_qua_han = trinh_ky_service.tao_nhap(
+            self.nguoi_trinh,
+            quy_trinh=qt,
+            tep=tep_pdf(),
+            trich_yeu_van_ban="Hồ sơ quá hạn",
+            don_vi=self.ban_cntt,
+            han_chot=timezone.now() + timedelta(days=1),
+        )
+        trinh_ky_service.gui(hs_qua_han, self.nguoi_trinh, khoa_chong_trung="gui-tk-quahan")
+        SigningRequest.objects.filter(pk=hs_qua_han.pk).update(han_chot=timezone.now() - timedelta(hours=2))
+
+        res_nay = c_trinh.get(f"/api/v1/signing/thong-ke-ban/?nam={nam_nay}&don_vi={self.ban_cntt.pk}")
+        self.assertEqual(res_nay.status_code, 200)
+        tq = res_nay.json()["tong_quan"]
+        self.assertEqual((tq["tong"], tq["nhap"], tq["cho_ky"], tq["qua_han"]), (3, 1, 1, 1))

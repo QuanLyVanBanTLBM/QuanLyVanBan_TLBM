@@ -26,7 +26,7 @@ from signing.services import trinh_ky as trinh_ky_service
 from signing.storage import get_storage
 from signing.tich_hop.van_ban import VanBanDi
 
-from .helpers import cap_quyen, dat_anh_chu_ky, tao_chuc_vu
+from .helpers import cap_quyen, dat_anh_chu_ky, tao_chuc_vu, tao_don_vi
 
 User = get_user_model()
 BASE = "/api/v1/signing/trinh-ky"
@@ -106,6 +106,7 @@ class TrinhKyBase(TestCase):
         cap_quyen(self.ky3, "sign_trinhky")
         for nguoi_ky in (self.ky1, self.ky2, self.ky3):
             dat_anh_chu_ky(nguoi_ky)
+        self.don_vi = tao_don_vi("Ban Mặc Định Test")
         self._van_ban_tiep = iter([10, *range(20, 60)])
         self.process = self.tao_quy_trinh()
         self.c = self.client_cua(self.tao)
@@ -139,9 +140,10 @@ class TrinhKyBase(TestCase):
         else:
             van_ban_id = next(self._van_ban_tiep)
         if van_ban_id in ("", None):
-            data = {"quy_trinh": self.process.pk, "trich_yeu_van_ban": "Tài liệu thử", "tep": tep_pdf()}
+            data = {"quy_trinh": self.process.pk, "don_vi": self.don_vi.pk,
+                    "trich_yeu_van_ban": "Tài liệu thử", "tep": tep_pdf()}
         else:
-            data = {"document_type": "vanbandi", "van_ban_id": van_ban_id,
+            data = {"document_type": "vanbandi", "van_ban_id": van_ban_id, "don_vi": self.don_vi.pk,
                     "quy_trinh": self.process.pk, "tep_dinh_kem_id": 1}
         data.update({key: value for key, value in kw.items() if value is not None})
         return (client or self.c).post(f"{BASE}/", data, format="multipart")
@@ -178,7 +180,8 @@ class TaoNhapTests(TrinhKyBase):
         for kw, ma_http, code in cases:
             r = self.tao_nhap(**kw)
             self.assertEqual((r.status_code, r.data["code"]), (ma_http, code), kw)
-        r = self.c.post(f"{BASE}/", {"quy_trinh": self.process.pk, "trich_yeu_van_ban": "Dự thảo",
+        r = self.c.post(f"{BASE}/", {"quy_trinh": self.process.pk, "don_vi": self.don_vi.pk,
+                                     "trich_yeu_van_ban": "Dự thảo",
                                      "tep": tep_pdf(b"khong phai pdf")}, format="multipart")
         self.assertEqual((r.status_code, r.data["code"]), (400, "tep_khong_phai_pdf"))
         self.assertFalse(SigningRequest.objects.exists())
@@ -193,7 +196,8 @@ class TaoNhapTests(TrinhKyBase):
         writer.write(buf)
         r = self.c.post(
             f"{BASE}/",
-            {"quy_trinh": self.process.pk, "trich_yeu_van_ban": "Dự thảo", "tep": tep_pdf(buf.getvalue())},
+            {"quy_trinh": self.process.pk, "don_vi": self.don_vi.pk,
+             "trich_yeu_van_ban": "Dự thảo", "tep": tep_pdf(buf.getvalue())},
             format="multipart",
         )
         self.assertEqual((r.status_code, r.data["code"]), (400, "tep_pdf_co_mat_khau"))
@@ -211,12 +215,12 @@ class TaoNhapTests(TrinhKyBase):
 
     def test_file_size_limit(self):
         with mock.patch.object(trinh_ky_service, "TEP_TOI_DA", len(PDF) - 1):
-            r = self.c.post(f"{BASE}/", {"quy_trinh": self.process.pk,
+            r = self.c.post(f"{BASE}/", {"quy_trinh": self.process.pk, "don_vi": self.don_vi.pk,
                                          "trich_yeu_van_ban": "Dự thảo", "tep": tep_pdf()}, format="multipart")
         self.assertEqual((r.status_code, r.data["code"]), (400, "tep_qua_lon"))
 
     def test_registered_document_requires_its_own_pdf_attachment(self):
-        r = self.c.post(f"{BASE}/", {"document_type": "vanbandi", "van_ban_id": 10,
+        r = self.c.post(f"{BASE}/", {"document_type": "vanbandi", "van_ban_id": 10, "don_vi": self.don_vi.pk,
                                      "quy_trinh": self.process.pk}, format="multipart")
         self.assertEqual(r.status_code, 400)
         self.assertIn("tep_dinh_kem_id", r.data["fields"])

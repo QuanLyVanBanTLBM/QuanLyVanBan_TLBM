@@ -4,8 +4,8 @@ import base64
 from collections.abc import Mapping
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Exists, OuterRef, Q, Subquery
-from django.db.models.functions import ExtractYear
+from django.db.models import Count, Exists, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Coalesce, ExtractMonth, ExtractYear
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.http import HttpResponse
@@ -1021,15 +1021,14 @@ class NguoiDungView(SigningAPIView):
         lien_quan = [f for f in ("chuc_vu", "don_vi") if any(x.name == f for x in User._meta.get_fields())]
         ket_qua = []
         users = User.objects.filter(is_active=True)
-        for u in users.select_related(*lien_quan).prefetch_related("groups").order_by("pk").iterator(chunk_size=500):
+        for u in users.select_related(*lien_quan).order_by("pk").iterator(chunk_size=500):
             ten, chuc_vu, don_vi = to_chuc.ten_hien_thi(u), to_chuc.ten_chuc_vu(u), to_chuc.ten_don_vi(u)
             chuc_danh = getattr(u, "chuc_danh", "") or ""
             if tu_khoa and tu_khoa not in tim_kiem.bo_dau(" ".join((ten, u.get_username(), chuc_vu, chuc_danh, don_vi))):
                 continue
             ket_qua.append({"id": u.pk, "ten": ten, "ten_dang_nhap": u.get_username(),
                             "chuc_vu_id": getattr(u, "chuc_vu_id", None), "chuc_vu": chuc_vu or None,
-                            "don_vi_id": to_chuc.don_vi_cua(u), "don_vi": don_vi or None,
-                            "nhom_quyen_ids": [g.pk for g in u.groups.all()]})
+                            "don_vi_id": to_chuc.don_vi_cua(u), "don_vi": don_vi or None})
             if len(ket_qua) >= self.TOI_DA:
                 break
         return Response(ket_qua)
@@ -1141,9 +1140,6 @@ class ThongKeBanView(SigningAPIView):
         xem_duoc = trinh_ky_service.trinh_ky_xem_duoc(request.user)
         User = get_user_model()
         co_don_vi_user = any(x.name == "don_vi" for x in User._meta.get_fields())
-        lien_quan = ["don_vi", "quy_trinh__don_vi_ap_dung", "create_by"]
-        if co_don_vi_user:
-            lien_quan.append("create_by__don_vi")
 
         tz_hien_tai = timezone.get_current_timezone()
         dau_nam = timezone.make_aware(datetime(nam, 1, 1, 0, 0, 0), tz_hien_tai)
@@ -1158,23 +1154,53 @@ class ThongKeBanView(SigningAPIView):
         )
         cac_nam_set = {hom_nay.year, nam, *(int(y) for y in cac_nam_db if y is not None)}
 
-        ho_so_all = list(
-            SigningRequest.objects.filter(
-                pk__in=xem_duoc_pks,
-                created_at__gte=dau_nam,
-                created_at__lt=dau_nam_sau,
-            )
-            .select_related(*lien_quan)
-            .order_by("pk")
-        )
         bay_gio = timezone.now()
-        ids_qua_han_cap = set(
+        co_cap_qua_han = Exists(
             SigningRequestStep.objects.filter(
-                luot_trinh__trinh_ky_id__in=[h.pk for h in ho_so_all],
+                luot_trinh__trinh_ky_id=OuterRef("pk"),
                 trang_thai=enums.TrangThaiCapKy.DANG_KY,
                 han_xu_ly__lt=bay_gio,
-            ).values_list("luot_trinh__trinh_ky_id", flat=True)
-        ) if ho_so_all else set()
+            )
+        )
+        dv_id_expr = (
+            Coalesce("don_vi_id", "quy_trinh__don_vi_ap_dung_id", "create_by__don_vi_id")
+            if co_don_vi_user
+            else Coalesce("don_vi_id", "quy_trinh__don_vi_ap_dung_id")
+        )
+        dv_ten_expr = (
+            Coalesce("don_vi__ten", "quy_trinh__don_vi_ap_dung__ten", "create_by__don_vi__ten", Value(""))
+            if co_don_vi_user
+            else Coalesce("don_vi__ten", "quy_trinh__don_vi_ap_dung__ten", Value(""))
+        )
+        dieu_kien_qua_han = Q(trang_thai=enums.TrangThaiYeuCau.CHO_KY) & (
+            Q(han_chot__lt=bay_gio) | Q(co_cap_qua_han=True)
+        )
+        qs_nam = SigningRequest.objects.filter(
+            pk__in=xem_duoc_pks,
+            created_at__gte=dau_nam,
+            created_at__lt=dau_nam_sau,
+        ).annotate(
+            co_cap_qua_han=co_cap_qua_han,
+            dv_id=dv_id_expr,
+            dv_ten=dv_ten_expr,
+            thang_tao=ExtractMonth("created_at", tzinfo=tz_hien_tai),
+        )
+        if don_vi_loc is not None:
+            qs_nam = qs_nam.filter(dv_id=don_vi_loc)
+
+        nhom_hang = (
+            qs_nam.values("thang_tao", "dv_id", "dv_ten")
+            .annotate(
+                tong=Count("id"),
+                nhap=Count("id", filter=Q(trang_thai=enums.TrangThaiYeuCau.NHAP)),
+                cho_ky_tong=Count("id", filter=Q(trang_thai=enums.TrangThaiYeuCau.CHO_KY)),
+                qua_han=Count("id", filter=dieu_kien_qua_han),
+                hoan_thanh=Count("id", filter=Q(trang_thai=enums.TrangThaiYeuCau.HOAN_THANH)),
+                tu_choi=Count("id", filter=Q(trang_thai=enums.TrangThaiYeuCau.TU_CHOI)),
+                huy=Count("id", filter=Q(trang_thai=enums.TrangThaiYeuCau.HUY)),
+            )
+            .order_by("thang_tao", "dv_id")
+        )
 
         ds_ban = to_chuc.danh_sach_ban()
         ban_map = {
@@ -1208,66 +1234,38 @@ class ThongKeBanView(SigningAPIView):
             "ty_le_hoan_thanh": 0.0,
         }
 
-        def _don_vi_cua_ho_so(h):
-            if h.don_vi_id and h.don_vi:
-                return h.don_vi_id, h.don_vi.ten
-            if h.quy_trinh.don_vi_ap_dung_id and h.quy_trinh.don_vi_ap_dung:
-                return h.quy_trinh.don_vi_ap_dung_id, h.quy_trinh.don_vi_ap_dung.ten
-            dv_tao = getattr(h.create_by, "don_vi", None) if co_don_vi_user else None
-            if dv_tao is not None:
-                return dv_tao.pk, dv_tao.ten
-            return None, None
+        def _cong_nhom(dich, hang, cho_ky_con_han):
+            dich["tong"] += hang["tong"]
+            dich["nhap"] += hang["nhap"]
+            dich["cho_ky"] += cho_ky_con_han
+            dich["qua_han"] += hang["qua_han"]
+            dich["hoan_thanh"] += hang["hoan_thanh"]
+            dich["tu_choi"] += hang["tu_choi"]
+            dich["huy"] += hang["huy"]
 
-        for h in ho_so_all:
-            ngay_tao = timezone.localtime(h.created_at)
-            if ngay_tao.year != nam:
-                continue
-            dv_id, dv_ten = _don_vi_cua_ho_so(h)
-            la_qua_han = h.trang_thai == enums.TrangThaiYeuCau.CHO_KY and (
-                bool(h.han_chot and h.han_chot < bay_gio) or h.pk in ids_qua_han_cap
-            )
+        for hang in nhom_hang:
+            thang_hang = int(hang["thang_tao"])
+            dv_id = hang["dv_id"]
+            dv_ten = hang["dv_ten"] or ""
+            cho_ky_con_han = hang["cho_ky_tong"] - hang["qua_han"]
 
             # Biểu đồ 12 tháng theo năm + Ban đang chọn (không cắt theo tháng để giữ đủ 12 cột so sánh)
-            if don_vi_loc is None or dv_id == don_vi_loc:
-                dong_thang = theo_thang[ngay_tao.month - 1]
-                dong_thang["tong"] += 1
-                if h.trang_thai == enums.TrangThaiYeuCau.HOAN_THANH:
-                    dong_thang["hoan_thanh"] += 1
-                elif h.trang_thai == enums.TrangThaiYeuCau.CHO_KY:
-                    if la_qua_han:
-                        dong_thang["qua_han"] += 1
-                    else:
-                        dong_thang["cho_ky"] += 1
-                elif h.trang_thai in (enums.TrangThaiYeuCau.TU_CHOI, enums.TrangThaiYeuCau.HUY):
-                    dong_thang["tu_choi_huy"] += 1
+            dong_thang = theo_thang[thang_hang - 1]
+            dong_thang["tong"] += hang["tong"]
+            dong_thang["hoan_thanh"] += hang["hoan_thanh"]
+            dong_thang["cho_ky"] += cho_ky_con_han
+            dong_thang["qua_han"] += hang["qua_han"]
+            dong_thang["tu_choi_huy"] += hang["tu_choi"] + hang["huy"]
 
-            if thang is not None and ngay_tao.month != thang:
-                continue
-            if don_vi_loc is not None and dv_id != don_vi_loc:
+            if thang is not None and thang_hang != thang:
                 continue
 
-            def _cong_chi_so(dich):
-                dich["tong"] += 1
-                if h.trang_thai == enums.TrangThaiYeuCau.NHAP:
-                    dich["nhap"] += 1
-                elif h.trang_thai == enums.TrangThaiYeuCau.CHO_KY:
-                    if la_qua_han:
-                        dich["qua_han"] += 1
-                    else:
-                        dich["cho_ky"] += 1
-                elif h.trang_thai == enums.TrangThaiYeuCau.HOAN_THANH:
-                    dich["hoan_thanh"] += 1
-                elif h.trang_thai == enums.TrangThaiYeuCau.TU_CHOI:
-                    dich["tu_choi"] += 1
-                elif h.trang_thai == enums.TrangThaiYeuCau.HUY:
-                    dich["huy"] += 1
-
-            _cong_chi_so(tong_quan)
+            _cong_nhom(tong_quan, hang, cho_ky_con_han)
             khoa_ban = dv_id if dv_id is not None else 0
             if khoa_ban not in ban_map:
                 ban_map[khoa_ban] = {
                     "don_vi_id": dv_id,
-                    "ten_don_vi": dv_ten or "",
+                    "ten_don_vi": dv_ten,
                     "tong": 0,
                     "nhap": 0,
                     "cho_ky": 0,
@@ -1277,7 +1275,7 @@ class ThongKeBanView(SigningAPIView):
                     "huy": 0,
                     "ty_le_hoan_thanh": 0.0,
                 }
-            _cong_chi_so(ban_map[khoa_ban])
+            _cong_nhom(ban_map[khoa_ban], hang, cho_ky_con_han)
 
         if tong_quan["tong"] > 0:
             tong_quan["ty_le_hoan_thanh"] = round(tong_quan["hoan_thanh"] * 100.0 / tong_quan["tong"], 1)

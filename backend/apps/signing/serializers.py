@@ -168,7 +168,14 @@ class TrinhKyTaoSerializer(serializers.Serializer):
     trich_yeu_van_ban = serializers.CharField(max_length=MAX_TRICH_YEU, required=False, allow_blank=True, default="")
     quy_trinh = serializers.PrimaryKeyRelatedField(queryset=SigningProcess.objects.all())
     don_vi = serializers.PrimaryKeyRelatedField(
-        queryset=DonVi.objects.filter(is_public=True), required=False, allow_null=True
+        queryset=DonVi.objects.filter(is_public=True),
+        required=True,
+        allow_null=False,
+        error_messages={
+            "required": "Vui lòng chọn Ban.",
+            "null": "Vui lòng chọn Ban.",
+            "does_not_exist": "Ban không tồn tại hoặc không còn hoạt động.",
+        },
     )
     han_chot = serializers.DateTimeField(required=False, allow_null=True)
     ghi_chu = serializers.CharField(max_length=MAX_GHI_CHU, required=False, allow_blank=True, default="")
@@ -176,8 +183,6 @@ class TrinhKyTaoSerializer(serializers.Serializer):
     tep_dinh_kem_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
 
     def validate(self, attrs):
-        if "don_vi" in self.initial_data and attrs.get("don_vi") is None:
-            raise serializers.ValidationError({"don_vi": "Vui lòng chọn Ban."})
         co_van_ban = attrs.get("van_ban_id") is not None
         co_tai_len = attrs.get("tep") is not None
         co_tep_dinh_kem = attrs.get("tep_dinh_kem_id") is not None

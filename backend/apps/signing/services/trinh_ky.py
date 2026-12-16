@@ -148,7 +148,8 @@ def _chuan_hoa_ten_tep(ten_goc):
 
 
 def _duoi_tep_an_toan(ten_tep):
-    phan = ten_tep.rsplit(".", 1)
+    ten_sach = re.sub(r"[\s.]+$", "", ten_tep)
+    phan = ten_sach.rsplit(".", 1)
     if len(phan) < 2:
         return "bin"
     duoi = re.sub(r"[^a-z0-9]", "", phan[1].lower())

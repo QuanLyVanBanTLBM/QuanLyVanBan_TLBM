@@ -467,7 +467,6 @@ export interface CanBo {
   don_vi_ten: string;
   chuc_vu_id: number | null;
   chuc_vu_ten: string;
-  nhom_quyen_ids?: number[];
 }
 
 /** Lỗi nghiệp vụ chuẩn của backend: {code, detail, fields}. */
