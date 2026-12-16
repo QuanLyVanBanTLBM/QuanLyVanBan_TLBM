@@ -84,6 +84,8 @@ export interface NguoiKyCauHinh {
   nhom_quyen_id?: number | null;
   /** Tên nhóm quyền hệ thống khi cấu hình theo nhóm quyền */
   ten_nhom_quyen?: string | null;
+  /** Chức vụ đang giữ của người ký cụ thể */
+  chuc_vu_nguoi_ky?: string | null;
   pham_vi_chuc_vu: string | null;
   vai_tro_ky: VaiTroKy;
   thu_tu: number;
@@ -96,6 +98,7 @@ export interface CapKyQuyTrinh {
   thu_tu: number;
   don_vi_id: number | null;
   so_gio_xu_ly: number | null;
+  dang_ap_dung?: boolean;
   nguoi_ky: NguoiKyCauHinh[];
 }
 
@@ -216,6 +219,21 @@ export interface DangCho {
   vai_tro_ky: VaiTroKy;
 }
 
+/** Một cấp ký của lượt trình hiện hành (thanh tiến trình trên danh sách). */
+export interface CapTienTrinh {
+  cap_ky: number;
+  ten_cap_ky: string;
+  trang_thai: TrangThaiCap;
+  nguoi_ky: Array<{
+    id: number;
+    ten_nguoi_ky: string;
+    ten_chuc_vu: string | null;
+    trang_thai: TrangThaiNguoiKy;
+    thoi_diem_mo: string | null;
+    ngay_ky: string | null;
+  }>;
+}
+
 export interface HoSo {
   id: number;
   /** Văn bản trình ký: văn bản đi đã đăng ký hoặc PDF dự thảo chưa vào sổ; sau duyệt có thể được liên kết. */
@@ -245,6 +263,7 @@ export interface HoSo {
   ten_nguoi_tao: string;
   created_at: string;
   dang_cho: DangCho[];
+  tien_trinh?: CapTienTrinh[];
   /** Trạng thái lượt trình hiện hành (YEU_CAU_SUA: đang trả lại để sửa) */
   trang_thai_luot: TrangThaiLuot | null;
   qua_han: boolean;

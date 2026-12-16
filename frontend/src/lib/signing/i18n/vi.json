@@ -732,5 +732,19 @@
     "goiYChonThang": "Bấm vào cột tháng để lọc nhanh theo tháng đó.",
     "bangTheoBan": "Chi tiết theo từng Ban",
     "rong": "Chưa có hồ sơ trình ký nào trong kỳ đã chọn."
+  },
+  "thanh": {
+    "nhan": "Tiến trình ký",
+    "cap": "Cấp {so}: {ten}",
+    "chuaCoNguoi": "Chưa có người ký",
+    "xemTruoc": "Quy trình ký đã chọn",
+    "trangThai": {
+      "xong": "Đã xong",
+      "dang": "Đang ký",
+      "cho": "Chưa đến lượt",
+      "tu_choi": "Đã từ chối",
+      "tra_sua": "Trả lại để sửa",
+      "huy": "Đã dừng"
+    }
   }
 }

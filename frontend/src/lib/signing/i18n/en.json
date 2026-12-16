@@ -732,5 +732,19 @@
     "goiYChonThang": "Click a month bar to filter by that month.",
     "bangTheoBan": "Breakdown by department",
     "rong": "No signing requests found for the selected period."
+  },
+  "thanh": {
+    "nhan": "Signing progress",
+    "cap": "Level {so}: {ten}",
+    "chuaCoNguoi": "No signer yet",
+    "xemTruoc": "Selected signing workflow",
+    "trangThai": {
+      "xong": "Done",
+      "dang": "Signing",
+      "cho": "Not yet open",
+      "tu_choi": "Rejected",
+      "tra_sua": "Returned for changes",
+      "huy": "Stopped"
+    }
   }
 }
