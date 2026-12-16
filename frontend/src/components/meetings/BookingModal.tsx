@@ -9,7 +9,7 @@ import {
 import { apiClient, ApiError } from '@lib/apiClient';
 import { Button } from '@components/common/Button';
 import { useTranslation } from '@i18n/translate';
-import { getDefaultBookingTimeWindow } from '@lib/meetingCalendar';
+import { getDefaultBookingTimeWindow, getMeetingNowParts } from '@lib/meetingCalendar';
 
 export interface BookingModalProps {
   isOpen: boolean;
@@ -37,8 +37,6 @@ interface BookingFormProps {
   initialEndTime?: string | null;
   existingBookings?: MeetingBooking[];
 }
-
-const padZero = (n: number): string => n.toString().padStart(2, '0');
 
 const toHHMM = (value: string): string => (value || '').slice(0, 5);
 
@@ -73,10 +71,7 @@ const BookingForm: React.FC<BookingFormProps> = ({
         roomId: bookingToEdit.room,
         title: bookingToEdit.title || '',
         department: bookingToEdit.department_name || '',
-        date: bookingToEdit.date || initialDate || (() => {
-          const now = new Date();
-          return `${now.getFullYear()}-${padZero(now.getMonth() + 1)}-${padZero(now.getDate())}`;
-        })(),
+        date: bookingToEdit.date || initialDate || getMeetingNowParts().dateStr,
         startTime: toHHMM(bookingToEdit.start_time) || '09:00',
         endTime: toHHMM(bookingToEdit.end_time) || '10:00',
         attendees: bookingToEdit.attendees_count || 5,
@@ -85,7 +80,7 @@ const BookingForm: React.FC<BookingFormProps> = ({
     }
 
     const now = new Date();
-    const todayStr = initialDate || `${now.getFullYear()}-${padZero(now.getMonth() + 1)}-${padZero(now.getDate())}`;
+    const todayStr = initialDate || getMeetingNowParts(now).dateStr;
     const defaultWindow =
       !initialStartTime && !initialEndTime
         ? getDefaultBookingTimeWindow(todayStr, now)

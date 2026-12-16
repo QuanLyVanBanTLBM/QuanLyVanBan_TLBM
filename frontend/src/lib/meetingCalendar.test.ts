@@ -5,6 +5,7 @@ import {
   buildMonthGrid,
   buildWeekDays,
   getDefaultBookingTimeWindow,
+  getMeetingNowParts,
   getTimelineHourBounds,
   isTimelineHourSlotPast,
   layoutDayTimelineEvents,
@@ -80,42 +81,59 @@ describe('meetingCalendar utilities', () => {
     expect(bounds.endHour).toBe(22);
   });
 
-  it('locks past hourly slots on today and allows future slots', () => {
-    const now = new Date(2026, 11, 5, 14, 15, 0);
+  it('locks past hourly slots on today in GMT+7 and allows future slots regardless of local TZ', () => {
+    const now = new Date('2026-12-05T14:15:00+07:00');
     expect(isTimelineHourSlotPast('2026-12-04', 20, now)).toBe(true);
     expect(isTimelineHourSlotPast('2026-12-05', 13, now)).toBe(true);
     expect(isTimelineHourSlotPast('2026-12-05', 14, now)).toBe(true);
     expect(isTimelineHourSlotPast('2026-12-05', 15, now)).toBe(false);
     expect(isTimelineHourSlotPast('2026-12-06', 7, now)).toBe(false);
+
+    // Mốc UTC: 02:15 UTC = 09:15 GMT+7 -> slot 09:00 đã qua, slot 10:00 còn đặt được
+    const utcInstant = new Date('2026-12-15T02:15:00Z');
+    expect(getMeetingNowParts(utcInstant)).toMatchObject({
+      dateStr: '2026-12-15',
+      hour: 9,
+      minute: 15,
+      minutesOfDay: 9 * 60 + 15,
+    });
+    expect(isTimelineHourSlotPast('2026-12-15', 9, utcInstant)).toBe(true);
+    expect(isTimelineHourSlotPast('2026-12-15', 10, utcInstant)).toBe(false);
+
+    // Mốc UTC qua ngày ở Việt Nam: 20:00 UTC ngày 14/12 = 03:00 GMT+7 ngày 15/12
+    const crossDayUtc = new Date('2026-12-14T20:00:00Z');
+    expect(getMeetingNowParts(crossDayUtc).dateStr).toBe('2026-12-15');
+    expect(isTimelineHourSlotPast('2026-12-14', 20, crossDayUtc)).toBe(true);
+    expect(isTimelineHourSlotPast('2026-12-15', 7, crossDayUtc)).toBe(false);
   });
 
-  it('computes upcoming default booking window on today after 09:00', () => {
-    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 8, 20, 0))).toEqual({
+  it('computes upcoming default booking window on today after 09:00 in GMT+7', () => {
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date('2026-12-05T08:20:00+07:00'))).toEqual({
       startTime: '09:00',
       endTime: '10:00',
     });
-    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 14, 15, 0))).toEqual({
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date('2026-12-05T14:15:00+07:00'))).toEqual({
       startTime: '15:00',
       endTime: '16:00',
     });
-    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 22, 20, 0))).toEqual({
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date('2026-12-05T22:20:00+07:00'))).toEqual({
       startTime: '23:00',
       endTime: '23:45',
     });
-    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 23, 52, 0))).toEqual({
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date('2026-12-05T23:52:00+07:00'))).toEqual({
       startTime: '23:53',
       endTime: '23:59',
     });
-    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 23, 57, 0))).toEqual({
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date('2026-12-05T23:57:00+07:00'))).toEqual({
       startTime: '23:58',
       endTime: '23:59',
     });
-    expect(getDefaultBookingTimeWindow('2026-12-05', new Date(2026, 11, 5, 23, 59, 0))).toBeNull();
-    expect(getDefaultBookingTimeWindow('2026-12-06', new Date(2026, 11, 5, 18, 0, 0))).toEqual({
+    expect(getDefaultBookingTimeWindow('2026-12-05', new Date('2026-12-05T23:59:00+07:00'))).toBeNull();
+    expect(getDefaultBookingTimeWindow('2026-12-06', new Date('2026-12-05T18:00:00+07:00'))).toEqual({
       startTime: '09:00',
       endTime: '10:00',
     });
-    expect(getDefaultBookingTimeWindow('2026-12-04', new Date(2026, 11, 5, 10, 0, 0))).toBeNull();
+    expect(getDefaultBookingTimeWindow('2026-12-04', new Date('2026-12-05T10:00:00+07:00'))).toBeNull();
   });
 
   it('collapses overlapping clusters exceeding maxVisibleColumns without merging separate slots', () => {

@@ -294,7 +294,7 @@ describe('BookingModal Component (Issue #22 - Phase 3)', () => {
 
   it('tự động chọn khung giờ sắp tới khi mở form đặt phòng cho ngày hôm nay sau 09:00', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 9, 1, 14, 15, 0));
+    vi.setSystemTime(new Date('2026-10-01T14:15:00+07:00'));
 
     render(<BookingModal {...defaultProps} initialDate="2026-10-01" />);
 

@@ -11,6 +11,7 @@ import { MeetingCalendarView } from '@components/meetings/MeetingCalendarView';
 import { useTranslation } from '@i18n/translate';
 import { usePermissions } from '@lib/permissions';
 import { extractFloor, getFloorKey, getFloorWeight, compareRoomsByFloor } from '@lib/meetingFloor';
+import { getMeetingNowParts } from '@lib/meetingCalendar';
 import { normalizeSearchText } from '@lib/resourceSearch';
 
 interface PaginatedResponse<T> {
@@ -467,7 +468,7 @@ export const MeetingsPage: React.FC = () => {
                 onClick={() => {
                   setBookingToEdit(null);
                   setSelectedRoomForBooking(null);
-                  setCalendarBookingDate(formatLocalDate());
+                  setCalendarBookingDate(getMeetingNowParts().dateStr);
                   setCalendarStartTime(null);
                   setCalendarEndTime(null);
                   setIsBookingModalOpen(true);
@@ -1278,11 +1279,25 @@ export const MeetingsPage: React.FC = () => {
           currentUser={currentUser}
           currentLang={currentLang}
           canAddBooking={canAddBooking}
+          canModifyBooking={(b) =>
+            Boolean(
+              (currentUser && b.organizer === currentUser.id && canChangeOwnBooking) ||
+              canChangeAnyBooking
+            )
+          }
           reloadTrigger={reloadBookingsTrigger}
           availableFloors={availableFloors}
           selectedFloorFilter={selectedFloorFilter}
           onFloorFilterChange={setSelectedFloorFilter}
           onSelectBooking={(booking) => setSelectedBookingDetail(booking)}
+          onEditBooking={(booking) => {
+            setBookingToEdit(booking);
+            setIsBookingModalOpen(true);
+          }}
+          onCancelBooking={(booking) => {
+            setCancellingBooking(booking);
+            setCancelReason('');
+          }}
           onCreateBookingForDate={(dateStr, roomId, startTime, endTime) => {
             setBookingToEdit(null);
             setSelectedRoomForBooking(roomId ?? null);
