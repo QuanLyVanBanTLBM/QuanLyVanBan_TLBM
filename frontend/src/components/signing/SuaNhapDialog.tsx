@@ -1,36 +1,31 @@
-/** Sửa hồ sơ nháp (người tạo, trước khi gửi): hạn chót, ghi chú, số hiệu tham chiếu/trích yếu, thay PDF dự thảo chưa vào sổ. */
+/** Sửa hồ sơ nháp (người tạo, trước khi gửi): ghi chú, trích yếu, thay PDF dự thảo chưa vào sổ. */
 import { useState } from 'react';
 import { Button } from '@components/common';
 import { HopThoai, OChonTep, ThongBao, TruongNhap } from '@components/signing/ChungUI';
 import { signingApi } from '@lib/signing/api';
-import { GIOI_HAN, hanChotDaQua, kiemTraTepPdf, LOP_O_NHAP } from '@lib/signing/dinhDang';
+import { GIOI_HAN, kiemTraTepPdf, LOP_O_NHAP } from '@lib/signing/dinhDang';
+import { useTai } from '@lib/signing/hooks';
 import { kiemTraPdfCoMatKhau } from '@lib/signing/pdf';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSoChiTiet } from '@lib/signing/types';
-
-/** ISO → giá trị ô datetime-local theo giờ máy người dùng. */
-function sangGioDiaPhuong(iso: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
 
 export default function SuaNhapDialog({ hoSo, onDong, onXong }: {
   hoSo: HoSoChiTiet; onDong: () => void; onXong: (moi: HoSoChiTiet) => void;
 }) {
   const { t, loi } = useSigningT();
-  const [hanChot, setHanChot] = useState(sangGioDiaPhuong(hoSo.han_chot));
+  const dsBan = useTai(() => (signingApi.danhSachBan ? signingApi.danhSachBan() : Promise.resolve([])), []);
+  const [banId, setBanId] = useState(hoSo.don_vi ? String(hoSo.don_vi) : '');
+  const [loiBan, setLoiBan] = useState('');
   const [ghiChu, setGhiChu] = useState(hoSo.ghi_chu ?? '');
+  const coDanhSachBan = Boolean(dsBan.duLieu && dsBan.duLieu.length > 0);
   // PDF dự thảo chưa vào sổ (không gắn bản ghi văn bản đi) thì sửa được trích yếu; mã hồ sơ do máy chủ cấp.
   const nhapTay = hoSo.van_ban_id == null;
   const [trichYeu, setTrichYeu] = useState(hoSo.trich_yeu_van_ban ?? '');
   const [canhBaoTrichYeu, setCanhBaoTrichYeu] = useState('');
   const [tep, setTep] = useState<File | null>(null);
   const [loiTep, setLoiTep] = useState('');
-  const [loiHanChot, setLoiHanChot] = useState('');
   const [dangLuu, setDangLuu] = useState(false);
   const [thongBao, setThongBao] = useState('');
-  const hanChotGoc = sangGioDiaPhuong(hoSo.han_chot);
 
   const onDoiTrichYeu = (e: React.ChangeEvent<HTMLInputElement>) => {
     setThongBao('');
@@ -74,13 +69,12 @@ export default function SuaNhapDialog({ hoSo, onDong, onXong }: {
   };
 
   const luu = async () => {
-    // Hạn chót chưa đổi mà đã qua thì để máy chủ quyết; chỉ chặn khi người dùng nhập hạn chót mới ở quá khứ
-    if (hanChot !== hanChotGoc && hanChotDaQua(hanChot)) {
-      setLoiHanChot(t('tao.loiHanChot'));
+    if (coDanhSachBan && !banId) {
+      setLoiBan(t('tao.loiChuaChonBan'));
       return;
     }
     const form = new FormData();
-    form.append('han_chot', hanChot ? new Date(hanChot).toISOString() : '');
+    if (banId) form.append('don_vi', banId);
     form.append('ghi_chu', ghiChu);
     if (nhapTay) {
       form.append('trich_yeu_van_ban', trichYeu.trim());
@@ -88,6 +82,7 @@ export default function SuaNhapDialog({ hoSo, onDong, onXong }: {
     if (tep) form.append('tep', tep);
     setDangLuu(true);
     setThongBao('');
+    setLoiBan('');
     try {
       onXong(await signingApi.suaNhap(hoSo.id, form));
     } catch (err) {
@@ -102,7 +97,7 @@ export default function SuaNhapDialog({ hoSo, onDong, onXong }: {
       chanDuoi={<>
         <Button variant="secondary" onClick={onDong}>{t('chung.huyBo')}</Button>
         <Button icon="fa-floppy-disk" isLoading={dangLuu}
-          disabled={(nhapTay && !trichYeu.trim()) || Boolean(loiTep) || Boolean(loiHanChot)} onClick={luu}>{t('chung.luu')}</Button>
+          disabled={(nhapTay && !trichYeu.trim()) || (coDanhSachBan && !banId) || Boolean(loiTep)} onClick={luu}>{t('chung.luu')}</Button>
       </>}>
       {nhapTay && (
         <>
@@ -114,12 +109,31 @@ export default function SuaNhapDialog({ hoSo, onDong, onXong }: {
           </TruongNhap>
         </>
       )}
-      <TruongNhap nhan={t('danhSach.hanChot')} ghiChu={t('tao.hanChotGhiChu')} loi={loiHanChot}>
-        <input className={LOP_O_NHAP} type="datetime-local" value={hanChot} aria-invalid={loiHanChot ? true : undefined}
-          onChange={(e) => {
-            setHanChot(e.target.value);
-            setLoiHanChot(e.target.value !== hanChotGoc && hanChotDaQua(e.target.value) ? t('tao.loiHanChot') : '');
-          }} />
+      {coDanhSachBan && (
+        <TruongNhap nhan={t('tao.ban')} batBuoc loi={loiBan}>
+          <select
+            className={LOP_O_NHAP}
+            value={banId}
+            onChange={(e) => {
+              setBanId(e.target.value);
+              setLoiBan(e.target.value ? '' : t('tao.loiChuaChonBan'));
+            }}
+          >
+            <option value="">{t('tao.chonBan')}</option>
+            {dsBan.duLieu!.map((b) => (
+              <option key={b.id} value={String(b.id)}>
+                {b.ten}{b.ten_khoi ? ` (${b.ten_khoi})` : ''}
+              </option>
+            ))}
+          </select>
+        </TruongNhap>
+      )}
+      <TruongNhap nhan={t('tao.hanXuLy')}>
+        <div className="rounded-xl border border-border-subtle bg-surface-subtle px-3.5 py-2 text-sm text-main">
+          {hoSo.so_ngay_xu_ly
+            ? t('tao.hanTheoQuyTrinh', { so: hoSo.so_ngay_xu_ly })
+            : t('tao.khongGioiHanNgay')}
+        </div>
       </TruongNhap>
       <TruongNhap nhan={t('chiTiet.ghiChu')} ghiChu={t('tao.ghiChuHuongDan')}>
         <textarea className={LOP_O_NHAP} rows={3} maxLength={GIOI_HAN.ghiChu} value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />

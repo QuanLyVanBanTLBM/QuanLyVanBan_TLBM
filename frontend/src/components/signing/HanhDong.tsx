@@ -261,6 +261,7 @@ export default function HanhDong({ hoSo, luot, maBamTepDangXem, onXong }: Props)
       >
         <div className="space-y-4">
             {!maBamKhop && <ThongBao>{t('loi.ma_bam_khong_khop')}</ThongBao>}
+            {hoSo.qua_han && <ThongBao loai="canh_bao">{t('hanhDong.ghiChuKyQuaHan')}</ThongBao>}
 
           {dungOtp && (
             <div className="flex flex-wrap items-center gap-2">

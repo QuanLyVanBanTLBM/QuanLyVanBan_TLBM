@@ -13,6 +13,7 @@ urlpatterns = [
     path("quy-trinh/<int:pk>/", views.QuyTrinhDetailView.as_view(), name="quy-trinh-detail"),
     path("quy-trinh/<int:pk>/kich-hoat/", views.QuyTrinhActionView.as_view(action="kich-hoat"), name="quy-trinh-kich-hoat"),
     path("quy-trinh/<int:pk>/ngung/", views.QuyTrinhActionView.as_view(action="ngung"), name="quy-trinh-ngung"),
+    path("quy-trinh/<int:pk>/tiep-tuc/", views.QuyTrinhActionView.as_view(action="tiep-tuc"), name="quy-trinh-tiep-tuc"),
     path("quy-trinh/<int:pk>/nhan-ban/", views.QuyTrinhActionView.as_view(action="nhan-ban"), name="quy-trinh-nhan-ban"),
 
     # PIN ký: SMS OTP mặc định, email là kênh lựa chọn khi tạo/khôi phục PIN
@@ -32,9 +33,14 @@ urlpatterns = [
     path("trinh-ky/don-vi-ap-dung/", views.DonViApDungHoSoView.as_view(), name="trinh-ky-don-vi-ap-dung"),
     path("trinh-ky/<int:pk>/lien-ket-van-ban-di/", views.TrinhKyLienKetVanBanDiView.as_view(),
          name="trinh-ky-lien-ket-van-ban-di"),
+    path("trinh-ky/<int:pk>/chuyen-van-ban-di-du-thao/", views.TrinhKyChuyenVanBanDiDuThaoView.as_view(),
+         name="trinh-ky-chuyen-van-ban-di-du-thao"),
     path("trinh-ky/<int:pk>/", views.TrinhKyDetailView.as_view(), name="trinh-ky-detail"),
     path("trinh-ky/<int:pk>/tep/", views.TrinhKyTepView.as_view(), name="trinh-ky-tep"),
     path("trinh-ky/<int:pk>/tep-da-ky/", views.TrinhKyTepDaKyView.as_view(), name="trinh-ky-tep-da-ky"),
+    path("trinh-ky/<int:pk>/tham-khao/", views.TaiLieuThamKhaoListCreateView.as_view(), name="trinh-ky-tham-khao"),
+    path("trinh-ky/<int:pk>/tham-khao/<int:tep_id>/", views.TaiLieuThamKhaoDetailView.as_view(),
+         name="trinh-ky-tham-khao-detail"),
     path("trinh-ky/<int:pk>/gui/", views.TrinhKyActionView.as_view(action="gui"), name="trinh-ky-gui"),
     path("trinh-ky/<int:pk>/huy/", views.TrinhKyActionView.as_view(action="huy"), name="trinh-ky-huy"),
     path("trinh-ky/<int:pk>/trinh-lai/", views.TrinhKyActionView.as_view(action="trinh-lai"),
@@ -59,6 +65,7 @@ urlpatterns = [
     # Trả lại để sửa (lõi Phase 9, #80)
     path("trinh-ky/<int:pk>/yeu-cau-sua/", views.YeuCauSuaView.as_view(), name="trinh-ky-yeu-cau-sua"),
     path("trinh-ky/<int:pk>/trao-doi/", views.TraoDoiView.as_view(), name="trinh-ky-trao-doi"),
+    path("trinh-ky/<int:pk>/binh-luan/", views.BinhLuanHoSoView.as_view(), name="trinh-ky-binh-luan"),
     path("trinh-ky/<int:pk>/giai-quyet/", views.GiaiQuyetView.as_view(), name="trinh-ky-giai-quyet"),
 
     # Bằng chứng và tệp hoàn tất (lõi Phase 10, #80)
@@ -72,12 +79,16 @@ urlpatterns = [
     path("nguoi-dung/", views.NguoiDungView.as_view(), name="nguoi-dung"),
     path("nguoi-ky-co-quyen/", views.NguoiKyCoQuyenView.as_view(), name="nguoi-ky-co-quyen"),
     path("don-vi/", views.DonViView.as_view(), name="don-vi"),
+    path("ban/", views.DanhSachBanView.as_view(), name="danh-sach-ban"),
     path("chuc-vu/", views.ChucVuView.as_view(), name="chuc-vu"),
+    path("nhom-quyen/", views.NhomQuyenView.as_view(), name="nhom-quyen"),
     path("can-bo-theo-chuc-vu/", views.CanBoTheoChucVuView.as_view(), name="can-bo-theo-chuc-vu"),
+    path("can-bo-theo-nhom-quyen/", views.CanBoTheoNhomQuyenView.as_view(), name="can-bo-theo-nhom-quyen"),
     path("thong-bao/", views.ThongBaoView.as_view(), name="thong-bao"),
     path("tai-lieu/", views.TaiLieuView.as_view(), name="tai-lieu"),
     # Hỗ trợ giao diện: người dùng hiện tại, chọn văn bản đi
     path("toi/", views.ToiView.as_view(), name="toi"),
     path("dashboard/", views.DashboardView.as_view(), name="dashboard"),
+    path("thong-ke-ban/", views.ThongKeBanView.as_view(), name="thong-ke-ban"),
     path("van-ban-di/", views.VanBanDiView.as_view(), name="van-ban-di"),
 ]

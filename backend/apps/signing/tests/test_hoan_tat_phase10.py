@@ -188,7 +188,8 @@ class LoiVaThuLaiTests(HoanTatBase):
 
 class TaiLenPdfTests(HoanTatBase):
     def test_unreadable_or_pageless_pdf_rejected_at_upload(self):
-        r = self.c.post(f"{BASE}/", {"quy_trinh": self.process.pk, "trich_yeu_van_ban": "Tệp lỗi",
+        r = self.c.post(f"{BASE}/", {"quy_trinh": self.process.pk, "don_vi": self.don_vi.pk,
+                                     "trich_yeu_van_ban": "Tệp lỗi",
                                      "tep": tep_pdf(b"%PDF-1.4 hong")},
                         format="multipart")
         self.assertEqual((r.status_code, r.data["code"]), (400, "tep_khong_phai_pdf"))

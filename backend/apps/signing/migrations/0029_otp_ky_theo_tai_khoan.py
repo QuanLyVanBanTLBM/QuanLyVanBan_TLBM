@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('accounts', '0019_new_staff_fk_on_delete'),
-        ('signing', '0027_sms_otp_pin'),
+        ('signing', '0028_signing_nang_cap_3_12'),
     ]
 
     operations = [
