@@ -189,7 +189,8 @@ export default function DossiersPage() {
   };
 
   return (
-    <section className="space-y-5" aria-labelledby="dossiers-title">
+    <>
+      <section className="space-y-5" aria-labelledby="dossiers-title">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
@@ -326,6 +327,7 @@ export default function DossiersPage() {
           </>
         )}
       </Card>
+      </section>
 
       <RecordModal
         open={editing !== undefined}
@@ -345,6 +347,6 @@ export default function DossiersPage() {
         onCancel={() => { if (!isSaving) setDeleting(null); }}
         onConfirm={handleDelete}
       />
-    </section>
+    </>
   );
 }

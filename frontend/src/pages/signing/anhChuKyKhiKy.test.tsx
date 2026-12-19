@@ -12,7 +12,7 @@ import type { HoSoChiTiet, NguoiDungHienTai } from '@lib/signing/types';
 
 vi.mock('@lib/signing/api', async () => {
   const actual = await vi.importActual<typeof import('@lib/signing/api')>('@lib/signing/api');
-  return { ...actual, signingApi: { ky: vi.fn() } };
+  return { ...actual, signingApi: { ky: vi.fn(), yeuCauOtpKy: vi.fn() } };
 });
 const api = vi.mocked(signingApi);
 
@@ -64,5 +64,25 @@ describe('Ký duyệt dùng ảnh chữ ký ở máy chủ', () => {
     expect(await screen.findByText('Chưa có ảnh chữ ký cá nhân')).toBeInTheDocument();
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: /Ký duyệt/ })).toBeDisabled();
     expect(api.ky).not.toHaveBeenCalled();
+  });
+
+  it('gửi và xác nhận mã SMS cho tài khoản dùng OTP', async () => {
+    api.yeuCauOtpKy.mockResolvedValue({ challenge_id: '617ec563-4998-4340-8bbb-ee7b3df533f3' });
+    moHopKy({ ...TOI, ky_bang_otp: true, da_dat_pin: false });
+    const dialog = within(screen.getByRole('dialog'));
+    const nutKy = dialog.getByRole('button', { name: /Ký duyệt/ });
+    expect(nutKy).toBeDisabled();
+    expect(dialog.queryByLabelText(/Nhập PIN ký/)).not.toBeInTheDocument();
+    fireEvent.click(dialog.getByRole('button', { name: /Gửi mã OTP qua SMS/ }));
+    const oOtp = dialog.getByLabelText(/Nhập mã OTP ký/);
+    await waitFor(() => expect(oOtp).toBeEnabled());
+    expect(api.yeuCauOtpKy).toHaveBeenCalledWith(hoSo.id, MA_BAM);
+    fireEvent.change(oOtp, { target: { value: '482739' } });
+    fireEvent.click(nutKy);
+    await waitFor(() => expect(api.ky).toHaveBeenCalledTimes(1));
+    expect(api.ky.mock.calls[0][2]).toEqual({
+      hash_tai_lieu: MA_BAM, ghi_chu_ky: '',
+      otp: { challenge_id: '617ec563-4998-4340-8bbb-ee7b3df533f3', ma: '482739' },
+    });
   });
 });

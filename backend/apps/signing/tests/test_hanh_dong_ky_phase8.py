@@ -18,7 +18,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from signing.models import (
-    SigningAttempt, SigningAuditLog, SigningRequest, SigningRequestStep, SigningSignature,
+    SigningAttempt, SigningAuditLog, SigningManifest, SigningOtpPolicy, SigningRequest, SigningRequestStep,
+    SigningSignature,
 )
 from signing.services import hanh_dong_ky as hanh_dong_service
 from signing.services import pin as pin_service
@@ -177,6 +178,90 @@ class LuongKyTests(KyBase):
         self.c.post(f"{BASE}/{self.pk}/huy/", {}, format="json", HTTP_IDEMPOTENCY_KEY="huy")
         r = self.ky(self.ky1)
         self.assertEqual((r.status_code, r.data["code"]), (409, "luot_trinh_khong_cho_ky"))
+
+
+class OtpKyTests(KyBase):
+    MA = "391428"
+
+    def setUp(self):
+        super().setUp()
+        self.ky1.sdt = "0901234567"
+        self.ky1.save(update_fields=["sdt"])
+        self.admin = self.client_cua(User.objects.create_superuser("quan_tri"))
+        self.url = f"{BASE.rsplit('/', 1)[0]}/quan-tri/nguoi-dung/{self.ky1.pk}/otp-ky/"
+
+    def cau_hinh(self, bat):
+        r = self.admin.patch(self.url, {"bat": bat}, format="json")
+        self.assertEqual((r.status_code, r.data), (200, {"bat": bat, "can_xac_nhan_sdt": False}))
+
+    def gui_ma(self):
+        with (mock.patch("signing.services.pin_otp._tao_ma", return_value=self.MA),
+              mock.patch("signing.services.pin_otp._gui_sms") as gui_sms):
+            r = self.hanh_dong(self.ky1, "ky/otp", hash_tai_lieu=HASH)
+        self.assertEqual(r.status_code, 200, r.data)
+        gui_sms.assert_called_once()
+        return r.data["challenge_id"]
+
+    def ky_otp(self, challenge_id, ma=None, khoa=None):
+        return self.hanh_dong(self.ky1, "ky", khoa, hash_tai_lieu=HASH,
+                             otp={"challenge_id": challenge_id, "ma": ma or self.MA})
+
+    def test_admin_configures_one_account_and_signing_preserves_method(self):
+        self.assertEqual(self.admin.get(self.url).data, {"bat": False, "can_xac_nhan_sdt": False})
+        r = self.client_cua(self.ky1).patch(self.url, {"bat": True}, format="json")
+        self.assertEqual(r.status_code, 403)
+        r = self.admin.patch(self.url.replace(f"/{self.ky1.pk}/", f"/{self.ky2.pk}/"), {"bat": True}, format="json")
+        self.assertEqual((r.status_code, r.data["code"]), (400, "ky_otp_chua_co_sdt"))
+        self.cau_hinh(True)
+        self.pin[self.ky1.pk].delete()
+        self.assertEqual(self.ky(self.ky1).data["code"], "ky_phuong_thuc_da_doi")
+        challenge_id = self.gui_ma()
+        self.assertEqual(self.ky_otp(challenge_id, khoa="otp-ky").status_code, 200)
+        self.assertEqual(self.ky_otp(challenge_id, khoa="otp-ky").status_code, 200)
+        self.assertEqual(SigningSignature.objects.get(buoc_ky__nguoi_ky=self.ky1).phuong_thuc, "OTP")
+        self.assertEqual(self.ky(self.ky2).status_code, 200)
+        self.assertEqual(self.ky(self.ky3).status_code, 200)
+        signatures = SigningManifest.objects.get().noi_dung_chuan_hoa["cap_ky"]
+        self.assertEqual(signatures[0]["nguoi_ky"][0]["chu_ky"]["phuong_thuc"], "OTP")
+
+    def test_code_is_bound_to_signer_row_and_rate_limit_survives_wrong_attempts(self):
+        self.cau_hinh(True)
+        challenge_id = self.gui_ma()
+        pk_goc, self.pk = self.pk, self.ho_so_da_gui()["id"]
+        self.assertEqual(self.ky_otp(challenge_id).data["code"], "otp_sai")
+        self.pk = pk_goc
+        for con_lai in (3, 2, 1, 0):
+            r = self.ky_otp(challenge_id, ma="000000")
+            self.assertEqual(r.data["fields"]["so_lan_con_lai"], [con_lai])
+        self.assertEqual(self.ky_otp(challenge_id).data["code"], "otp_het_han")
+        r = self.hanh_dong(self.ky1, "ky/otp", hash_tai_lieu=HASH)
+        self.assertEqual(r.data["code"], "otp_gui_qua_nhanh")
+        self.assertFalse(SigningSignature.objects.exists())
+
+    def test_expiry_and_switching_back_to_pin(self):
+        self.cau_hinh(True)
+        challenge_id = self.gui_ma()
+        SigningOtpPolicy.objects.filter(nguoi_dung=self.ky1).update(gui_luc=timezone.now() - timedelta(minutes=11))
+        self.assertEqual(self.ky_otp(challenge_id).data["code"], "otp_het_han")
+        challenge_id = self.gui_ma()
+        self.cau_hinh(False)
+        self.assertEqual(self.ky_otp(challenge_id).data["code"], "ky_phuong_thuc_da_doi")
+        self.cau_hinh(True)
+        self.assertEqual(self.ky_otp(challenge_id).data["code"], "otp_het_han")
+        self.cau_hinh(False)
+        self.assertEqual(self.ky(self.ky1).status_code, 200)
+
+    def test_changed_phone_blocks_sending_and_using_code(self):
+        self.cau_hinh(True)
+        challenge_id = self.gui_ma()
+        User.objects.filter(pk=self.ky1.pk).update(sdt="0901234568")
+        r = self.hanh_dong(self.ky1, "ky/otp", hash_tai_lieu=HASH)
+        self.assertEqual(r.data["code"], "ky_otp_sdt_da_doi")
+        self.assertEqual(self.ky_otp(challenge_id).data["code"], "ky_otp_sdt_da_doi")
+        self.assertFalse(SigningSignature.objects.exists())
+        self.assertEqual(self.admin.get(self.url).data, {"bat": True, "can_xac_nhan_sdt": True})
+        self.cau_hinh(True)
+        self.assertEqual(self.ky_otp(challenge_id).data["code"], "otp_het_han")
 
 
 class TuChoiTests(KyBase):
