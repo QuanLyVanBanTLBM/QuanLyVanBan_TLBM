@@ -5,41 +5,114 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+FORWARD_SQL = [
+    """
+    CREATE TABLE IF NOT EXISTS signing_otp_policy (
+        nguoi_dung_id BIGINT PRIMARY KEY,
+        bat BOOLEAN NOT NULL DEFAULT false,
+        so_dien_thoai VARCHAR(20) NOT NULL DEFAULT '',
+        challenge_id UUID,
+        ma_bam VARCHAR(64) NOT NULL DEFAULT '',
+        gui_luc TIMESTAMPTZ,
+        so_lan_sai SMALLINT NOT NULL DEFAULT 0 CHECK (so_lan_sai >= 0),
+        CONSTRAINT fk_signing_otp_policy_nguoi_dung
+            FOREIGN KEY (nguoi_dung_id) REFERENCES accounts_employee (id) ON DELETE CASCADE
+    );
+    """,
+    """
+    DO $$
+    BEGIN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conname = 'fk_signing_otp_policy_nguoi_dung'
+              AND conrelid = 'signing_otp_policy'::regclass
+        ) THEN
+            ALTER TABLE signing_otp_policy
+                ADD CONSTRAINT fk_signing_otp_policy_nguoi_dung
+                FOREIGN KEY (nguoi_dung_id) REFERENCES accounts_employee (id) ON DELETE CASCADE;
+        END IF;
+    END $$;
+    """,
+    """
+    ALTER TABLE signing_signature
+        ADD COLUMN IF NOT EXISTS phuong_thuc VARCHAR(3) NOT NULL DEFAULT 'PIN';
+    """,
+    """
+    DO $$
+    BEGIN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conname = 'chk_signing_signature_phuong_thuc'
+              AND conrelid = 'signing_signature'::regclass
+        ) THEN
+            ALTER TABLE signing_signature
+                ADD CONSTRAINT chk_signing_signature_phuong_thuc
+                CHECK (phuong_thuc IN ('PIN', 'OTP'));
+        END IF;
+    END $$;
+    """,
+]
+
+REVERSE_SQL = [
+    "ALTER TABLE signing_signature DROP CONSTRAINT IF EXISTS chk_signing_signature_phuong_thuc;",
+    "ALTER TABLE signing_signature DROP COLUMN IF EXISTS phuong_thuc;",
+    "DROP TABLE IF EXISTS signing_otp_policy;",
+]
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('accounts', '0019_new_staff_fk_on_delete'),
-        ('signing', '0028_signing_nang_cap_3_12'),
+        ("signing", "0028_signing_nang_cap_3_12"),
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
-        migrations.CreateModel(
-            name='SigningOtpPolicy',
-            fields=[
-                ('nguoi_dung', models.OneToOneField(db_constraint=False, on_delete=django.db.models.deletion.CASCADE, primary_key=True, related_name='+', serialize=False, to=settings.AUTH_USER_MODEL)),
-                ('bat', models.BooleanField(db_default=False, default=False)),
-                ('so_dien_thoai', models.CharField(blank=True, db_default='', default='', max_length=20)),
-                ('challenge_id', models.UUIDField(null=True)),
-                ('ma_bam', models.CharField(blank=True, db_default='', default='', max_length=64)),
-                ('gui_luc', models.DateTimeField(null=True)),
-                ('so_lan_sai', models.PositiveSmallIntegerField(db_default=0, default=0)),
+        migrations.SeparateDatabaseAndState(
+            database_operations=[
+                migrations.RunSQL(
+                    sql="\n".join(FORWARD_SQL),
+                    reverse_sql="\n".join(REVERSE_SQL),
+                ),
             ],
-            options={
-                'db_table': 'signing_otp_policy',
-            },
-        ),
-        migrations.RunSQL(
-            """ALTER TABLE signing_otp_policy ADD CONSTRAINT fk_signing_otp_policy_nguoi_dung
-               FOREIGN KEY (nguoi_dung_id) REFERENCES accounts_employee (id) ON DELETE CASCADE""",
-            "ALTER TABLE signing_otp_policy DROP CONSTRAINT fk_signing_otp_policy_nguoi_dung",
-        ),
-        migrations.AddField(
-            model_name='signingsignature',
-            name='phuong_thuc',
-            field=models.CharField(db_default='PIN', default='PIN', max_length=3),
-        ),
-        migrations.AddConstraint(
-            model_name='signingsignature',
-            constraint=models.CheckConstraint(condition=models.Q(('phuong_thuc__in', ('PIN', 'OTP'))), name='chk_signing_signature_phuong_thuc'),
+            state_operations=[
+                migrations.CreateModel(
+                    name="SigningOtpPolicy",
+                    fields=[
+                        (
+                            "nguoi_dung",
+                            models.OneToOneField(
+                                db_constraint=False,
+                                on_delete=django.db.models.deletion.CASCADE,
+                                primary_key=True,
+                                related_name="+",
+                                serialize=False,
+                                to=settings.AUTH_USER_MODEL,
+                            ),
+                        ),
+                        ("bat", models.BooleanField(db_default=False, default=False)),
+                        ("so_dien_thoai", models.CharField(blank=True, db_default="", default="", max_length=20)),
+                        ("challenge_id", models.UUIDField(null=True)),
+                        ("ma_bam", models.CharField(blank=True, db_default="", default="", max_length=64)),
+                        ("gui_luc", models.DateTimeField(null=True)),
+                        ("so_lan_sai", models.PositiveSmallIntegerField(db_default=0, default=0)),
+                    ],
+                    options={
+                        "db_table": "signing_otp_policy",
+                    },
+                ),
+                migrations.AddField(
+                    model_name="signingsignature",
+                    name="phuong_thuc",
+                    field=models.CharField(db_default="PIN", default="PIN", max_length=3),
+                ),
+                migrations.AddConstraint(
+                    model_name="signingsignature",
+                    constraint=models.CheckConstraint(
+                        condition=models.Q(("phuong_thuc__in", ("PIN", "OTP"))),
+                        name="chk_signing_signature_phuong_thuc",
+                    ),
+                ),
+            ],
         ),
     ]
