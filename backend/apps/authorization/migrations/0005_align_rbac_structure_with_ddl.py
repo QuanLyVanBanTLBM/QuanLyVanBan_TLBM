@@ -151,6 +151,8 @@ def _assert_expected_foreign_keys(cursor):
         ("accounts_employee_groups", ("group_id",), "auth_group"),
         ("auth_group_permissions", ("permission_id",), "auth_permission"),
         ("accounts_employee_user_permissions", ("permission_id",), "auth_permission"),
+        ("documents_vanbanden_nhomquyen", ("group_id",), "auth_group"),
+        ("documents_vanbandi_nhomquyen", ("group_id",), "auth_group"),
     }
     cursor.execute(
         "SELECT c.conrelid::regclass::text, "

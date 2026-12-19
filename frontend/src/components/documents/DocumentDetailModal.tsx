@@ -210,6 +210,11 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
                     <i className="fa-solid fa-shield-halved text-[10px]" /> {t('documents_ui.detailModal.scopeRestricted') || 'HẠN CHẾ'}
                   </span>
                 )}
+                {document?.quan_trong && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-rose-600/15 text-rose-700 dark:text-rose-300 border border-rose-500/35">
+                    <i className="fa-solid fa-star text-[10px]" /> {t('documents_ui.detailModal.importantBadge') || 'QUAN TRỌNG'}
+                  </span>
+                )}
                 {document?.so_hieu && (
                   <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-primary-subtle text-primary">
                     {document.so_hieu}
@@ -376,6 +381,25 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
                       )}
                     </span>
                   </div>
+
+                  {document.pham_vi === 'HAN_CHE' && document.nhom_quyen_list && document.nhom_quyen_list.length > 0 && (
+                    <div className="flex justify-between items-start gap-2 text-xs py-1 border-b border-border-subtle/50">
+                      <span className="text-secondary shrink-0 pt-0.5">
+                        {t('documents_ui.detailModal.recipientGroupsLabel') || 'Nhóm quyền được xem:'}
+                      </span>
+                      <div className="flex flex-wrap justify-end gap-1 max-w-[260px]">
+                        {document.nhom_quyen_list.map((g) => (
+                          <span
+                            key={g.id}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-primary-subtle text-primary border border-primary/20"
+                          >
+                            <i className="fa-solid fa-users-gear text-[10px]" />
+                            <span>{g.name}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="flex justify-between items-center text-xs py-1 border-b border-border-subtle/50">
                     <span className="text-secondary">{document.loai === 'MAT' ? (t('documents_ui.detailModal.savedDate') || 'Ngày lưu văn bản:') : document.loai === 'DI' ? (t('documents_ui.detailModal.issuedDate') || 'Ngày ban hành:') : (t('documents_ui.detailModal.receivedDate') || 'Ngày đến:')}</span>

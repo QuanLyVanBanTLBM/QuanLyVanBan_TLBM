@@ -625,5 +625,74 @@ describe('DocumentTable Component', () => {
     expect(screen.queryByText('Chỉnh sửa')).not.toBeInTheDocument();
     expect(screen.getByText('Xem chi tiết')).toBeInTheDocument();
   });
+
+  it('highlights important documents with red background and keeps red background even when expired', () => {
+    const importantExpiredDoc: DocumentItem = {
+      ...mockDocuments[1],
+      id: 99,
+      so_hieu: '99/QT-HET',
+      hieu_luc: 'HET_HIEU_LUC',
+      quan_trong: true,
+      is_read: true,
+    };
+    const normalExpiredDoc: DocumentItem = {
+      ...mockDocuments[1],
+      id: 100,
+      so_hieu: '100/THUONG-HET',
+      hieu_luc: 'HET_HIEU_LUC',
+      quan_trong: false,
+      is_read: true,
+    };
+
+    render(
+      <DocumentTable
+        documents={[importantExpiredDoc, normalExpiredDoc]}
+        totalCount={2}
+        page={1}
+        pageSize={10}
+        onPageChange={vi.fn()}
+        onViewDetail={vi.fn()}
+        onViewHistory={vi.fn()}
+      />
+    );
+
+    const importantRow = screen.getByText('99/QT-HET').closest('tr');
+    const normalExpiredRow = screen.getByText('100/THUONG-HET').closest('tr');
+
+    expect(importantRow?.className).toContain('bg-rose-50');
+    expect(importantRow?.getAttribute('data-important')).toBe('true');
+    expect(normalExpiredRow?.className).toContain('bg-slate-100');
+    expect(normalExpiredRow?.getAttribute('data-important')).toBe('false');
+  });
+
+  it('renders unread indicator icon when is_read is false and hides it when is_read is true', () => {
+    const unreadDoc: DocumentItem = {
+      ...mockDocuments[0],
+      id: 201,
+      so_hieu: '201/UNREAD',
+      is_read: false,
+    };
+    const readDoc: DocumentItem = {
+      ...mockDocuments[0],
+      id: 202,
+      so_hieu: '202/READ',
+      is_read: true,
+    };
+
+    render(
+      <DocumentTable
+        documents={[unreadDoc, readDoc]}
+        totalCount={2}
+        page={1}
+        pageSize={10}
+        onPageChange={vi.fn()}
+        onViewDetail={vi.fn()}
+        onViewHistory={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('unread-indicator-201')).toBeInTheDocument();
+    expect(screen.queryByTestId('unread-indicator-202')).not.toBeInTheDocument();
+  });
 });
 

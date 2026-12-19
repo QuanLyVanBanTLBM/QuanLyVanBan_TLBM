@@ -20,8 +20,12 @@ số hiệu tham chiếu tùy chọn, trích yếu lưu trên hồ sơ cho đế
 
 import logging
 
-from django.db import DatabaseError, transaction
-from documents.models import PhamVi, VanBanDi
+from datetime import datetime
+
+from django.core.files.base import ContentFile
+from django.db import DatabaseError, IntegrityError, transaction
+from django.utils import timezone
+from documents.models import PhamVi, VanBanDi, VanBanDiAttachment
 from documents.selectors import la_nguoi_xem_duoc, van_ban_xem_duoc
 from rest_framework import status
 
@@ -117,3 +121,96 @@ def tim_van_ban_di(nguoi_dung, tu_khoa=""):
         queryset = loc_khong_dau(queryset, tu_khoa, "so_hieu", "trich_yeu")
     return [{"id": v["id"], "so_hieu": v["so_hieu"] or "", "trich_yeu": v["trich_yeu"] or ""}
             for v in queryset.order_by("-id").values("id", "so_hieu", "trich_yeu")[:TOI_DA_TIM]]
+
+
+def co_quyen_tao_van_ban_di(nguoi_dung):
+    """Kiểm tra người dùng có quyền tạo văn bản đi theo quy tắc của phân hệ Văn bản (Nhóm 2)."""
+    try:
+        from documents.views import can_create_document
+
+        return bool(can_create_document(nguoi_dung, "DI"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def tao_van_ban_di_du_thao(
+    nguoi_dung,
+    *,
+    pdf_bytes,
+    ten_tep,
+    so_hieu,
+    trich_yeu,
+    noi_ban_hanh="",
+    nguoi_ky="",
+    chuc_vu="",
+    ngay_ban_hanh=None,
+    ten_loai_van_ban="",
+    danh_muc_ho_so="",
+    don_vi_nhan="",
+    ghi_chu="",
+):
+    """
+    Tạo bản ghi Văn bản Đi ở trạng thái dự thảo (`hien_thi=False`, `pham_vi=NOI_BO`, `gui_mail_toan_he_thong=False`)
+    kèm tệp PDF đã ký hoàn tất của hồ sơ trình ký, để Văn thư / người phụ trách kiểm tra và ban hành bằng tay.
+    """
+    from documents.serializers import DocumentCreateUpdateSerializer
+    from documents.services import generate_so_thu_tu
+
+    bay_gio = timezone.localtime()
+    if ngay_ban_hanh is not None and not isinstance(ngay_ban_hanh, datetime):
+        thoi_diem_bh = timezone.make_aware(datetime.combine(ngay_ban_hanh, bay_gio.timetz().replace(tzinfo=None)))
+    elif isinstance(ngay_ban_hanh, datetime):
+        thoi_diem_bh = timezone.make_aware(ngay_ban_hanh) if timezone.is_naive(ngay_ban_hanh) else ngay_ban_hanh
+    else:
+        thoi_diem_bh = bay_gio
+
+    nam = thoi_diem_bh.year
+    payload = {
+        "loai": "DI",
+        "nam": nam,
+        "so_hieu": so_hieu.strip(),
+        "trich_yeu": trich_yeu.strip(),
+        "noi_ban_hanh": (noi_ban_hanh or "").strip(),
+        "nguoi_ky": (nguoi_ky or "").strip(),
+        "chuc_vu": (chuc_vu or "").strip(),
+        "ngay_ban_hanh": thoi_diem_bh.isoformat(),
+        "ngay_van_ban": thoi_diem_bh.isoformat(),
+        "ten_loai_van_ban": (ten_loai_van_ban or "").strip(),
+        "danh_muc_ho_so": (danh_muc_ho_so or "").strip(),
+        "don_vi_nhan": (don_vi_nhan or "").strip(),
+        "ghi_chu": (ghi_chu or "").strip(),
+        "pham_vi": PhamVi.NOI_BO,
+        "hien_thi": False,
+        "gui_mail_toan_he_thong": False,
+    }
+    van_ban = None
+    for _ in range(5):
+        serializer = DocumentCreateUpdateSerializer(data=payload)
+        serializer.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic():
+                van_ban = serializer.save(
+                    nguoi_tao=nguoi_dung,
+                    so_thu_tu=generate_so_thu_tu("DI", nam) or 1,
+                    ngay_ban_hanh=thoi_diem_bh,
+                    hien_thi=False,
+                    gui_mail_toan_he_thong=False,
+                )
+            break
+        except IntegrityError as exc:
+            if "uq_vanbandi_nam_stt" not in str(exc):
+                raise
+    if van_ban is None:
+        raise SigningError(
+            code="khong_cap_duoc_so_thu_tu",
+            detail="Hệ thống đang bận cấp số văn bản đi; hãy thử lại.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    VanBanDiAttachment.objects.create(
+        document=van_ban,
+        name=ten_tep,
+        file=ContentFile(pdf_bytes, name=ten_tep),
+        nguoi_tao=nguoi_dung,
+    )
+    return van_ban
+

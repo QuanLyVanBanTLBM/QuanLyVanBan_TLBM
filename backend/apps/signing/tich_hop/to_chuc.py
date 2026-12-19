@@ -44,15 +44,62 @@ def _co_du_lieu_to_chuc():
 
 
 def can_bo_giu_chuc_vu(chuc_vu_id, don_vi_id=None):
-    """Cán bộ đang làm việc (is_active, trang_thai LAM_VIEC) giữ chức vụ; `don_vi_id` thì chỉ trong đơn vị đó."""
+    """Cán bộ đang làm việc (is_active, trang_thai LAM_VIEC) giữ chức vụ (chính thức hoặc kiêm nhiệm); `don_vi_id` thì chỉ trong đơn vị đó."""
+    from django.db.models import Q
+
     if not _co_du_lieu_to_chuc():
         return get_user_model().objects.none()
-    queryset = get_user_model().objects.filter(is_active=True, chuc_vu_id=chuc_vu_id)
+    User = get_user_model()
+    co_kiem_nhiem = any(f.name == "assignments" for f in User._meta.get_fields())
     if don_vi_id is not None:
-        queryset = queryset.filter(don_vi_id=don_vi_id)
-    if hasattr(get_user_model(), "trang_thai"):
+        dieu_kien = Q(chuc_vu_id=chuc_vu_id, don_vi_id=don_vi_id)
+        if co_kiem_nhiem:
+            dieu_kien |= Q(assignments__chuc_vu_id=chuc_vu_id, assignments__don_vi_id=don_vi_id)
+    else:
+        dieu_kien = Q(chuc_vu_id=chuc_vu_id)
+        if co_kiem_nhiem:
+            dieu_kien |= Q(assignments__chuc_vu_id=chuc_vu_id)
+    queryset = User.objects.filter(is_active=True).filter(dieu_kien)
+    if hasattr(User, "trang_thai"):
         queryset = queryset.filter(trang_thai="LAM_VIEC")
-    return queryset
+    return queryset.distinct()
+
+
+def can_bo_thuoc_nhom_quyen(nhom_quyen_id, don_vi_id=None):
+    """Cán bộ đang làm việc thuộc nhóm quyền `auth_group`; `don_vi_id` thì chỉ trong đơn vị đó (chính hoặc kiêm nhiệm)."""
+    from django.db.models import Q
+
+    User = get_user_model()
+    queryset = User.objects.filter(is_active=True, groups__id=nhom_quyen_id)
+    if don_vi_id is not None and _co_du_lieu_to_chuc():
+        co_kiem_nhiem = any(f.name == "assignments" for f in User._meta.get_fields())
+        dieu_kien_dv = Q(don_vi_id=don_vi_id)
+        if co_kiem_nhiem:
+            dieu_kien_dv |= Q(assignments__don_vi_id=don_vi_id)
+        queryset = queryset.filter(dieu_kien_dv)
+    if hasattr(User, "trang_thai"):
+        queryset = queryset.filter(trang_thai="LAM_VIEC")
+    return queryset.distinct()
+
+
+def danh_sach_nhom_quyen():
+    """Danh sách nhóm quyền của hệ thống kèm mã nhóm quyền (nếu có trong authorization.GroupInfo)."""
+    from django.contrib.auth.models import Group
+
+    groups = list(Group.objects.order_by("name", "id"))
+    ma_map = {}
+    if apps.is_installed("authorization"):
+        try:
+            group_info = apps.get_model("authorization", "GroupInfo")
+            ma_map = dict(
+                group_info.objects.filter(pk__in=[g.pk for g in groups]).values_list("pk", "ma_nhom_quyen")
+            )
+        except LookupError:
+            ma_map = {}
+    return [
+        {"id": g.pk, "ten": g.name, "name": g.name, "ma_nhom_quyen": ma_map.get(g.pk)}
+        for g in groups
+    ]
 
 
 def tim_ung_vien_theo_chuc_vu(chuc_vu_id, pham_vi_chuc_vu, nguoi_tao, don_vi_co_dinh_id=None):
@@ -68,6 +115,19 @@ def tim_ung_vien_theo_chuc_vu(chuc_vu_id, pham_vi_chuc_vu, nguoi_tao, don_vi_co_
     return list(can_bo_giu_chuc_vu(chuc_vu_id, don_vi_id).order_by("pk"))
 
 
+def tim_ung_vien_theo_nhom_quyen(nhom_quyen_id, pham_vi_chuc_vu, nguoi_tao, don_vi_co_dinh_id=None):
+    don_vi_id = None
+    if pham_vi_chuc_vu == enums.PhamViChucVu.DON_VI_NGUOI_TAO:
+        don_vi_id = getattr(nguoi_tao, "don_vi_id", None)
+        if don_vi_id is None:
+            return []
+    elif pham_vi_chuc_vu == enums.PhamViChucVu.DON_VI_CO_DINH:
+        don_vi_id = don_vi_co_dinh_id
+        if don_vi_id is None:
+            return []
+    return list(can_bo_thuoc_nhom_quyen(nhom_quyen_id, don_vi_id).order_by("pk"))
+
+
 # ── Đơn vị và vai trò quản lý quy trình (#80 mục A, plan mục 3.1, 8) ────────
 # Quy trình CONG_TY do quản trị quản lý; quy trình PHONG_BAN do lãnh đạo đơn vị áp dụng (có
 # manage_signing_process) hoặc quản trị quản lý. Mã nhóm quyền (`auth_group.ma_nhom_quyen`, DDL) đọc qua
@@ -81,6 +141,11 @@ MA_NHOM_LANH_DAO_DON_VI = "TP"
 
 def don_vi_cua(nguoi_dung):
     return getattr(nguoi_dung, "don_vi_id", None)
+
+
+def danh_sach_ban():
+    """Danh sách Ban/Đơn vị công khai của hệ thống để chọn khi tạo hồ sơ và thống kê."""
+    return list(DonVi.objects.filter(is_public=True).select_related("khoi").order_by("stt_uu_tien", "pk"))
 
 
 # ── Ảnh chữ ký cá nhân (plan mục 3.4; #80 mục D; #424; #459) ───────────────────

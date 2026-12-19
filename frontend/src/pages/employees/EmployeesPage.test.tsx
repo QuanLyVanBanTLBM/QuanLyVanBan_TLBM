@@ -185,6 +185,23 @@ describe('EmployeesPage Component (Issue #24)', () => {
     expect(await screen.findByText('20/05/----')).toBeInTheDocument();
   });
 
+  it('does not show the username in the employee list but keeps it in the detail modal', async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <EmployeesPage />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Nguyễn Văn Bình');
+    const table = container.querySelector('table.employees-page__table') as HTMLElement;
+    expect(within(table).getByText('binhnv@baolong.vn')).toBeInTheDocument();
+    expect(table.textContent).not.toContain('@binhnv');
+    expect(table.textContent).not.toContain('@hungtv');
+
+    fireEvent.click((await screen.findAllByTitle('Xem chi tiết'))[0]);
+    expect(await screen.findByText('@binhnv • binhnv@baolong.vn')).toBeInTheDocument();
+  });
+
   it('lets an admin enter a replacement birthday without preloading the hidden year', async () => {
     const { container } = render(
       <MemoryRouter>
@@ -460,6 +477,102 @@ describe('EmployeesPage Component (Issue #24)', () => {
 
     expect(await screen.findByText('Tên Đơn vị / Phòng ban không được để trống.')).toBeInTheDocument();
     expect(mockedApiClient.post).not.toHaveBeenCalled();
+  });
+
+  const openFilledCreateForm = async () => {
+    const view = render(
+      <MemoryRouter>
+        <EmployeesPage />
+      </MemoryRouter>
+    );
+    await screen.findByText('Nguyễn Văn Bình');
+    fireEvent.click(screen.getByRole('button', { name: /Thêm nhân viên/i }));
+    await screen.findByText('Thêm Mới Cán Bộ Nhân Viên');
+    const field = (name: string) => view.container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    fireEvent.change(field('ho_ten'), { target: { value: 'Nguyễn Văn An' } });
+    fireEvent.change(field('email'), { target: { value: 'annv@baolong.vn' } });
+    fireEvent.change(field('ngay_sinh'), { target: { value: '01/01/1990' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Đơn vị / Phòng ban' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Văn phòng Viện' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chức vụ' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Chuyên viên' }));
+    return { ...view, field, submit: () => fireEvent.submit(view.container.querySelector('form')!) };
+  };
+
+  const fillIntro = (container: HTMLElement) => {
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Gửi mail giới thiệu' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Email nhận thư giới thiệu' }), {
+      target: { value: 'tsc@baolong.vn; phapche@baolong.vn' },
+    });
+    fireEvent.change(container.querySelector('#new_staff_photo')!, {
+      target: { files: [new File(['x'], 'an.png', { type: 'image/png' })] },
+    });
+    fireEvent.change(container.querySelector('#new_staff_salutation')!, { target: { value: 'ONG' } });
+  };
+
+  it('keeps the introduction fields disabled and sends nothing when the box is not ticked', async () => {
+    mockedApiClient.post.mockResolvedValue({ id: 9 });
+    const { container, submit } = await openFilledCreateForm();
+
+    expect(screen.getByRole('textbox', { name: 'Email nhận thư giới thiệu' })).toBeDisabled();
+    expect(container.querySelector('#new_staff_photo')).toBeDisabled();
+    expect(container.querySelector('#new_staff_salutation')).toBeDisabled();
+    submit();
+
+    await waitFor(() => expect(mockedApiClient.post).toHaveBeenCalledTimes(1));
+    expect(mockedApiClient.post.mock.calls[0][0]).toBe('/api/accounts/employees/');
+  });
+
+  it('checks the introduction fields before creating the employee', async () => {
+    const { submit } = await openFilledCreateForm();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Gửi mail giới thiệu' }));
+    submit();
+
+    expect(await screen.findByText('Nhập ít nhất một email nhận thư giới thiệu.')).toBeInTheDocument();
+    expect(mockedApiClient.post).not.toHaveBeenCalled();
+  });
+
+  it('creates the employee, sends the introduction and closes the form', async () => {
+    mockedApiClient.post.mockResolvedValueOnce({ id: 9 }).mockResolvedValueOnce({ recipients: 2 });
+    const { container, submit } = await openFilledCreateForm();
+    fillIntro(container);
+    submit();
+
+    await waitFor(() => expect(screen.queryByText('Thêm Mới Cán Bộ Nhân Viên')).not.toBeInTheDocument());
+    const [url, form] = mockedApiClient.post.mock.calls[1] as unknown as [string, FormData];
+    expect(url).toBe('/api/accounts/employees/9/announce/');
+    expect(form.get('recipients')).toBe('tsc@baolong.vn; phapche@baolong.vn');
+    expect(form.get('salutation')).toBe('ONG');
+    expect((form.get('photo') as File).name).toBe('an.png');
+  });
+
+  it('keeps the form open when delivery fails and sends again without creating twice', async () => {
+    mockedApiClient.post
+      .mockResolvedValueOnce({ id: 9 })
+      .mockRejectedValueOnce(
+        new apiClientModule.ApiError(502, { detail: 'employees.messages.newStaffSendFailed' })
+      )
+      .mockResolvedValueOnce({ recipients: 2 });
+    const { container, submit } = await openFilledCreateForm();
+    fillIntro(container);
+    submit();
+
+    expect(await screen.findByText('Đã thêm nhân viên nhưng chưa gửi được thư giới thiệu.')).toBeInTheDocument();
+    // Ảnh bị máy chủ từ chối thì phải đổi được ngay tại đây
+    fireEvent.change(container.querySelector('#new_staff_photo')!, {
+      target: { files: [new File(['y'], 'moi.jpg', { type: 'image/jpeg' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi lại' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Gửi lại' })).not.toBeInTheDocument());
+    const urls = mockedApiClient.post.mock.calls.map((call) => call[0]);
+    expect(urls).toEqual([
+      '/api/accounts/employees/',
+      '/api/accounts/employees/9/announce/',
+      '/api/accounts/employees/9/announce/',
+    ]);
+    const resent = mockedApiClient.post.mock.calls[2] as unknown as [string, FormData];
+    expect((resent[1].get('photo') as File).name).toBe('moi.jpg');
   });
 
   it('opens import modal on clicking Import Excel button', async () => {

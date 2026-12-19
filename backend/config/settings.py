@@ -300,6 +300,9 @@ email_use_tls = os.getenv("EMAIL_USE_TLS", "true").strip().lower() in {"1", "tru
 email_host_user = os.getenv("EMAIL_HOST_USER", "").strip()
 email_host_password = os.getenv("EMAIL_HOST_PASSWORD", "")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "").strip()
+# Thư giới thiệu nhân sự mới (#872): người gửi riêng (trống thì dùng DEFAULT_FROM_EMAIL) và ảnh nền áp phích.
+NEW_STAFF_EMAIL_FROM = os.getenv("NEW_STAFF_EMAIL_FROM", "").strip()
+NEW_STAFF_POSTER_BACKGROUND = os.getenv("NEW_STAFF_POSTER_BACKGROUND", "").strip()
 
 BRAND_NAME = os.getenv("BRAND_NAME", "Bảo Long Insurance").strip()
 ORGANIZATION_NAME = os.getenv("ORGANIZATION_NAME", BRAND_NAME).strip()

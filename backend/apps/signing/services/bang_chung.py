@@ -12,7 +12,7 @@ Bằng chứng tổng hợp của lượt trình — phần lõi Phase 10 (#80; 
 import json
 from datetime import timezone as dt_timezone
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 
 from .. import crypto, enums
 from ..models import SigningManifest, SigningRequestStep, SigningRequestStepSigner, SigningSignature
@@ -52,7 +52,15 @@ def _vi_tri(n):
 
 def noi_dung_bang_chung(luot):
     yeu_cau = luot.trinh_ky
-    nguoi_ky = SigningRequestStepSigner.objects.select_related("chu_ky_hien_hanh").order_by("id")
+    nguoi_ky = (
+        SigningRequestStepSigner.objects.select_related("chu_ky_hien_hanh")
+        .exclude(
+            Q(la_nhom_dai_dien=True)
+            & Q(trang_thai=enums.TrangThaiNguoiKy.CHO_KY)
+            & Q(chu_ky_hien_hanh__isnull=True)
+        )
+        .order_by("id")
+    )
     cap_ky = SigningRequestStep.objects.filter(luot_trinh=luot).order_by("thu_tu").prefetch_related(
         Prefetch("nguoi_ky_set", queryset=nguoi_ky))
     return {

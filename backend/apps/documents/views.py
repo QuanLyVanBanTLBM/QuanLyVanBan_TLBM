@@ -53,6 +53,7 @@ from .models import (
     DocumentAccessLog,
     Folder,
     FolderFile,
+    canonical_document_kind,
     get_document_model,
     get_attachment_model,
 )
@@ -544,11 +545,27 @@ class DocumentViewSet(viewsets.ViewSet):
 
         paginator = self.pagination_class()
         page = paginator.paginate_queryset(filtered_qs, request, view=self)
+        target_items = page if page is not None else list(filtered_qs)
+
+        read_doc_ids = set()
+        if request.user and request.user.is_authenticated and target_items:
+            doc_ids = [d.pk for d in target_items if getattr(d, "pk", None) is not None]
+            doc_kind = canonical_document_kind(getattr(model, "document_kind", "vanbanden"))
+            if doc_ids:
+                read_doc_ids = set(
+                    DocumentViewLog.objects.filter(
+                        document_type=doc_kind,
+                        document_id__in=doc_ids,
+                        user=request.user,
+                    ).values_list("document_id", flat=True)
+                )
+
+        ctx = {"request": request, "read_doc_ids": read_doc_ids}
         if page is not None:
-            serializer = DocumentListSerializer(page, many=True, context={"request": request})
+            serializer = DocumentListSerializer(page, many=True, context=ctx)
             return paginator.get_paginated_response(serializer.data)
 
-        serializer = DocumentListSerializer(filtered_qs, many=True, context={"request": request})
+        serializer = DocumentListSerializer(target_items, many=True, context=ctx)
         return Response(serializer.data)
 
     def retrieve(self, request, pk=None):
@@ -957,6 +974,22 @@ class DocumentViewSet(viewsets.ViewSet):
             next_num = 1
         return Response({"next_so": next_num, "nam": nam, "loai": str(raw_loai).upper()})
 
+    @action(detail=False, methods=["get"], url_path="recipient-groups")
+    def recipient_groups(self, request):
+        """
+        GET /api/documents/recipient-groups/
+        Trả danh sách nhóm quyền hiện có từ auth_group (chỉ id, name, ma_nhom_quyen, không lộ danh sách quyền chi tiết)
+        phục vụ form phân phối văn bản hạn chế mà không yêu cầu quyền quản trị view_nhomquyen.
+        """
+        from authorization.models import GroupInfo
+
+        groups = list(
+            GroupInfo.objects.all()
+            .order_by("name")
+            .values("id", "name", "ma_nhom_quyen")
+        )
+        return Response(groups)
+
 
 # ═══════════════════════════════════════════════════════════════════
 # Dedicated ViewSets cho từng Model
@@ -965,7 +998,7 @@ class DocumentViewSet(viewsets.ViewSet):
 class VanBanDenViewSet(viewsets.ModelViewSet):
     """API ViewSet riêng biệt cho Văn bản Đến."""
     lookup_value_regex = r"\d+"
-    queryset = VanBanDen.objects.select_related("nguoi_tao").prefetch_related("attachments", "nguoi_nhan")
+    queryset = VanBanDen.objects.select_related("nguoi_tao").prefetch_related("attachments", "nguoi_nhan", "nhom_quyen")
     serializer_class = VanBanDenSerializer
     permission_classes = [permissions.IsAuthenticated]
     pagination_class = DocumentPagination
@@ -987,8 +1020,7 @@ class VanBanDenViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Bạn không có quyền xem văn bản này.")
         if obj.pham_vi == PhamVi.HAN_CHE:
             log_access("vanbanden", obj.pk, request.user, DocumentAccessLog.HanhDong.XEM, dia_chi_ip=get_client_ip(request))
-        else:
-            log_document_view(obj, request.user)
+        log_document_view(obj, request.user)
         serializer = self.get_serializer(obj)
         return Response(serializer.data)
 

@@ -83,11 +83,16 @@ def van_ban_xem_duoc(user, loai="DEN"):
 
     model_name = getattr(model, "document_kind", "vanbanden")
 
-    # Điều kiện xem HAN_CHE (Issue #82 & #83):
-    # - Nếu văn bản có chỉ định đích danh người nhận (nguoi_nhan): CHỈ đích danh người nhận hoặc người tạo xem được.
-    # - Nếu văn bản KHÔNG chỉ định đích danh người nhận: cán bộ thuộc đơn vị nhận (donvinhan) mới xem được.
+    # Điều kiện xem HAN_CHE (Issue #82, #83, #869):
+    # - Người tạo (nguoi_tao) luôn xem được.
+    # - Đích danh người nhận (nguoi_nhan) xem được.
+    # - Thành viên thuộc ít nhất 1 Nhóm quyền được gán (nhomquyen_links) xem được (cộng quyền OR).
+    # - Nếu văn bản KHÔNG chỉ định đích danh người nhận: cán bộ thuộc đơn vị nhận (donvinhan) xem được.
     # Tuyệt đối KHÔNG có ngoại lệ cho superuser hay quyền view_*.
     q_han_che_user = Q(nguoi_tao=user) | Q(nguoi_nhan=user)
+    user_group_ids = list(user.groups.values_list("id", flat=True)) if hasattr(user, "groups") else []
+    if user_group_ids:
+        q_han_che_user |= Q(nhomquyen_links__group_id__in=user_group_ids)
     user_don_vi_id = getattr(user, "don_vi_id", None)
     if user_don_vi_id is None and hasattr(user, "don_vi"):
         user_don_vi_id = getattr(user.don_vi, "id", None)
@@ -162,6 +167,11 @@ def la_nguoi_xem_duoc(user, van_ban):
     if is_confidential:
         if (getattr(van_ban, "nguoi_tao_id", None) == user.pk) or (getattr(van_ban, "nguoi_tao", None) == user):
             return True
+        # Cộng quyền OR theo Nhóm quyền (Issue #869)
+        if hasattr(van_ban, "nhomquyen_links") and hasattr(user, "groups"):
+            user_group_ids = list(user.groups.values_list("id", flat=True))
+            if user_group_ids and van_ban.nhomquyen_links.filter(group_id__in=user_group_ids).exists():
+                return True
         has_recipients = hasattr(van_ban, "nguoi_nhan") and van_ban.nguoi_nhan.exists()
         if has_recipients:
             return van_ban.nguoi_nhan.filter(pk=user.pk).exists()

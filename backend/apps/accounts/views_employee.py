@@ -33,6 +33,7 @@ from .serializers import (
     user_can_view_sensitive,
 )
 from .excel_cbnv import generate_cbnv_template, import_cbnv_from_excel, export_cbnv_to_excel
+from .views_new_staff import announce_employee
 from authorization.permissions import is_system_admin
 from .permissions import CanChangeEmployeePermission, CanViewGroupPermission, IsEmployeeAdminOnly, require_permission
 from . import twofa
@@ -321,6 +322,8 @@ class EmployeeViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ["list", "retrieve", "template"]:
             permission_classes = [IsAuthenticated, require_permission("view_list_cbnv")]
+        elif self.action == "announce":
+            permission_classes = [IsAuthenticated, IsEmployeeAdminOnly, require_permission("add_cbnv")]
         elif self.action == "export":
             permission_classes = [IsAuthenticated, require_permission("export_cbnv")]
         elif self.action == "create":
@@ -437,6 +440,11 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         employee = serializer.save()
         output_serializer = EmployeeSerializer(employee, context={"request": request})
         return Response(output_serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="announce", parser_classes=[MultiPartParser, FormParser])
+    def announce(self, request, pk=None):
+        """Gửi thư giới thiệu nhân sự mới tới các hộp thư nhóm (#872)."""
+        return announce_employee(self.get_object(), request.data, request.FILES, request.user)
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
