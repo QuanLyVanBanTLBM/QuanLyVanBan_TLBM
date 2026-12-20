@@ -1,4 +1,4 @@
-export type NotificationStreamType = 'incoming' | 'outgoing' | 'confidential' | 'approvals' | 'meetings';
+export type NotificationStreamType = 'incoming' | 'outgoing' | 'confidential' | 'approvals' | 'meetings' | 'newStaff';
 
 export interface NotificationItem {
   id: string;

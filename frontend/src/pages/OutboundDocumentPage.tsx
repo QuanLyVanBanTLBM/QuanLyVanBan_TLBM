@@ -481,6 +481,7 @@ export const OutboundDocumentPage: React.FC = () => {
   const handleViewDetail = (id: number) => {
     setSelectedDocId(id);
     setIsDetailOpen(true);
+    setDocuments((prev) => prev.map((doc) => (doc.id === id ? { ...doc, is_read: true } : doc)));
     updateModalParam({ detail: String(id), viewers: null, action: null, edit: null });
   };
 

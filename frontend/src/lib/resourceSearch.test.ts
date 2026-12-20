@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import type { ResourceCategory, ResourceType } from '@app-types/resource';
+import type { Unit } from '@app-types/organization';
 import {
   normalizeSearchText,
   filterResourceCategories,
   filterResourceTypes,
+  filterOrganizationUnits,
 } from './resourceSearch';
 
 describe('resourceSearch helpers', () => {
@@ -51,6 +53,18 @@ describe('resourceSearch helpers', () => {
     expect(byMixedCase.map((t) => t.id)).toEqual([12]);
 
     expect(filterResourceTypes(types, 'xyz-not-found')).toEqual([]);
+  });
+
+  it('filters organization units by unaccented unit name and region name', () => {
+    const units: Unit[] = [
+      { id: 1, khoi: 1, khoi_ten: 'Ban Điều hành', stt_uu_tien: 1, ten: 'Hội đồng quản trị', dia_chi: null, dien_thoai: null, email: null, is_public: true, ghi_chu: null },
+      { id: 2, khoi: 2, khoi_ten: 'Khối Hỗ trợ', stt_uu_tien: 2, ten: 'Phòng Nhân sự', dia_chi: null, dien_thoai: null, email: null, is_public: true, ghi_chu: null },
+    ];
+
+    expect(filterOrganizationUnits(units, '')).toHaveLength(2);
+    expect(filterOrganizationUnits(units, 'hoi dong').map((u) => u.id)).toEqual([1]);
+    expect(filterOrganizationUnits(units, 'ho tro').map((u) => u.id)).toEqual([2]);
+    expect(filterOrganizationUnits(units, 'khong-ton-tai')).toEqual([]);
   });
 });
 

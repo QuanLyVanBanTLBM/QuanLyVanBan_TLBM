@@ -340,7 +340,7 @@ class TaiLieuChiTietViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = TaiLieuChiTiet.objects.select_related(
             'dm_tai_lieu', 'nguoi_tao'
-        ).prefetch_related('loai_tai_lieu', 'attachments').all()
+        ).prefetch_related('loai_tai_lieu', 'attachments', 'don_vi_hien_thi').all()
 
         return visible_resources(qs, self.request.user)
 
@@ -520,13 +520,18 @@ class TaiLieuChiTietViewSet(viewsets.ModelViewSet):
                 hieu_luc_display = hieu_luc_map.get(effective_status, effective_status)
                 hien_thi_map = {
                     'TAT_CA': 'Public / All',
-                    'PHONG_BAN': 'Internal Department',
+                    'NOI_BO_PHONG_BAN': 'Internal Department',
                 }
                 hien_thi_display = hien_thi_map.get(doc.hien_thi, doc.get_hien_thi_display())
             else:
                 hieu_luc_vn_map = dict(TaiLieuChiTiet.HIEU_LUC_CHOICES)
                 hieu_luc_display = hieu_luc_vn_map.get(effective_status, effective_status)
                 hien_thi_display = doc.get_hien_thi_display()
+
+            if doc.hien_thi == 'NOI_BO_PHONG_BAN':
+                unit_names = [dv.ten for dv in doc.don_vi_hien_thi.all()]
+                if unit_names:
+                    hien_thi_display = f"{hien_thi_display} ({', '.join(unit_names)})"
 
             row_data = [
                 idx,

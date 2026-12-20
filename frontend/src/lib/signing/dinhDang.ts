@@ -49,7 +49,7 @@ export function tenBangChungTaiVe(hoSoId: number): string {
 }
 
 /** Giới hạn độ dài nhập tay, khớp serializer backend (`serializers.py`). */
-export const GIOI_HAN = { trichYeu: 1000, ghiChu: 2000, lyDo: 2000, tinNhan: 2000, tenQuyTrinh: 255, maQuyTrinh: 50, soGio: 24 * 365 } as const;
+export const GIOI_HAN = { trichYeu: 1000, ghiChu: 2000, lyDo: 2000, tinNhan: 2000, tenQuyTrinh: 255, maQuyTrinh: 50, soGio: 24 * 365, soNgay: 365 } as const;
 export const TEP_TOI_DA_BYTE = 20 * 1024 * 1024;
 export const MA_QUY_TRINH_HOP_LE = /^[A-Za-z0-9_.-]+$/;
 
@@ -114,9 +114,13 @@ export function trangThaiNguoiKy(luot: string, nguoi: string, da_mo: boolean): s
   return da_mo ? 'CHO_KY' : 'CHUA_MO';
 }
 
-/** Tên người ký cấu hình: tài khoản cụ thể, hoặc chức vụ (theo Danh mục chức vụ CBNV) xác định người lúc gửi. */
-export function tenNguoiKyCauHinh(n: Pick<NguoiKyCauHinh, 'ten_nguoi_ky' | 'ten_chuc_vu'>, t: HamDich): string {
+/** Tên người ký cấu hình: tài khoản cụ thể, nhóm quyền, hoặc chức vụ xác định người lúc gửi. */
+export function tenNguoiKyCauHinh(
+  n: Pick<NguoiKyCauHinh, 'ten_nguoi_ky' | 'ten_chuc_vu' | 'ten_nhom_quyen'>,
+  t: HamDich,
+): string {
   if (n.ten_nguoi_ky) return n.ten_nguoi_ky;
+  if (n.ten_nhom_quyen) return t('quyTrinh.theoNhomQuyen', { ten: n.ten_nhom_quyen });
   return n.ten_chuc_vu ? t('quyTrinh.theoChucVu', { ten: n.ten_chuc_vu }) : t('tao.theoChucVu');
 }
 
@@ -124,7 +128,7 @@ export function tenNguoiKyCauHinh(n: Pick<NguoiKyCauHinh, 'ten_nguoi_ky' | 'ten_
 export function chiTietNhatKy(e: NhatKy, t: HamDich): string {
   if (!e.chi_tiet || e.hanh_dong === 'THEM_CAP_KY' || e.hanh_dong === 'MO_CAP_KY') return '';
   if (e.hanh_dong === 'LOI_TAO_TEP_HOAN_TAT') return loiTepHoanTatHienThi(e.chi_tiet, t);
-  if (e.hanh_dong === 'LIEN_KET_VAN_BAN_DI') {
+  if (e.hanh_dong === 'LIEN_KET_VAN_BAN_DI' || e.hanh_dong === 'CHUYEN_VAN_BAN_DI_DU_THAO') {
     const soHieu = e.chi_tiet.match(/^#\d+\s*·\s*(.+)$/)?.[1];
     return soHieu ? t('chiTiet.soHieuVanBanLienKet', { soHieu }) : '';
   }

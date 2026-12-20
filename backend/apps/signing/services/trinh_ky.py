@@ -7,6 +7,8 @@ Cấp ký mở tuần tự theo `thu_tu`; người trong cùng cấp ký song so
 """
 
 import io
+import os
+import re
 from datetime import timedelta
 
 from django.db import connection, transaction
@@ -17,19 +19,29 @@ from rest_framework import status
 from .. import crypto, enums
 from ..errors import ConflictError, SigningError
 from ..models import (
-    SigningAttempt, SigningAuditLog, SigningProcess, SigningRequest, SigningRequestStep, SigningRequestStepSigner,
+    SigningAttempt, SigningAuditLog, SigningProcess, SigningReferenceFile, SigningRequest, SigningRequestStep,
+    SigningRequestStepSigner,
 )
 from ..permissions import HUY_TRINH_KY, KY_TRINH_KY, XEM_NHAT_KY, XEM_TAT_CA, co_quyen
-from ..storage import StorageError, get_storage
+from ..storage import StorageError, get_storage, xoa_tep_sau_commit
 from ..tich_hop import to_chuc
-from ..tich_hop.van_ban import kiem_tra_van_ban_trinh_ky, ma_van_ban_di_xem_duoc
+from ..tich_hop.van_ban import (
+    co_quyen_tao_van_ban_di, kiem_tra_van_ban_trinh_ky, ma_van_ban_di_xem_duoc, tao_van_ban_di_du_thao,
+)
 from . import process as process_service
 from . import quyen_ky, thong_bao
 from .audit import ghi_nhat_ky
 
 LOAI = "signing_request"
 THU_MUC_TEP = "trinh_ky"
+THU_MUC_THAM_KHAO = "tai_lieu_tham_khao"
 TEP_TOI_DA = 20 * 1024 * 1024  # 20 MB
+SO_TEP_THAM_KHAO_TOI_DA = 10
+DUOI_TEP_THAM_KHAO_CAM = {
+    "exe", "bat", "cmd", "com", "msi", "ps1", "sh", "vbs", "js", "mjs", "cjs",
+    "jar", "scr", "html", "htm", "xhtml", "svg", "hta", "dll", "lnk", "pif",
+    "php", "py", "rb", "pl", "reg", "wsf",
+}
 CHU_KY_PDF = b"%PDF-"
 
 
@@ -128,6 +140,115 @@ def luu_tep_pdf(tep):
     return luu_du_lieu_pdf(doc_tep_pdf(tep)[0])
 
 
+def _chuan_hoa_ten_tep(ten_goc):
+    ten = os.path.basename((ten_goc or "").replace("\\", "/")).replace("\x00", "").strip()
+    if not ten:
+        ten = "tai-lieu-tham-khao"
+    return ten[:255]
+
+
+def _duoi_tep_an_toan(ten_tep):
+    ten_sach = re.sub(r"[\s.]+$", "", ten_tep)
+    phan = ten_sach.rsplit(".", 1)
+    if len(phan) < 2:
+        return "bin"
+    duoi = re.sub(r"[^a-z0-9]", "", phan[1].lower())
+    if duoi in DUOI_TEP_THAM_KHAO_CAM:
+        raise _loi(
+            "dinh_dang_tep_khong_ho_tro",
+            f"Không cho phép đính kèm tệp thực thi (.{duoi}).",
+            tai_lieu_tham_khao=[f"Định dạng .{duoi} không được phép."],
+        )
+    return (duoi or "bin")[:16]
+
+
+def _chuan_bi_tep_tham_khao(tep):
+    """Kiểm tra định dạng/dung lượng và đọc bytes trước khi ghi ra ổ đĩa để tránh tệp rác khi rollback."""
+    if tep is None or getattr(tep, "size", 0) <= 0:
+        raise _loi("tep_rong", "Tệp tài liệu tham khảo không được rỗng.", tai_lieu_tham_khao=["Tệp rỗng."])
+    if tep.size > TEP_TOI_DA:
+        raise _loi("tep_qua_lon", "Tệp tài liệu tham khảo vượt quá 20 MB.", tai_lieu_tham_khao=["Tối đa 20 MB."])
+    ten_tep = _chuan_hoa_ten_tep(getattr(tep, "name", ""))
+    duoi = _duoi_tep_an_toan(ten_tep)
+    data = tep.read()
+    if not data:
+        raise _loi("tep_rong", "Tệp tài liệu tham khảo không được rỗng.", tai_lieu_tham_khao=["Tệp rỗng."])
+    if len(data) > TEP_TOI_DA:
+        raise _loi("tep_qua_lon", "Tệp tài liệu tham khảo vượt quá 20 MB.", tai_lieu_tham_khao=["Tối đa 20 MB."])
+    loai_noi_dung = (getattr(tep, "content_type", "") or "application/octet-stream").replace("\x00", "")[:150]
+    return ten_tep, duoi, data, loai_noi_dung
+
+
+def _ghi_nhieu_tep_tham_khao(yeu_cau, nguoi, danh_sach_tep):
+    """Kiểm tra toàn bộ lô tệp trước khi ghi đĩa; nếu phát sinh lỗi giữa chừng thì dọn tệp đã ghi."""
+    da_kiem = [_chuan_bi_tep_tham_khao(tep) for tep in danh_sach_tep]
+    storage = get_storage()
+    da_luu_vi_tri = []
+    ket_qua = []
+    try:
+        for ten_tep, duoi, data, loai_noi_dung in da_kiem:
+            try:
+                meta = storage.save_bytes(data, THU_MUC_THAM_KHAO, duoi)
+            except StorageError as exc:
+                raise _loi("khong_luu_duoc_tep", str(exc), status.HTTP_503_SERVICE_UNAVAILABLE)
+            da_luu_vi_tri.append(meta.vi_tri_luu_tep)
+            ket_qua.append(
+                SigningReferenceFile.objects.create(
+                    trinh_ky=yeu_cau,
+                    ten_tep=ten_tep,
+                    vi_tri_luu_tep=meta.vi_tri_luu_tep,
+                    loai_noi_dung=loai_noi_dung,
+                    kich_thuoc=len(data),
+                    ma_bam=crypto.sha256_hex(data),
+                    nguoi_tai_len=nguoi,
+                )
+            )
+    except Exception:
+        for vi_tri in da_luu_vi_tri:
+            try:
+                storage.delete(vi_tri)
+            except StorageError:
+                pass
+        raise
+    return ket_qua
+
+
+@transaction.atomic
+def them_tai_lieu_tham_khao(yeu_cau, nguoi, danh_sach_tep):
+    """Đính kèm một hoặc nhiều tài liệu tham khảo vào hồ sơ đang mở (chỉ người tạo hồ sơ)."""
+    yeu_cau = _khoa_yeu_cau(yeu_cau.pk)
+    _yeu_cau_nguoi_tao(yeu_cau, nguoi)
+    if yeu_cau.trang_thai not in TRANG_THAI_DANG_MO:
+        raise ConflictError(code="ho_so_da_ket_thuc", detail="Chỉ đính kèm tài liệu tham khảo khi hồ sơ đang mở.")
+    ds = [f for f in (danh_sach_tep or []) if f is not None]
+    if not ds:
+        raise _loi("thieu_tep", "Chưa chọn tệp tài liệu tham khảo.", tai_lieu_tham_khao=["Bắt buộc."])
+    hien_co = SigningReferenceFile.objects.filter(trinh_ky=yeu_cau).count()
+    if hien_co + len(ds) > SO_TEP_THAM_KHAO_TOI_DA:
+        raise _loi(
+            "qua_so_luong_tep",
+            f"Mỗi hồ sơ tối đa {SO_TEP_THAM_KHAO_TOI_DA} tài liệu tham khảo.",
+            tai_lieu_tham_khao=[f"Tối đa {SO_TEP_THAM_KHAO_TOI_DA} tệp."],
+        )
+    return _ghi_nhieu_tep_tham_khao(yeu_cau, nguoi, ds)
+
+
+@transaction.atomic
+def xoa_tai_lieu_tham_khao(yeu_cau, nguoi, tep_id):
+    """Xóa một tài liệu tham khảo trên hồ sơ đang mở (chỉ người tạo hồ sơ)."""
+    yeu_cau = _khoa_yeu_cau(yeu_cau.pk)
+    _yeu_cau_nguoi_tao(yeu_cau, nguoi)
+    if yeu_cau.trang_thai not in TRANG_THAI_DANG_MO:
+        raise ConflictError(code="ho_so_da_ket_thuc", detail="Chỉ xóa tài liệu tham khảo khi hồ sơ đang mở.")
+    ban_ghi = SigningReferenceFile.objects.filter(trinh_ky=yeu_cau, pk=tep_id).first()
+    if ban_ghi is None:
+        raise _loi("khong_tim_thay", "Không tìm thấy tài liệu tham khảo.", status.HTTP_404_NOT_FOUND)
+    vi_tri = ban_ghi.vi_tri_luu_tep
+    ban_ghi.delete()
+    if not SigningReferenceFile.objects.filter(vi_tri_luu_tep=vi_tri).exists():
+        xoa_tep_sau_commit(vi_tri)
+
+
 # ── Vị trí ký (#80 mục A, D; plan mục 3.2) ──────────────────────────────────
 # Hệ tọa độ: tỷ lệ % theo khung trang (MediaBox), gốc ở góc trên-trái như khi hiển thị; khung nằm trọn trong
 # trang. Vị trí được chụp vào dòng người ký của lượt trình lúc gửi (cùng với tệp và mã băm).
@@ -177,7 +298,7 @@ def trinh_ky_xem_duoc(nguoi):
     và hồ sơ gắn văn bản đi mà họ xem được theo quy tắc của module Văn bản (`van_ban_xem_duoc`), nên hồ sơ của
     văn bản hạn chế không bị lộ. Quyền này chỉ mở việc xem, không mở ký, hủy, trả lại hay sửa.
     """
-    queryset = SigningRequest.objects.select_related("quy_trinh", "create_by")
+    queryset = SigningRequest.objects.select_related("quy_trinh", "create_by", "don_vi")
     if co_quyen(nguoi, XEM_NHAT_KY):
         return queryset
     dieu_kien = Q(create_by=nguoi) | Q(luot_trinh_set__cap_ky_set__nguoi_ky_set__nguoi_ky=nguoi)
@@ -287,7 +408,7 @@ def _gan_ma_ho_so(yeu_cau):
 
 @transaction.atomic
 def tao_nhap(nguoi_tao, *, quy_trinh, tep=None, tep_dinh_kem_id=None, document_type=None, van_ban_id=None,
-             trich_yeu_van_ban="", han_chot=None, ghi_chu="", dia_chi_ip=None):
+             trich_yeu_van_ban="", don_vi=None, han_chot=None, ghi_chu="", tai_lieu_tham_khao=None, dia_chi_ip=None):
     if van_ban_id is not None:
         if tep is not None:
             raise _loi("du_lieu_tep_khong_hop_le", "Văn bản đi có sẵn phải dùng tệp đính kèm trên bản ghi.",
@@ -312,15 +433,32 @@ def tao_nhap(nguoi_tao, *, quy_trinh, tep=None, tep_dinh_kem_id=None, document_t
     quy_trinh = SigningProcess.objects.get(pk=quy_trinh.pk)
     _kiem_tra_quy_trinh(quy_trinh, nguoi_tao)
     _kiem_tra_han_chot(han_chot)
+    don_vi_id = (
+        don_vi.pk
+        if don_vi is not None
+        else (getattr(nguoi_tao, "don_vi_id", None) or quy_trinh.don_vi_ap_dung_id)
+    )
     vi_tri, ma_bam = luu_du_lieu_pdf(data)
     yeu_cau = SigningRequest.objects.create(
         document_type=document_type, van_ban_id=van_ban_id,
         trich_yeu_van_ban=trich_yeu_van_ban.strip(), quy_trinh=quy_trinh,
-        phien_ban_quy_trinh=quy_trinh.phien_ban, han_chot=han_chot, ghi_chu=ghi_chu,
+        phien_ban_quy_trinh=quy_trinh.phien_ban, don_vi_id=don_vi_id, han_chot=han_chot, ghi_chu=ghi_chu,
         phien_ban_van_ban="1", vi_tri_luu_tep=vi_tri, ma_bam_tai_lieu=ma_bam, create_by=nguoi_tao,
     )
+    if han_chot is None and quy_trinh.so_ngay_xu_ly:
+        yeu_cau.han_chot = yeu_cau.created_at + timedelta(days=quy_trinh.so_ngay_xu_ly)
+        yeu_cau.save(update_fields=["han_chot"])
     if van_ban_id is None:
         _gan_ma_ho_so(yeu_cau)
+    if tai_lieu_tham_khao:
+        ds_tk = [f for f in tai_lieu_tham_khao if f is not None]
+        if len(ds_tk) > SO_TEP_THAM_KHAO_TOI_DA:
+            raise _loi(
+                "qua_so_luong_tep",
+                f"Mỗi hồ sơ tối đa {SO_TEP_THAM_KHAO_TOI_DA} tài liệu tham khảo.",
+                tai_lieu_tham_khao=[f"Tối đa {SO_TEP_THAM_KHAO_TOI_DA} tệp."],
+            )
+        _ghi_nhieu_tep_tham_khao(yeu_cau, nguoi_tao, ds_tk)
     ghi_nhat_ky(nguoi_tao, LOAI, yeu_cau.pk, "TAO_TRINH_KY", trinh_ky=yeu_cau,
                 trang_thai_sau=yeu_cau.trang_thai, dia_chi_ip=dia_chi_ip,
                 du_lieu_kem_theo={"ma_bam_tai_lieu": ma_bam, "quy_trinh": quy_trinh.pk})
@@ -360,6 +498,83 @@ def lien_ket_van_ban_di(yeu_cau, nguoi, *, van_ban_id, dia_chi_ip=None):
 
 
 @transaction.atomic
+def chuyen_van_ban_di_du_thao(yeu_cau, nguoi, *, dia_chi_ip=None, **thong_tin):
+    """
+    Chuyển hồ sơ đã ký xong sang bản ghi Văn bản Đi dự thảo (`hien_thi=False`), đính kèm tệp PDF hoàn tất đã ký,
+    và liên kết hồ sơ trình ký với bản ghi Văn bản Đi vừa tạo để ban hành bằng tay sau đó.
+    """
+    yeu_cau = _khoa_yeu_cau(yeu_cau.pk)
+    if yeu_cau.create_by_id != nguoi.pk and not to_chuc.la_quan_tri(nguoi) and not co_quyen_tao_van_ban_di(nguoi):
+        raise _loi(
+            "khong_co_quyen",
+            "Chỉ người tạo hồ sơ, quản trị viên hoặc cán bộ có quyền tạo văn bản đi được chuyển sang văn bản đi dự thảo.",
+            status.HTTP_403_FORBIDDEN,
+        )
+    if yeu_cau.trang_thai != enums.TrangThaiYeuCau.HOAN_THANH:
+        raise ConflictError(code="ho_so_chua_hoan_tat", detail="Chỉ chuyển sau khi hồ sơ hoàn tất ký duyệt.")
+    if yeu_cau.van_ban_id is not None:
+        raise ConflictError(code="ho_so_da_lien_ket_van_ban", detail="Hồ sơ đã được chuyển hoặc gắn với văn bản đi.")
+    luot = luot_hien_hanh(yeu_cau)
+    if (
+        luot is not None
+        and luot.trang_thai == enums.TrangThaiLuotTrinh.HOAN_THANH
+        and luot.trang_thai_tep_hoan_tat != enums.TrangThaiTepHoanTat.THANH_CONG
+    ):
+        from . import tep_hoan_tat as tep_hoan_tat_service
+
+        if luot.trang_thai_tep_hoan_tat != enums.TrangThaiTepHoanTat.DANG_XU_LY:
+            luot.trang_thai_tep_hoan_tat = enums.TrangThaiTepHoanTat.DANG_XU_LY
+            luot.save(update_fields=["trang_thai_tep_hoan_tat", "update_at"])
+        tep_hoan_tat_service.tao_tep_hoan_tat(luot.pk, nguoi.pk)
+        luot.refresh_from_db()
+    if (
+        luot is None
+        or luot.trang_thai != enums.TrangThaiLuotTrinh.HOAN_THANH
+        or luot.trang_thai_tep_hoan_tat != enums.TrangThaiTepHoanTat.THANH_CONG
+        or not luot.vi_tri_tep_hoan_tat
+        or not luot.ma_bam_tep_hoan_tat
+    ):
+        raise ConflictError(
+            code="tep_hoan_tat_chua_san_sang",
+            detail="Tệp hoàn tất chưa sẵn sàng; hãy thử lại sau khi tệp hoàn tất được tạo xong.",
+        )
+    try:
+        pdf_bytes = get_storage().read_bytes(luot.vi_tri_tep_hoan_tat)
+    except StorageError as exc:
+        raise _loi("khong_doc_duoc_tep", str(exc), status.HTTP_503_SERVICE_UNAVAILABLE)
+
+    van_ban = tao_van_ban_di_du_thao(
+        nguoi,
+        pdf_bytes=pdf_bytes,
+        ten_tep=f"ho-so-{yeu_cau.pk}-ban-hoan-tat.pdf",
+        **thong_tin,
+    )
+    yeu_cau.document_type = enums.LoaiVanBan.VAN_BAN_DI
+    yeu_cau.van_ban_id = van_ban.pk
+    yeu_cau.so_hieu_van_ban = ""
+    yeu_cau.trich_yeu_van_ban = ""
+    yeu_cau.update_by = nguoi
+    yeu_cau.save(
+        update_fields=["document_type", "van_ban_id", "so_hieu_van_ban", "trich_yeu_van_ban", "update_by", "update_at"]
+    )
+    so_hieu = van_ban.so_hieu or ""
+    ghi_nhat_ky(
+        nguoi,
+        LOAI,
+        yeu_cau.pk,
+        "CHUYEN_VAN_BAN_DI_DU_THAO",
+        trinh_ky=yeu_cau,
+        luot_trinh=luot,
+        trang_thai_truoc=yeu_cau.trang_thai,
+        trang_thai_sau=yeu_cau.trang_thai,
+        chi_tiet=f"#{van_ban.pk} · {so_hieu}",
+        dia_chi_ip=dia_chi_ip,
+        du_lieu_kem_theo={"van_ban_id": van_ban.pk, "so_hieu": so_hieu, "hien_thi": False},
+    )
+    return yeu_cau
+
+
+@transaction.atomic
 def cap_nhat_nhap(yeu_cau, nguoi, *, tep=None, dia_chi_ip=None, **thay_doi):
     """Sửa hồ sơ NHAP (hạn chót, ghi chú, tệp; trích yếu khi dùng PDF dự thảo chưa vào sổ). Thay tệp tăng
     `phien_ban_van_ban`."""
@@ -395,6 +610,9 @@ def cap_nhat_nhap(yeu_cau, nguoi, *, tep=None, dia_chi_ip=None, **thay_doi):
         yeu_cau.quy_trinh = quy_trinh_moi
         yeu_cau.phien_ban_quy_trinh = quy_trinh_moi.phien_ban
         fields += ["quy_trinh", "phien_ban_quy_trinh"]
+        if "han_chot" not in thay_doi and quy_trinh_moi.so_ngay_xu_ly:
+            yeu_cau.han_chot = yeu_cau.created_at + timedelta(days=quy_trinh_moi.so_ngay_xu_ly)
+            fields.append("han_chot")
     for ten, gia_tri in thay_doi.items():
         setattr(yeu_cau, ten, gia_tri)
         fields.append(ten)
@@ -419,29 +637,71 @@ def cap_nhat_nhap(yeu_cau, nguoi, *, tep=None, dia_chi_ip=None, **thay_doi):
 
 
 def _xac_dinh_nguoi_ky(yeu_cau, cau_hinh, chon_nguoi_ky):
-    """Trả (tài khoản, lỗi). Lỗi là dict mô tả để gom báo một lần cho người tạo."""
+    """
+    Trả (danh_sach_tai_khoan, la_nhom_dai_dien, lỗi).
+    - Người ký cụ thể: trả ([nguoi], False, None).
+    - Theo chức vụ hoặc nhóm quyền:
+      + Nếu người trình chọn cụ thể một người trong `chon_nguoi_ky`: trả ([nguoi], False, None) (hoặc lỗi nếu ngoài danh sách).
+      + Nếu không chọn người cụ thể: mọi ứng viên đủ quyền ký và không bị khóa quyền ký thuộc chức vụ/nhóm quyền đó đều
+        được đưa vào danh sách được ký (khi >= 2 người thì `la_nhom_dai_dien=True`, một người ký là hoàn tất vị trí đó).
+    """
     if cau_hinh.nguoi_ky_id is not None:
         nguoi = cau_hinh.nguoi_ky
         if not nguoi.is_active:
-            return None, {"loai": "nguoi_ky_khong_hoat_dong", "cau_hinh": cau_hinh.pk}
-        return nguoi, None
-    ung_vien = to_chuc.tim_ung_vien_theo_chuc_vu(
-        cau_hinh.chuc_vu_id, cau_hinh.pham_vi_chuc_vu, yeu_cau.create_by, cau_hinh.buoc_quy_trinh.don_vi_id,
-    )
+            return [], False, {"loai": "nguoi_ky_khong_hoat_dong", "cau_hinh": cau_hinh.pk}
+        return [nguoi], False, None
+
+    if cau_hinh.chuc_vu_id is not None:
+        ung_vien = to_chuc.tim_ung_vien_theo_chuc_vu(
+            cau_hinh.chuc_vu_id, cau_hinh.pham_vi_chuc_vu, yeu_cau.create_by, cau_hinh.buoc_quy_trinh.don_vi_id,
+        )
+    else:
+        ung_vien = to_chuc.tim_ung_vien_theo_nhom_quyen(
+            cau_hinh.nhom_quyen_id,
+            cau_hinh.pham_vi_chuc_vu or enums.PhamViChucVu.TOAN_CO_QUAN,
+            yeu_cau.create_by,
+            cau_hinh.buoc_quy_trinh.don_vi_id,
+        )
+
     if not ung_vien:
-        return None, {"loai": "khong_co_ung_vien", "cau_hinh": cau_hinh.pk, "chuc_vu_id": cau_hinh.chuc_vu_id}
-    if len(ung_vien) == 1:
-        return ung_vien[0], None
+        thong_tin = {"loai": "khong_co_ung_vien", "cau_hinh": cau_hinh.pk}
+        if cau_hinh.chuc_vu_id is not None:
+            thong_tin["chuc_vu_id"] = cau_hinh.chuc_vu_id
+        if cau_hinh.nhom_quyen_id is not None:
+            thong_tin["nhom_quyen_id"] = cau_hinh.nhom_quyen_id
+        return [], False, thong_tin
+
     bi_khoa = quyen_ky.ids_dang_bi_khoa()
     da_chon = chon_nguoi_ky.get(str(cau_hinh.pk))
-    for nguoi in ung_vien:
-        if nguoi.pk == da_chon:
-            return nguoi, None
-    return None, {
-        "loai": "can_chon_nguoi_ky", "cau_hinh": cau_hinh.pk,
-        "ung_vien": [{"id": u.pk, "ten": to_chuc.ten_hien_thi(u), "co_quyen_ky": co_quyen(u, KY_TRINH_KY),
-                      "bi_khoa_quyen_ky": u.pk in bi_khoa} for u in ung_vien],
-    }
+    if da_chon is not None:
+        for nguoi in ung_vien:
+            if nguoi.pk == da_chon:
+                return [nguoi], False, None
+        return [], False, {
+            "loai": "can_chon_nguoi_ky", "cau_hinh": cau_hinh.pk,
+            "ung_vien": [{"id": u.pk, "ten": to_chuc.ten_hien_thi(u), "co_quyen_ky": co_quyen(u, KY_TRINH_KY),
+                          "bi_khoa_quyen_ky": u.pk in bi_khoa} for u in ung_vien],
+        }
+
+    if len(ung_vien) == 1:
+        return [ung_vien[0]], False, None
+
+    # Không chọn người cụ thể và có nhiều ứng viên: lọc những người có quyền ký và không bị khóa quyền ký
+    co_quyen_list = [u for u in ung_vien if co_quyen(u, KY_TRINH_KY)]
+    if not co_quyen_list:
+        u0 = ung_vien[0]
+        return [], False, {
+            "loai": "nguoi_ky_thieu_quyen_ky", "cau_hinh": cau_hinh.pk, "nguoi_ky": u0.pk,
+            "ten": to_chuc.ten_hien_thi(u0) or u0.get_username(),
+        }
+    hop_le = [u for u in co_quyen_list if u.pk not in bi_khoa]
+    if not hop_le:
+        u0 = co_quyen_list[0]
+        return [], False, {
+            "loai": "nguoi_ky_bi_khoa_quyen_ky", "cau_hinh": cau_hinh.pk, "nguoi_ky": u0.pk,
+            "ten": to_chuc.ten_hien_thi(u0) or u0.get_username(),
+        }
+    return hop_le, len(hop_le) > 1, None
 
 
 def _han_xu_ly(cap, thoi_diem_mo, han_chot, so_cap_chua_mo):
@@ -458,10 +718,19 @@ def _han_xu_ly(cap, thoi_diem_mo, han_chot, so_cap_chua_mo):
 
 
 def mo_nguoi_ky_trong_cap(cap, thoi_diem):
-    """Mở mọi người ký còn chờ trong cấp đang ký. Trả danh sách người ký vừa được mở."""
+    """Mở mọi người ký còn chờ trong cấp đang ký (bỏ qua nhóm đại diện đã có người ký xong). Trả danh sách vừa mở."""
+    da_ky_nhom = set(
+        cap.nguoi_ky_set.filter(
+            la_nhom_dai_dien=True,
+            cau_hinh_nguoi_ky_id__isnull=False,
+            trang_thai=enums.TrangThaiNguoiKy.DA_KY,
+        ).values_list("cau_hinh_nguoi_ky_id", flat=True)
+    )
     vua_mo = []
     for n in cap.nguoi_ky_set.select_for_update().order_by("pk"):
         if n.thoi_diem_mo is not None or n.trang_thai != enums.TrangThaiNguoiKy.CHO_KY:
+            continue
+        if n.la_nhom_dai_dien and n.cau_hinh_nguoi_ky_id in da_ky_nhom:
             continue
         n.thoi_diem_mo = thoi_diem
         n.save(update_fields=["thoi_diem_mo"])
@@ -507,20 +776,36 @@ def tao_luot_trinh(yeu_cau, nguoi, *, chon_nguoi_ky, khoa_chong_trung, vi_tri_ky
     xac_dinh, loi = [], []
     for cap in cau_hinh_cap:
         nguoi_cap = []
+        cau_hinh_hop_le = []
         for cau_hinh in sorted(cap.nguoi_ky_set.all(), key=lambda c: (c.thu_tu, c.pk)):
-            tai_khoan, van_de = _xac_dinh_nguoi_ky(yeu_cau, cau_hinh, chon_nguoi_ky)
+            ds_tai_khoan, la_dai_dien, van_de = _xac_dinh_nguoi_ky(yeu_cau, cau_hinh, chon_nguoi_ky)
             if van_de:
                 loi.append(van_de)
-            elif not co_quyen(tai_khoan, KY_TRINH_KY):
-                loi.append({"loai": "nguoi_ky_thieu_quyen_ky", "cau_hinh": cau_hinh.pk, "nguoi_ky": tai_khoan.pk,
-                            "ten": to_chuc.ten_hien_thi(tai_khoan) or tai_khoan.get_username()})
-            elif quyen_ky.khoa_dang_hieu_luc(tai_khoan) is not None:
-                loi.append({"loai": "nguoi_ky_bi_khoa_quyen_ky", "cau_hinh": cau_hinh.pk, "nguoi_ky": tai_khoan.pk,
-                            "ten": to_chuc.ten_hien_thi(tai_khoan) or tai_khoan.get_username()})
-            elif any(t.pk == tai_khoan.pk for _, t in nguoi_cap):
-                loi.append({"loai": "nguoi_ky_trung_trong_cap", "cau_hinh": cau_hinh.pk, "nguoi_ky": tai_khoan.pk})
-            else:
-                nguoi_cap.append((cau_hinh, tai_khoan))
+                continue
+            cau_hinh_hop_le.append(cau_hinh)
+            for tai_khoan in ds_tai_khoan:
+                if not co_quyen(tai_khoan, KY_TRINH_KY):
+                    loi.append({"loai": "nguoi_ky_thieu_quyen_ky", "cau_hinh": cau_hinh.pk, "nguoi_ky": tai_khoan.pk,
+                                "ten": to_chuc.ten_hien_thi(tai_khoan) or tai_khoan.get_username()})
+                elif quyen_ky.khoa_dang_hieu_luc(tai_khoan) is not None:
+                    loi.append({"loai": "nguoi_ky_bi_khoa_quyen_ky", "cau_hinh": cau_hinh.pk, "nguoi_ky": tai_khoan.pk,
+                                "ten": to_chuc.ten_hien_thi(tai_khoan) or tai_khoan.get_username()})
+                elif not la_dai_dien and any(t.pk == tai_khoan.pk and not dd for _, t, dd in nguoi_cap):
+                    loi.append({"loai": "nguoi_ky_trung_trong_cap", "cau_hinh": cau_hinh.pk, "nguoi_ky": tai_khoan.pk})
+                elif not la_dai_dien and any(t.pk == tai_khoan.pk and dd for _, t, dd in nguoi_cap):
+                    nguoi_cap = [
+                        (cau_hinh, tai_khoan, False) if t.pk == tai_khoan.pk else (ch_cu, t, dd)
+                        for ch_cu, t, dd in nguoi_cap
+                    ]
+                elif la_dai_dien and any(t.pk == tai_khoan.pk for _, t, _ in nguoi_cap):
+                    continue
+                else:
+                    nguoi_cap.append((cau_hinh, tai_khoan, la_dai_dien))
+        # Bảo vệ chống rơi mất vị trí ký khi hai cấu hình nhóm đại diện hoặc cụ thể cùng cấp giao nhau hoàn toàn
+        cau_hinh_co_nguoi = {ch.pk for ch, _, _ in nguoi_cap}
+        for ch in cau_hinh_hop_le:
+            if ch.pk not in cau_hinh_co_nguoi and not any(v.get("cau_hinh") == ch.pk for v in loi):
+                loi.append({"loai": "nguoi_ky_trung_trong_cap", "cau_hinh": ch.pk})
         xac_dinh.append((cap, nguoi_cap))
     if loi:
         thieu_quyen = [v for v in loi if v["loai"] == "nguoi_ky_thieu_quyen_ky"]
@@ -558,10 +843,12 @@ def tao_luot_trinh(yeu_cau, nguoi, *, chon_nguoi_ky, khoa_chong_trung, vi_tri_ky
             luot_trinh=luot, buoc_quy_trinh=cap, cap_ky=cap.cap_ky, ten_cap_ky=cap.ten_cap_ky, thu_tu=cap.thu_tu,
         )
         cap_dau = cap_dau or cap_luot
-        for cau_hinh, tai_khoan in nguoi_cap:
+        for cau_hinh, tai_khoan, la_dai_dien in nguoi_cap:
             SigningRequestStepSigner.objects.create(
                 buoc_ky=cap_luot, nguoi_ky=tai_khoan,
                 chuc_vu_id=cau_hinh.chuc_vu_id or getattr(tai_khoan, "chuc_vu_id", None),
+                cau_hinh_nguoi_ky=cau_hinh,
+                la_nhom_dai_dien=la_dai_dien,
                 ten_nguoi_ky=to_chuc.ten_hien_thi(tai_khoan) or tai_khoan.get_username(),
                 ten_chuc_vu=to_chuc.ten_chuc_vu(tai_khoan) or None,
                 vai_tro_ky=cau_hinh.vai_tro_ky,
@@ -593,7 +880,6 @@ def gui(yeu_cau, nguoi, *, khoa_chong_trung, chon_nguoi_ky=None, vi_tri_ky=None,
         raise ConflictError(code="ho_so_khong_o_trang_thai_nhap", detail="Chỉ gửi được hồ sơ nháp.")
     _kiem_tra_van_ban_gan(nguoi, yeu_cau.document_type, yeu_cau.van_ban_id, tru=yeu_cau.pk)
     _kiem_tra_quy_trinh(yeu_cau.quy_trinh, nguoi)
-    _kiem_tra_han_chot(yeu_cau.han_chot)
     luot, cap_dau = tao_luot_trinh(yeu_cau, nguoi, chon_nguoi_ky=chon_nguoi_ky or {},
                                    khoa_chong_trung=khoa_chong_trung, vi_tri_ky=vi_tri_ky)
     yeu_cau.trang_thai = enums.TrangThaiYeuCau.CHO_KY
@@ -676,12 +962,25 @@ def trinh_lai(yeu_cau, nguoi, *, khoa_chong_trung, han_chot=None, dia_chi_ip=Non
     moi = SigningRequest.objects.create(
         document_type=yeu_cau.document_type, van_ban_id=yeu_cau.van_ban_id,
         trich_yeu_van_ban=yeu_cau.trich_yeu_van_ban, quy_trinh=quy_trinh,
-        phien_ban_quy_trinh=quy_trinh.phien_ban, han_chot=han_chot,
+        phien_ban_quy_trinh=quy_trinh.phien_ban, don_vi_id=yeu_cau.don_vi_id, han_chot=han_chot,
         ghi_chu=yeu_cau.ghi_chu, phien_ban_van_ban=luot.phien_ban_van_ban, vi_tri_luu_tep=luot.vi_tri_luu_tep,
         ma_bam_tai_lieu=luot.ma_bam_tai_lieu, ho_so_goc=yeu_cau, create_by=nguoi,
     )
+    if han_chot is None and quy_trinh.so_ngay_xu_ly:
+        moi.han_chot = moi.created_at + timedelta(days=quy_trinh.so_ngay_xu_ly)
+        moi.save(update_fields=["han_chot"])
     if moi.van_ban_id is None:
         _gan_ma_ho_so(moi)  # hồ sơ trình lại là hồ sơ mới, có mã riêng
+    for tk in SigningReferenceFile.objects.filter(trinh_ky=yeu_cau).order_by("created_at", "id"):
+        SigningReferenceFile.objects.create(
+            trinh_ky=moi,
+            ten_tep=tk.ten_tep,
+            vi_tri_luu_tep=tk.vi_tri_luu_tep,
+            loai_noi_dung=tk.loai_noi_dung,
+            kich_thuoc=tk.kich_thuoc,
+            ma_bam=tk.ma_bam,
+            nguoi_tai_len=tk.nguoi_tai_len,
+        )
     ghi_nhat_ky(nguoi, LOAI, yeu_cau.pk, "TRINH_LAI", trinh_ky=yeu_cau, dia_chi_ip=dia_chi_ip,
                 du_lieu_kem_theo={"khoa_chong_trung": khoa_chong_trung, "ho_so_moi": moi.pk})
     ghi_nhat_ky(nguoi, LOAI, moi.pk, "TAO_TRINH_KY", trinh_ky=moi, trang_thai_sau=moi.trang_thai,

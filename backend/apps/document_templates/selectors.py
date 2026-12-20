@@ -29,7 +29,14 @@ def visible_resources(qs, user):
 
     q_filter = Q(hien_thi='TAT_CA') | Q(nguoi_tao=user)
     if user_don_vi_ids:
-        q_filter |= Q(hien_thi='NOI_BO_PHONG_BAN', don_vi_id__in=user_don_vi_ids)
+        q_filter |= Q(
+            hien_thi='NOI_BO_PHONG_BAN',
+            don_vi_hien_thi__id__in=user_don_vi_ids,
+        ) | Q(
+            hien_thi='NOI_BO_PHONG_BAN',
+            don_vi_hien_thi__isnull=True,
+            don_vi_id__in=user_don_vi_ids,
+        )
 
     return qs.filter(q_filter).distinct()
 

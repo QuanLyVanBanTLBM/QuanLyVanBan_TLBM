@@ -38,6 +38,14 @@ interface ApiSigningItem {
   can_toi_ky?: boolean;
 }
 
+interface NewStaffApiItem {
+  id: number;
+  ho_ten: string;
+  chuc_vu: string;
+  don_vi: string;
+  created_at: string;
+}
+
 interface DashboardOverviewApiResponse {
   kpis?: {
     incomingCount?: number;
@@ -78,6 +86,19 @@ export default function NotificationStreams() {
   const [previewDoc, setPreviewDoc] = useState<DocumentItem | null>(null);
   const [streams, setStreams] = useState<StreamData[]>(SAMPLE_STREAMS);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const [newStaff, setNewStaff] = useState<NewStaffApiItem[]>([]);
+
+  // Nhân sự mới được giới thiệu trong 7 ngày (#872)
+  useEffect(() => {
+    const token = localStorage.getItem('tlbm_access_token') || localStorage.getItem('tlbm_token');
+    if (!token) return;
+
+    apiClient<{ results?: NewStaffApiItem[] }>('/api/accounts/new-staff/')
+      .then((data) => setNewStaff(data?.results ?? []))
+      .catch(() => {
+        // Không có dữ liệu thì tab để trống
+      });
+  }, []);
 
   // Nạp dữ liệu thực tế từ CSDL thông qua API overview
   useEffect(() => {
@@ -249,6 +270,9 @@ export default function NotificationStreams() {
     // 1. Đánh dấu thông báo cụ thể này đã đọc và trừ số đếm chưa đọc trên từng mục (Dòng 18)
     handleMarkItemRead(item.id);
 
+    // Thông báo nhân sự mới chỉ để đọc, không có trang chi tiết
+    if (item.id.startsWith('staff-')) return;
+
     setIsOpen(false);
     // 2. Chuyển hướng hoặc mở xem trước
     if (item.id.startsWith('sign-')) {
@@ -270,7 +294,7 @@ export default function NotificationStreams() {
 
   const handleMarkAllRead = () => {
     const allIds = new Set(readIds);
-    streams.forEach((s) => {
+    allStreams.forEach((s) => {
       s.items.forEach((item) => allIds.add(item.id));
     });
     saveReadIds(allIds);
@@ -299,8 +323,27 @@ export default function NotificationStreams() {
     };
   }, []);
 
-  const totalUnread = streams.reduce((acc, s) => acc + s.unreadCount, 0);
-  const currentStream = streams.find((s) => s.type === activeTab) || streams[0];
+  const newStaffItems: NotificationItem[] = newStaff.map((person) => ({
+    id: `staff-${person.id}`,
+    code: t('notifications.newStaffBadge'),
+    title: t('notifications.newStaffTitle', { name: person.ho_ten }),
+    senderOrDept: `${person.chuc_vu} - ${person.don_vi}`,
+    time: new Date(person.created_at).toLocaleDateString('vi-VN'),
+    isRead: readIds.has(`staff-${person.id}`),
+  }));
+  const allStreams: StreamData[] = [
+    ...streams,
+    {
+      type: 'newStaff',
+      label: 'Nhân sự',
+      icon: 'fa-user-plus',
+      color: 'blue',
+      unreadCount: newStaffItems.filter((item) => !item.isRead).length,
+      items: newStaffItems,
+    },
+  ];
+  const totalUnread = allStreams.reduce((acc, s) => acc + s.unreadCount, 0);
+  const currentStream = allStreams.find((s) => s.type === activeTab) || allStreams[0];
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -351,7 +394,7 @@ export default function NotificationStreams() {
 
             {/* Streams Tab Navigation: Đến, Đi, Mật, Chờ Duyệt (Hiển thị số lượng chi tiết từng mục) */}
             <div className="flex items-center p-1.5 bg-surface border-b border-subtle gap-1 overflow-x-auto">
-              {streams.map((stream) => {
+              {allStreams.map((stream) => {
                 const streamLabelKey = `notifications.${stream.type}`;
                 const streamLabel = t(streamLabelKey) !== streamLabelKey ? t(streamLabelKey) : stream.label;
                 const isConfidential = stream.type === 'confidential';
@@ -360,7 +403,7 @@ export default function NotificationStreams() {
                   <button
                     key={stream.type}
                     type="button"
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors duration-fast whitespace-nowrap ${
+                    className={`flex-1 py-1.5 px-1 sm:px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1 sm:gap-1.5 transition-colors duration-fast whitespace-nowrap ${
                       activeTab === stream.type
                         ? isConfidential
                           ? 'bg-danger/10 text-danger border border-danger/25 font-semibold shadow-sm'
@@ -371,7 +414,7 @@ export default function NotificationStreams() {
                     }`}
                     onClick={() => setActiveTab(stream.type)}
                   >
-                    <i className={`fa-solid ${stream.icon} text-xs`} />
+                    <i className={`fa-solid ${stream.icon} text-xs hidden sm:inline-block`} />
                     <span>{streamLabel}</span>
                     {stream.unreadCount > 0 && (
                       <span
@@ -399,7 +442,9 @@ export default function NotificationStreams() {
                     }`}
                   />
                   <span className="text-xs font-medium">
-                    {activeTab === 'approvals'
+                    {activeTab === 'newStaff'
+                      ? t('notifications.emptyNewStaff')
+                      : activeTab === 'approvals'
                       ? 'Không có hồ sơ trình ký chờ duyệt'
                       : activeTab === 'confidential'
                         ? (t('notifications.emptyConfidential') || 'Không có văn bản mật mới')

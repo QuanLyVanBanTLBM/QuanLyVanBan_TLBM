@@ -53,18 +53,23 @@ class GuiTrinhKyNguoiKyBiKhoaTests(QuanTriMixin, TrinhKyBase):
     def test_candidate_flagged_and_locked_choice_rejected(self):
         self.process = self.tao_quy_trinh("QTK", [{"cap_ky": 1, "ten_cap_ky": "Trưởng phòng", "thu_tu": 1,
                                                    "nguoi_ky": [{"chuc_vu_id": self.position.pk, "thu_tu": 1}]}])
+        cau_hinh_id = self.process.cap_ky_set.get().nguoi_ky_set.get().pk
         self.khoa_quyen_ky(self.ky2)
         pk = self.tao_nhap().data["id"]
         with mock.patch(TIM_UNG_VIEN, return_value=[self.ky1, self.ky2]):
-            r = self.gui(pk, khoa="a")
+            # Chọn ngoài danh sách: báo can_chon_nguoi_ky kèm cờ bi_khoa_quyen_ky của từng ứng viên
+            r = self.gui(pk, khoa="a", chon_nguoi_ky={str(cau_hinh_id): 999999})
             self.assertEqual(r.data["code"], "can_chon_nguoi_ky")
             van_de = r.data["fields"]["nguoi_ky"][0]
             self.assertEqual([(u["id"], u["bi_khoa_quyen_ky"]) for u in van_de["ung_vien"]],
                              [(self.ky1.pk, False), (self.ky2.pk, True)])
+            # Chọn đích danh người đang bị khóa quyền ký: bị từ chối
             r = self.gui(pk, khoa="b", chon_nguoi_ky={str(van_de["cau_hinh"]): self.ky2.pk})
             self.assertEqual((r.status_code, r.data["code"]), (400, "nguoi_ky_bi_khoa_quyen_ky"))
-            r = self.gui(pk, khoa="c", chon_nguoi_ky={str(van_de["cau_hinh"]): self.ky1.pk})
+            # Không chọn người cụ thể: tự động chọn mọi người hợp lệ không bị khóa trong chức vụ
+            r = self.gui(pk, khoa="c")
         self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual([n["nguoi_ky"] for n in r.data["luot_trinh"][0]["cap_ky"][0]["nguoi_ky"]], [self.ky1.pk])
 
     def test_signers_with_permission_endpoint_excludes_locked(self):
         cap_quyen(self.tao, "manage_signing_process")

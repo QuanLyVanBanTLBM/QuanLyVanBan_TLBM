@@ -348,6 +348,13 @@
     "exportFileName": "Danh_sach_tai_lieu",
     "searchCategoryPlaceholder": "Tìm kiếm thư mục...",
     "noMatchingFolders": "Không tìm thấy thư mục phù hợp",
-    "downloadAttachment": "Tải tệp đính kèm về máy"
+    "downloadAttachment": "Tải tệp đính kèm về máy",
+    "scopeAllowedDeptsLabel": "Chọn các phòng ban được hiển thị",
+    "scopeAllowedDeptsCount": "{count} phòng ban",
+    "scopeSearchDeptsPlaceholder": "Tìm nhanh phòng ban...",
+    "scopeNoMatchingDepts": "Không tìm thấy phòng ban phù hợp",
+    "scopeDeptsLoading": "Chưa có danh sách phòng ban nào",
+    "valSelectInternalDepts": "Vui lòng chọn ít nhất một phòng ban được hiển thị",
+    "scopeInternalMultiHelp": "Chỉ cán bộ thuộc các phòng ban đã chọn và người tạo mới có quyền xem tài liệu này."
   }
 }

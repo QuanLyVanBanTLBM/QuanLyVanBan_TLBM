@@ -1255,3 +1255,143 @@ def test_view_and_download_attachment_with_query_param_token(self):
         res_dl = self.client.get(f'/api/resources/attachments/{att.id}/download/?ticket={dl_ticket}')
         self.assertEqual(res_dl.status_code, status.HTTP_200_OK)
         self.assertIn('attachment', res_dl.headers.get('Content-Disposition', ''))
+
+
+@override_settings(DOCUMENT_STORAGE_ROOT=TEMP_STORAGE_ROOT)
+class MultiDepartmentVisibilityTests(TestCase):
+    """Kiểm thử tính năng chọn nhiều phòng ban được hiển thị cho NOI_BO_PHONG_BAN (Issue #865)."""
+
+    def setUp(self):
+        self.client = APIClient()
+        from django.contrib.auth.models import Permission
+        from django.db.models import Max
+        from accounts.models import Position
+        from organizations.models import DonVi, KhoiKhuVuc
+
+        khoi = KhoiKhuVuc.objects.first() or KhoiKhuVuc.objects.create(ten="Khối Test Multi-Dept")
+        max_stt = DonVi.objects.aggregate(m=Max("stt_uu_tien"))["m"] or 0
+        self.dv1 = DonVi.objects.create(khoi=khoi, stt_uu_tien=max_stt + 1, ten="Phòng Ban Hành 1")
+        self.dv2 = DonVi.objects.create(khoi=khoi, stt_uu_tien=max_stt + 2, ten="Phòng Được Xem 2")
+        self.dv3 = DonVi.objects.create(khoi=khoi, stt_uu_tien=max_stt + 3, ten="Phòng Được Xem 3")
+        self.dv4 = DonVi.objects.create(khoi=khoi, stt_uu_tien=max_stt + 4, ten="Phòng Ngoài Phạm Vi 4")
+
+        self.pos = Position.objects.create(
+            display_order=Position.get_next_display_order(),
+            name="Chuyên viên Test 865",
+        )
+
+        perm_view = Permission.objects.get(codename="view_tailieu")
+        perm_add = Permission.objects.get(codename="add_tailieu")
+        perm_change = Permission.objects.get(codename="change_tailieu")
+
+        self.creator = User.objects.create_user(username="creator_865", password="pw", don_vi=self.dv1)
+        self.creator.user_permissions.add(perm_view, perm_add, perm_change)
+
+        self.dv1_colleague = User.objects.create_user(username="colleague_dv1_865", password="pw", don_vi=self.dv1)
+        self.dv1_colleague.user_permissions.add(perm_view)
+
+        self.dv2_viewer = User.objects.create_user(username="viewer_dv2_865", password="pw", don_vi=self.dv2)
+        self.dv2_viewer.user_permissions.add(perm_view, perm_change)
+
+        self.dv3_viewer = User.objects.create_user(username="viewer_dv3_865", password="pw", don_vi=self.dv3)
+        self.dv3_viewer.user_permissions.add(perm_view)
+
+        self.dv4_outsider = User.objects.create_user(username="outsider_dv4_865", password="pw", don_vi=self.dv4)
+        self.dv4_outsider.user_permissions.add(perm_view)
+
+        self.category = DanhMucTaiLieu.objects.create(
+            stt_uu_tien=1,
+            ten_tai_lieu="Danh mục Test 865",
+            nguoi_lap=self.creator,
+        )
+        self.doc_type = LoaiTaiLieu.objects.create(
+            dm_tai_lieu=self.category,
+            ten_loai="Loại Test 865",
+        )
+
+    def test_multi_department_visibility_permissions_and_clearing(self):
+        from accounts.models import EmployeeAssignment
+
+        # 1. Không chọn phòng ban nào khi NOI_BO_PHONG_BAN -> 400 Bad Request
+        self.client.force_authenticate(user=self.creator)
+        bad_payload = {
+            'dm_tai_lieu': self.category.id,
+            'loai_tai_lieu': [self.doc_type.id],
+            'tieu_de': 'Thiếu phòng ban hiển thị',
+            'ngay_dang': '2026-12-03',
+            'hieu_luc': 'CON_HIEU_LUC',
+            'hien_thi': 'NOI_BO_PHONG_BAN',
+            'don_vi_hien_thi': [],
+            'file_dinh_kem': SimpleUploadedFile("empty_dept.pdf", b"%PDF-1.4 ok", content_type="application/pdf"),
+        }
+        res_bad = self.client.post('/api/resources/documents/', bad_payload, format='multipart')
+        self.assertEqual(res_bad.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('don_vi_hien_thi', res_bad.data)
+
+        # 2. Tạo tài liệu do dv1 tạo, chia sẻ xem riêng cho dv2 và dv3
+        payload = {
+            'dm_tai_lieu': self.category.id,
+            'loai_tai_lieu': [self.doc_type.id],
+            'ky_hieu': '865/NB-TEST',
+            'tieu_de': 'Tài liệu nội bộ nhiều phòng ban',
+            'ngay_dang': '2026-12-03',
+            'noi_ban_hanh': self.dv1.ten,
+            'don_vi_id': self.dv1.id,
+            'hieu_luc': 'CON_HIEU_LUC',
+            'hien_thi': 'NOI_BO_PHONG_BAN',
+            'don_vi_hien_thi': [self.dv2.id, self.dv3.id, self.dv2.id],
+            'file_dinh_kem': SimpleUploadedFile("noi_bo_865.pdf", b"%PDF-1.4 valid", content_type="application/pdf"),
+        }
+        res_create = self.client.post('/api/resources/documents/', payload, format='multipart')
+        self.assertEqual(res_create.status_code, status.HTTP_201_CREATED)
+        doc_id = res_create.data['id']
+        self.assertEqual(set(res_create.data['don_vi_hien_thi']), {self.dv2.id, self.dv3.id})
+        self.assertEqual(set(res_create.data['don_vi_hien_thi_names']), {self.dv2.ten, self.dv3.ten})
+        att_id = res_create.data['attachments'][0]['id']
+
+        # 3. dv2 và dv3 xem được tài liệu & lấy vé tệp đính kèm, nhưng không được sửa (can_edit=False, PATCH -> 403)
+        self.client.force_authenticate(user=self.dv2_viewer)
+        res_dv2 = self.client.get(f'/api/resources/documents/{doc_id}/')
+        self.assertEqual(res_dv2.status_code, status.HTTP_200_OK)
+        self.assertFalse(res_dv2.data['can_edit'])
+        self.assertFalse(res_dv2.data['can_delete'])
+        res_dv2_ticket = self.client.post(f'/api/resources/attachments/{att_id}/ticket/')
+        self.assertEqual(res_dv2_ticket.status_code, status.HTTP_200_OK)
+        res_dv2_patch = self.client.patch(f'/api/resources/documents/{doc_id}/', {'tieu_de': 'Sửa trái phép'})
+        self.assertEqual(res_dv2_patch.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.dv3_viewer)
+        self.assertEqual(self.client.get(f'/api/resources/documents/{doc_id}/').status_code, status.HTTP_200_OK)
+
+        # 4. Phòng ban ngoài phạm vi (dv4) và đồng nghiệp dv1 không nằm trong danh sách hiển thị đều không xem được
+        self.client.force_authenticate(user=self.dv4_outsider)
+        self.assertEqual(self.client.get(f'/api/resources/documents/{doc_id}/').status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.post(f'/api/resources/attachments/{att_id}/ticket/').status_code, status.HTTP_404_NOT_FOUND)
+
+        self.client.force_authenticate(user=self.dv1_colleague)
+        self.assertEqual(self.client.get(f'/api/resources/documents/{doc_id}/').status_code, status.HTTP_404_NOT_FOUND)
+
+        # 5. Kiêm nhiệm tại dv3 mở khóa quyền xem cho nhân viên dv4
+        EmployeeAssignment.objects.create(employee=self.dv4_outsider, don_vi=self.dv3, chuc_vu=self.pos)
+        self.client.force_authenticate(user=self.dv4_outsider)
+        self.assertEqual(self.client.get(f'/api/resources/documents/{doc_id}/').status_code, status.HTTP_200_OK)
+
+        # 6. Export Excel chứa tên phòng ban hiển thị
+        self.client.force_authenticate(user=self.creator)
+        res_xls = self.client.get(f'/api/resources/documents/export-excel/?search=865/NB-TEST')
+        self.assertEqual(res_xls.status_code, status.HTTP_200_OK)
+        wb = openpyxl.load_workbook(io.BytesIO(res_xls.content))
+        ws = wb["DanhSachTaiLieu"]
+        scope_cell_val = str(ws.cell(row=5, column=11).value)
+        self.assertIn(self.dv2.ten, scope_cell_val)
+        self.assertIn(self.dv3.ten, scope_cell_val)
+
+        # 7. Đổi phạm vi về TAT_CA -> tự động xóa danh sách don_vi_hien_thi
+        res_public = self.client.patch(
+            f'/api/resources/documents/{doc_id}/',
+            {'hien_thi': 'TAT_CA'},
+            format='multipart',
+        )
+        self.assertEqual(res_public.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_public.data['don_vi_hien_thi'], [])
+        self.assertEqual(res_public.data['don_vi_hien_thi_names'], [])

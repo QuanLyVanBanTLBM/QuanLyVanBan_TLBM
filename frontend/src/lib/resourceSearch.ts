@@ -1,4 +1,5 @@
 import type { ResourceCategory, ResourceType } from '@app-types/resource';
+import type { Unit } from '@app-types/organization';
 
 /**
  * Chuẩn hóa chuỗi tiếng Việt để so khớp không phân biệt hoa/thường và dấu thanh.
@@ -40,6 +41,22 @@ export const filterResourceTypes = (
   if (!normQuery) return types;
   return types.filter((typeItem) =>
     normalizeSearchText(typeItem.ten_loai).includes(normQuery)
+  );
+};
+
+/**
+ * Lọc danh sách đơn vị/phòng ban theo tên đơn vị hoặc tên khối trực thuộc.
+ */
+export const filterOrganizationUnits = (
+  units: Unit[],
+  query: string
+): Unit[] => {
+  const normQuery = normalizeSearchText(query);
+  if (!normQuery) return units;
+  return units.filter(
+    (unit) =>
+      normalizeSearchText(unit.ten).includes(normQuery) ||
+      normalizeSearchText(unit.khoi_ten).includes(normQuery)
   );
 };
 

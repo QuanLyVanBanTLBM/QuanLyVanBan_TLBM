@@ -19,7 +19,7 @@ User = get_user_model()
 
 class VanBanNhapTayTests(TrinhKyBase):
     def tao_nhap_tay(self, **kw):
-        data = {"quy_trinh": self.process.pk, "tep": tep_pdf(),
+        data = {"quy_trinh": self.process.pk, "don_vi": self.don_vi.pk, "tep": tep_pdf(),
                 "trich_yeu_van_ban": " Tờ trình mua sắm thiết bị ", **kw}
         return self.c.post(f"{BASE}/", data, format="multipart")
 
@@ -88,7 +88,7 @@ class VanBanNhapTayLuongKyTests(KyBase):
     def setUp(self):
         super().setUp()
         User.objects.filter(pk=self.ky1.pk).update(email="ky1@demo.local")
-        r = self.c.post(f"{BASE}/", {"quy_trinh": self.process.pk, "tep": tep_pdf(),
+        r = self.c.post(f"{BASE}/", {"quy_trinh": self.process.pk, "don_vi": self.don_vi.pk, "tep": tep_pdf(),
                                      "trich_yeu_van_ban": "Kế hoạch đào tạo"}, format="multipart")
         self.assertEqual(r.status_code, 201, r.data)
         self.pk = r.data["id"]

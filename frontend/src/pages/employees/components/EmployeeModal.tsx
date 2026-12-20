@@ -8,11 +8,18 @@ import { Badge } from '@components/common/Badge';
 import { Select } from '@components/common/Select';
 import { ApiError } from '@lib/apiClient';
 import { isValidEmployeePhone } from '../employeeContactRules';
+import { EMPTY_INTRO, NewStaffIntro, toIntroFormData, validateIntro } from '../newStaffIntro';
+import { NewStaffPhotoFields, NewStaffRecipientsInput } from './NewStaffIntroFields';
 
 interface EmployeeModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: EmployeeCreatePayload | EmployeeUpdatePayload) => Promise<{ temporary_password?: string | null } | void>;
+  onSubmit: (
+    data: EmployeeCreatePayload | EmployeeUpdatePayload,
+    options?: { keepOpen: boolean }
+  ) => Promise<{ temporary_password?: string | null; id?: number } | void>;
+  /** Có giá trị thì form thêm mới hiện phần giới thiệu nhân sự mới. */
+  onSendIntro?: (employeeId: number, form: FormData) => Promise<void>;
   initialData?: Employee | null;
   units: Unit[];
   positions: Position[];
@@ -68,6 +75,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
   isOpen,
   onClose,
   onSubmit,
+  onSendIntro,
   initialData,
   units,
   positions,
@@ -166,6 +174,43 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
 
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [createdPassword, setCreatedPassword] = useState<string | null>(null);
+  const [sendIntro, setSendIntro] = useState(false);
+  const [intro, setIntro] = useState<NewStaffIntro>(EMPTY_INTRO);
+  const [introResult, setIntroResult] = useState<{ employeeId: number; error: string | null } | null>(null);
+  const [isSendingIntro, setIsSendingIntro] = useState(false);
+  const showIntro = !initialData && Boolean(onSendIntro);
+
+  const sendIntroduction = async (employeeId: number): Promise<boolean> => {
+    setIsSendingIntro(true);
+    try {
+      await onSendIntro!(employeeId, toIntroFormData(intro));
+      setIntroResult({ employeeId, error: null });
+      return true;
+    } catch (err: unknown) {
+      // 409: thư đã gửi trước đó, không gửi lại
+      if (err instanceof ApiError && err.status === 409) {
+        setIntroResult({ employeeId, error: null });
+        return true;
+      }
+      const detail = err instanceof ApiError ? err.data?.detail : null;
+      const key = typeof detail === 'string' ? detail : 'employees.messages.newStaffSendFailed';
+      setIntroResult({ employeeId, error: t(key) });
+      return false;
+    } finally {
+      setIsSendingIntro(false);
+    }
+  };
+
+  const handleResendIntro = async () => {
+    if (!introResult) return;
+    const key = validateIntro(intro);
+    if (key) {
+      setIntroResult({ ...introResult, error: t(key) });
+      return;
+    }
+    const sent = await sendIntroduction(introResult.employeeId);
+    if (sent && !createdPassword) onClose();
+  };
   const [isCopied, setIsCopied] = useState<boolean>(false);
   const [usernameEditEmployeeId, setUsernameEditEmployeeId] = useState<number | null>(null);
   const [copyFailed, setCopyFailed] = useState<boolean>(false);
@@ -514,7 +559,23 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
         }
       }
 
-      const res = await onSubmit(payload);
+      const wantsIntro = showIntro && sendIntro;
+      if (wantsIntro) {
+        const introError = validateIntro(intro);
+        if (introError) {
+          setErrorKey(t(introError));
+          formRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
+          return;
+        }
+      }
+
+      const res = wantsIntro ? await onSubmit(payload, { keepOpen: true }) : await onSubmit(payload);
+      if (wantsIntro && res && res.id) {
+        const sent = await sendIntroduction(res.id);
+        if (res.temporary_password) setCreatedPassword(res.temporary_password);
+        else if (sent) onClose();
+        return;
+      }
       if (res && res.temporary_password) {
         setCreatedPassword(res.temporary_password);
       } else {
@@ -615,8 +676,26 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
         </div>
 
         {/* Modal Content */}
-        {createdPassword ? (
-          <div className="p-6 space-y-6">
+        {createdPassword || introResult?.error ? (
+          <div className="p-6 space-y-6 overflow-y-auto">
+            {introResult && (
+              introResult.error ? (
+                <div role="alert" className="p-4 bg-surface-elevated border border-danger rounded-xl space-y-3">
+                  <p className="text-sm font-semibold text-main">{t('employees.newStaff.createdButNotSent')}</p>
+                  <p className="text-sm text-danger">{introResult.error}</p>
+                  <NewStaffPhotoFields value={intro} onChange={setIntro} disabled={isSendingIntro} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <NewStaffRecipientsInput value={intro} onChange={setIntro} disabled={isSendingIntro} units={units} />
+                    <Button type="button" variant="primary" onClick={handleResendIntro} isLoading={isSendingIntro}>
+                      {t('employees.newStaff.resend')}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <p role="status" className="text-sm text-success text-center">{t('employees.messages.newStaffSent')}</p>
+              )
+            )}
+            {createdPassword && (
             <div className="p-6 bg-success-subtle border border-success-border rounded-xl text-center space-y-5">
               <div className="w-14 h-14 rounded-full bg-success text-white flex items-center justify-center mx-auto text-2xl shadow-sm">
                 <i className="fa-solid fa-check" />
@@ -667,6 +746,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
                 )}
               </div>
             </div>
+            )}
 
             <div className="flex justify-end pt-2">
               <Button type="button" variant="primary" onClick={onClose}>
@@ -1366,12 +1446,30 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
               </label>
             </div>
 
+            {showIntro && (
+              <NewStaffPhotoFields value={intro} onChange={setIntro} disabled={!sendIntro} />
+            )}
+
             {/* Modal Footer */}
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border">
+              {showIntro && (
+                <div className="flex flex-wrap items-center gap-2 basis-full sm:basis-0 sm:flex-1 min-w-0">
+                  <label className="flex items-center gap-2 text-sm font-semibold text-main whitespace-nowrap cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={sendIntro}
+                      onChange={(e) => setSendIntro(e.target.checked)}
+                      className="h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+                    />
+                    {t('employees.newStaff.send')}
+                  </label>
+                  <NewStaffRecipientsInput value={intro} onChange={setIntro} disabled={!sendIntro} units={units} />
+                </div>
+              )}
               <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
                 {t('employees.actions.cancel')}
               </Button>
-              <Button type="submit" variant="primary" isLoading={isLoading}>
+              <Button type="submit" variant="primary" isLoading={isLoading || isSendingIntro}>
                 {initialData ? t('employees.actions.save') : t('employees.actions.create')}
               </Button>
             </div>

@@ -15,12 +15,15 @@ import logging
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 from rest_framework import status
 
 from .. import crypto, enums
 from ..errors import ConflictError, SigningError
-from ..models import SigningAttempt, SigningRequest, SigningRequestStep, SigningRequestStepSigner, SigningSignature
+from ..models import (
+    SigningAttempt, SigningAuditLog, SigningRequest, SigningRequestStep, SigningRequestStepSigner, SigningSignature,
+)
 from ..permissions import KY_TRINH_KY, co_quyen
 from ..storage import StorageError, get_storage
 from ..tich_hop import to_chuc
@@ -80,12 +83,49 @@ def _thao_tac_lap(yeu_cau, nguoi, khoa_chong_trung):
     ).exists()
 
 
+def _con_vi_tri_chua_ky(cap):
+    """True khi còn vị trí ký chưa hoàn tất (nhóm đại diện có ít nhất 1 người DA_KY coi như hoàn tất vị trí đó)."""
+    da_ky_nhom = set(
+        cap.nguoi_ky_set.filter(
+            la_nhom_dai_dien=True,
+            cau_hinh_nguoi_ky_id__isnull=False,
+            trang_thai=enums.TrangThaiNguoiKy.DA_KY,
+        ).values_list("cau_hinh_nguoi_ky_id", flat=True)
+    )
+    con_cho = cap.nguoi_ky_set.exclude(trang_thai=enums.TrangThaiNguoiKy.DA_KY)
+    if da_ky_nhom:
+        con_cho = con_cho.exclude(la_nhom_dai_dien=True, cau_hinh_nguoi_ky_id__in=da_ky_nhom)
+    return con_cho.exists()
+
+
+def _don_nhom_dai_dien_chua_ky(cap):
+    """Khi cấp hoàn tất, xóa các dòng đồng đại diện chưa ký không có dấu vết kiểm toán/chữ ký để tránh ProtectedError."""
+    da_ky_nhom = list(
+        cap.nguoi_ky_set.filter(
+            la_nhom_dai_dien=True,
+            cau_hinh_nguoi_ky_id__isnull=False,
+            trang_thai=enums.TrangThaiNguoiKy.DA_KY,
+        ).values_list("cau_hinh_nguoi_ky_id", flat=True).distinct()
+    )
+    if not da_ky_nhom:
+        return
+    co_nhat_ky = Exists(SigningAuditLog.objects.filter(buoc_ky_id=OuterRef("pk")))
+    co_chu_ky = Exists(SigningSignature.objects.filter(buoc_ky_id=OuterRef("pk")))
+    SigningRequestStepSigner.objects.filter(
+        buoc_ky=cap,
+        la_nhom_dai_dien=True,
+        cau_hinh_nguoi_ky_id__in=da_ky_nhom,
+        trang_thai=enums.TrangThaiNguoiKy.CHO_KY,
+        chu_ky_hien_hanh__isnull=True,
+    ).annotate(_co_nk=co_nhat_ky, _co_ck=co_chu_ky).filter(_co_nk=False, _co_ck=False).delete()
+
+
 def _hoan_tat_neu_du(luot, cap, nguoi, thoi_diem):
-    """Đóng cấp khi mọi người ký trong cấp đã ký; mở cấp sau hoặc hoàn thành lượt trình và hồ sơ."""
-    con_cho = cap.nguoi_ky_set.exclude(trang_thai=enums.TrangThaiNguoiKy.DA_KY).exists()
-    if con_cho:
+    """Đóng cấp khi mọi vị trí ký trong cấp đã ký; mở cấp sau hoặc hoàn thành lượt trình và hồ sơ."""
+    if _con_vi_tri_chua_ky(cap):
         mo_nguoi_ky_trong_cap(cap, thoi_diem)
         return
+    _don_nhom_dai_dien_chua_ky(cap)
     cap.trang_thai = enums.TrangThaiCapKy.HOAN_THANH
     cap.thoi_diem_hoan_thanh = thoi_diem
     cap.save(update_fields=["trang_thai", "thoi_diem_hoan_thanh"])
@@ -154,11 +194,14 @@ def _ky(yeu_cau, nguoi, *, hash_tai_lieu, khoa_chong_trung, ghi_chu_ky="", dia_c
         raise ConflictError(code="ma_bam_khong_khop",
                             detail="Mã băm tài liệu khác bản đã khóa của lượt trình; tải lại hồ sơ trước khi ký.")
     cap = SigningRequestStep.objects.select_for_update().get(pk=dong.buoc_ky_id)
-    tre = cap.han_xu_ly is not None and thoi_diem > cap.han_xu_ly
+    han_moc = cap.han_xu_ly or luot.trinh_ky.han_chot
+    if cap.han_xu_ly and luot.trinh_ky.han_chot:
+        han_moc = min(cap.han_xu_ly, luot.trinh_ky.han_chot)
+    tre = han_moc is not None and thoi_diem > han_moc
     vi_tri_anh, ma_bam_anh = _chup_anh_chu_ky(nguoi)
     chu_ky = SigningSignature.objects.create(
         luot_trinh=luot, buoc_ky=dong, hash_tai_lieu=hash_tai_lieu, ghi_chu_ky=ghi_chu_ky, ky_tre_han=tre,
-        so_giay_tre=int((thoi_diem - cap.han_xu_ly).total_seconds()) if tre else None,
+        so_giay_tre=max(0, int((thoi_diem - han_moc).total_seconds())) if tre else None,
         ngay_ky=thoi_diem,
         vi_tri_anh_chu_ky=vi_tri_anh, ma_bam_anh_chu_ky=ma_bam_anh,
     )
@@ -167,6 +210,16 @@ def _ky(yeu_cau, nguoi, *, hash_tai_lieu, khoa_chong_trung, ghi_chu_ky="", dia_c
     dong.chu_ky_hien_hanh = chu_ky
     dong.khoa_chong_trung_thao_tac = khoa_chong_trung
     dong.save(update_fields=["trang_thai", "ngay_ky", "chu_ky_hien_hanh", "khoa_chong_trung_thao_tac"])
+    if dong.la_nhom_dai_dien and dong.cau_hinh_nguoi_ky_id is not None:
+        # Đóng quyền ký tạm thời (thoi_diem_mo=None) của các thành viên đồng đại diện còn lại thay vì xóa cứng ngay,
+        # để tránh lỗi ProtectedError (FK RESTRICT từ audit/signature) và cho phép mở lại nếu người ký thu hồi chữ ký.
+        SigningRequestStepSigner.objects.filter(
+            buoc_ky=cap,
+            cau_hinh_nguoi_ky_id=dong.cau_hinh_nguoi_ky_id,
+            la_nhom_dai_dien=True,
+            trang_thai=enums.TrangThaiNguoiKy.CHO_KY,
+            chu_ky_hien_hanh__isnull=True,
+        ).exclude(pk=dong.pk).update(thoi_diem_mo=None)
     ghi_nhat_ky(nguoi, LOAI, dong.pk, "KY", trinh_ky=luot.trinh_ky, luot_trinh=luot, buoc_ky=dong,
                 trang_thai_truoc=enums.TrangThaiNguoiKy.CHO_KY, trang_thai_sau=dong.trang_thai,
                 chi_tiet=ghi_chu_ky, dia_chi_ip=dia_chi_ip,
@@ -232,6 +285,14 @@ def thu_hoi(yeu_cau, nguoi, *, khoa_chong_trung, dia_chi_ip=None):
     dong.chu_ky_hien_hanh = None
     dong.khoa_chong_trung_thao_tac = khoa_chong_trung
     dong.save(update_fields=["trang_thai", "ngay_ky", "chu_ky_hien_hanh", "khoa_chong_trung_thao_tac"])
+    if dong.la_nhom_dai_dien and dong.cau_hinh_nguoi_ky_id is not None:
+        SigningRequestStepSigner.objects.filter(
+            buoc_ky_id=dong.buoc_ky_id,
+            cau_hinh_nguoi_ky_id=dong.cau_hinh_nguoi_ky_id,
+            la_nhom_dai_dien=True,
+            trang_thai=enums.TrangThaiNguoiKy.CHO_KY,
+            thoi_diem_mo__isnull=True,
+        ).exclude(pk=dong.pk).update(thoi_diem_mo=timezone.now())
     ghi_nhat_ky(nguoi, LOAI, dong.pk, "THU_HOI_CHU_KY", trinh_ky=yeu_cau, luot_trinh=luot, buoc_ky=dong,
                 trang_thai_truoc=enums.TrangThaiNguoiKy.DA_KY, trang_thai_sau=dong.trang_thai,
                 dia_chi_ip=dia_chi_ip, du_lieu_kem_theo={"chu_ky_thu_hoi": chu_ky_cu})

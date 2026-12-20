@@ -57,6 +57,10 @@
     }
   },
   "notifications": {
+    "newStaff": "Nhân sự",
+    "newStaffTitle": "Chào mừng nhân sự mới: {name}",
+    "newStaffBadge": "Mới",
+    "emptyNewStaff": "Chưa có nhân sự mới",
     "title": "Thông Báo Hệ Thống",
     "incoming": "Đến",
     "outgoing": "Đi",

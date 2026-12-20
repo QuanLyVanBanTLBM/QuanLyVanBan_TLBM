@@ -118,7 +118,9 @@ def _sao_chep_luot(luot_cu, cap_cu, yeu_cau, nguoi, khoa_chong_trung, thoi_diem,
         cap_dau = cap_dau or cap_moi
         for n in cap.nguoi_ky_set.all():
             SigningRequestStepSigner.objects.create(
-                buoc_ky=cap_moi, nguoi_ky=n.nguoi_ky, chuc_vu_id=n.chuc_vu_id, ten_nguoi_ky=n.ten_nguoi_ky,
+                buoc_ky=cap_moi, nguoi_ky=n.nguoi_ky, chuc_vu_id=n.chuc_vu_id,
+                cau_hinh_nguoi_ky_id=n.cau_hinh_nguoi_ky_id, la_nhom_dai_dien=n.la_nhom_dai_dien,
+                ten_nguoi_ky=n.ten_nguoi_ky,
                 ten_chuc_vu=n.ten_chuc_vu, vai_tro_ky=n.vai_tro_ky,
                 **vi_tri.get(str(n.pk), {}),
             )

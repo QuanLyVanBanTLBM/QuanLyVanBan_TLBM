@@ -19,6 +19,8 @@ export interface ResourceItem {
   hien_thi: HienThiType;
   don_vi_id?: number;
   don_vi_name?: string;
+  don_vi_hien_thi?: number[];
+  don_vi_hien_thi_names?: string[];
   nguoi_tao?: number;
   nguoi_tao_name?: string;
   attachments?: ResourceAttachment[];
