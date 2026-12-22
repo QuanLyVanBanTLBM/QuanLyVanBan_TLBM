@@ -231,13 +231,20 @@ class AccountsAuthenticationTests(APITestCase):
         """Lọc cán bộ theo ?group_ids= và ?combine=union giữa phòng ban + nhóm quyền."""
         from django.contrib.auth.models import Group
 
-        other_dv = DonVi.objects.create(ten="Phòng Tổng Hợp", ma="PTH", stt_uu_tien=2)
+        UserModel = get_user_model()
+        latest_stt = DonVi.objects.order_by("-stt_uu_tien").values_list("stt_uu_tien", flat=True).first() or 0
+        other_dv = DonVi.objects.create(
+            khoi=self.don_vi.khoi,
+            stt_uu_tien=latest_stt + 1,
+            ten="Phòng Tổng Hợp",
+        )
         group_bgd = Group.objects.create(name="Ban Giám Đốc Test")
-        group_user = User.objects.create_user(
+        group_user = UserModel.objects.create_user(
             username="bgd_staff_test",
             password="Password@123",
             ho_ten="Cán bộ Nhóm BGĐ",
             don_vi=other_dv,
+            chuc_vu=self.chuc_vu,
             is_active=True,
         )
         group_user.groups.add(group_bgd)
