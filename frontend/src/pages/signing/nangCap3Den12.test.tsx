@@ -405,8 +405,9 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
       tong_quan: {
         tong: 12,
         nhap: 1,
-        cho_ky: 3,
+        cho_ky: 1,
         qua_han: 1,
+        tra_lai: 2,
         hoan_thanh: 6,
         tu_choi: 1,
         huy: 0,
@@ -418,20 +419,37 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
         hoan_thanh: i === 11 ? 3 : 0,
         cho_ky: i === 11 ? 2 : 0,
         qua_han: 0,
+        tra_lai: 0,
         tu_choi_huy: 0,
       })),
       theo_ban: [
         {
           don_vi_id: 1,
           ten_don_vi: 'Ban CNTT',
+          ten_khoi: 'Khối Hỗ trợ',
           tong: 8,
           nhap: 1,
           cho_ky: 2,
           qua_han: 0,
+          tra_lai: 0,
           hoan_thanh: 5,
           tu_choi: 0,
           huy: 0,
           ty_le_hoan_thanh: 62.5,
+        },
+        {
+          don_vi_id: 2,
+          ten_don_vi: 'Ban Pháp chế',
+          ten_khoi: null,
+          tong: 0,
+          nhap: 0,
+          cho_ky: 0,
+          qua_han: 0,
+          tra_lai: 0,
+          hoan_thanh: 0,
+          tu_choi: 0,
+          huy: 0,
+          ty_le_hoan_thanh: 0,
         },
       ],
     });
@@ -440,10 +458,29 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
     expect(await screen.findByText('62.5%')).toBeInTheDocument();
     expect(screen.getAllByText('Ban CNTT').length).toBeGreaterThan(0);
 
+    expect(screen.getByText('(Khối Hỗ trợ)')).toBeInTheDocument();
+    expect(screen.getByText('Gồm 1 nháp')).toBeInTheDocument();
+    expect(screen.getByText('+ 2 trả lại để sửa')).toBeInTheDocument();
+
+    // Cột tháng có hồ sơ dùng lớp màu có thật: màu khai báo bằng biến CSS không nhận độ mờ dạng `/75`
+    const cot = screen.getByTitle('Tháng 12: 5').querySelector('[style]');
+    expect(cot).toHaveClass('bg-primary');
+    expect(cot).toHaveStyle({ height: '100%' });
+
+    // Ban chưa có hồ sơ ẩn mặc định, bấm nút mới hiện
+    expect(screen.queryByRole('cell', { name: 'Ban Pháp chế' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Hiện thêm 1 Ban chưa có hồ sơ/ }));
+    expect(screen.getByRole('cell', { name: 'Ban Pháp chế' })).toBeInTheDocument();
+
     fireEvent.click(screen.getByTitle('Tháng 12: 5'));
     await waitFor(() =>
       expect(api.thongKeBan).toHaveBeenLastCalledWith(expect.objectContaining({ thang: '12' })),
     );
+
+    // Tải lỗi sau khi đổi bộ lọc: không giữ số liệu của bộ lọc trước
+    api.thongKeBan.mockRejectedValue(new Error('mất kết nối'));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Năm' }), { target: { value: '2025' } });
+    await waitFor(() => expect(screen.queryByText('62.5%')).not.toBeInTheDocument());
   });
 
   it('Bug 3 (FE): ChiTietPage hiện nút chuyển VB đi dự thảo cả khi tệp hoàn tất đang xử lý và liên kết mở đúng ?detail=<id>', async () => {

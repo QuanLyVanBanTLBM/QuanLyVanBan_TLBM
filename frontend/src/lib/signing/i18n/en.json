@@ -740,6 +740,10 @@
     "bieuDoNam": "Monthly request trend — {nam}",
     "goiYChonThang": "Click a month bar to filter by that month.",
     "bangTheoBan": "Breakdown by department",
+    "traLai": "Returned for changes",
+    "gomNhap": "Incl. {so} draft(s)",
+    "hienBanTrong": "Show {so} departments without requests",
+    "anBanTrong": "Hide departments without requests",
     "rong": "No signing requests found for the selected period."
   },
   "thanh": {
