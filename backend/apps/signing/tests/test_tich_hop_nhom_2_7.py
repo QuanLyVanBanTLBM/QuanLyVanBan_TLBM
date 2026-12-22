@@ -43,6 +43,11 @@ class VanBanNhom2Tests(TestCase):
         self.assertEqual(self.ma_loi(self.khac, self.khong_cong_khai.pk), (404, "khong_tim_thay_van_ban"))
         cap_quyen(self.khac, "view_vanbandi")
         khac = User.objects.get(pk=self.khac.pk)
+        self.assertEqual(van_ban.kiem_tra_van_ban_trinh_ky(khac, "vanbandi", self.cong_khai.pk).pk, self.cong_khai.pk)
+        # Văn bản đi chưa ban hành (hien_thi = False): cần thêm quyền thêm hoặc sửa văn bản đi
+        self.assertEqual(self.ma_loi(khac, self.khong_cong_khai.pk), (404, "khong_tim_thay_van_ban"))
+        cap_quyen(self.khac, "add_vanbandi")
+        khac = User.objects.get(pk=self.khac.pk)
         self.assertEqual(van_ban.kiem_tra_van_ban_trinh_ky(khac, "vanbandi", self.khong_cong_khai.pk).pk,
                          self.khong_cong_khai.pk)
 
