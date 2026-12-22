@@ -114,20 +114,9 @@ export default function PositionsPage() {
   const columnCount = showActions ? 5 : 4;
 
   return (
-    <div className="space-y-6 pb-24 sm:pb-0">
-      {toast && (
-        <div
-          role="status"
-          className={`fixed top-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-semibold animate-fade-in ${
-            toast.isError ? 'bg-danger text-white border border-danger-border' : 'bg-success text-white border border-success-border'
-          }`}
-        >
-          <i className={`fa-solid ${toast.isError ? 'fa-circle-xmark' : 'fa-circle-check'}`} />
-          {t(toast.textKey)}
-        </div>
-      )}
-
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-surface p-6 rounded-2xl border border-border">
+    <>
+      <div className="space-y-6 pb-24 sm:pb-0">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-surface p-6 rounded-2xl border border-border">
         <div>
           <h1 className="text-2xl font-bold text-main flex items-center gap-2.5">
             <i className="fa-solid fa-id-badge text-primary" />
@@ -309,6 +298,19 @@ export default function PositionsPage() {
           </div>
         )}
       </div>
+      </div>
+
+      {toast && (
+        <div
+          role="status"
+          className={`fixed top-5 left-1/2 -translate-x-1/2 z-[10000] px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-semibold animate-fade-in ${
+            toast.isError ? 'bg-danger text-white border border-danger-border' : 'bg-success text-white border border-success-border'
+          }`}
+        >
+          <i className={`fa-solid ${toast.isError ? 'fa-circle-xmark' : 'fa-circle-check'}`} />
+          {t(toast.textKey)}
+        </div>
+      )}
 
       {isFormOpen && (
         <PositionModal
@@ -334,6 +336,6 @@ export default function PositionsPage() {
       )}
 
       {isImportOpen && <ImportModal onClose={() => setIsImportOpen(false)} onImported={reload} />}
-    </div>
+    </>
   );
 }

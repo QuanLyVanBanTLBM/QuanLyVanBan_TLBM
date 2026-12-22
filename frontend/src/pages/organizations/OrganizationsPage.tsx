@@ -406,22 +406,9 @@ export default function OrganizationsPage() {
     });
 
   return (
-    <div className="space-y-6 pb-24 md:pb-0">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div
-          className={`fixed top-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-semibold animate-fade-in ${
-            toastMessage.isError
-              ? 'bg-danger text-white border border-danger-border'
-              : 'bg-success text-white border border-success-border'
-          }`}
-        >
-          <i className={`fa-solid ${toastMessage.isError ? 'fa-circle-xmark' : 'fa-circle-check'}`} />
-          {t(toastMessage.textKey)}
-        </div>
-      )}
-
-      {/* Header Banner */}
+    <>
+      <div className="space-y-6 pb-24 md:pb-0">
+        {/* Header Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-surface p-6 rounded-2xl border border-border">
         <div>
           <h1 className="text-2xl font-bold text-main flex items-center gap-2.5">
@@ -1053,6 +1040,21 @@ export default function OrganizationsPage() {
           </div>
         </div>
       )}
+      </div>
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div
+          className={`fixed top-5 left-1/2 -translate-x-1/2 z-[10000] px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-semibold animate-fade-in ${
+            toastMessage.isError
+              ? 'bg-danger text-white border border-danger-border'
+              : 'bg-success text-white border border-success-border'
+          }`}
+        >
+          <i className={`fa-solid ${toastMessage.isError ? 'fa-circle-xmark' : 'fa-circle-check'}`} />
+          {t(toastMessage.textKey)}
+        </div>
+      )}
 
       {/* ── CÁC MODALS ── */}
       {/* Modal Khối */}
@@ -1105,6 +1107,6 @@ export default function OrganizationsPage() {
         errorKey={unitDeleteErrorKey}
         isLoading={isDeletingUnit}
       />
-    </div>
+    </>
   );
 }

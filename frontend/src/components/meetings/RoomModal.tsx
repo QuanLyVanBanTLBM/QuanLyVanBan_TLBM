@@ -309,7 +309,7 @@ export const RoomModal: React.FC<RoomModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-backdrop backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-backdrop backdrop-blur-sm animate-fadeIn"
       role="dialog"
       aria-modal="true"
       onClick={(e) => {

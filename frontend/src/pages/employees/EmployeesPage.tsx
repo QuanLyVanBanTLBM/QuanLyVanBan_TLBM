@@ -161,9 +161,11 @@ export default function EmployeesPage() {
       if (editingEmployee) {
         await apiClient.patch(`/api/accounts/employees/${editingEmployee.id}/`, payload);
         showToast(t('employees.messages.updateSuccess'));
-        setIsEmployeeModalOpen(false);
-        setEditingEmployee(null);
         refreshList();
+        if (!options?.keepOpen) {
+          setIsEmployeeModalOpen(false);
+          setEditingEmployee(null);
+        }
       } else {
         const res = await apiClient.post<Employee>('/api/accounts/employees/', payload);
         showToast(t('employees.messages.createSuccess'));
@@ -222,8 +224,9 @@ export default function EmployeesPage() {
   const totalPages = Math.ceil(totalCount / pageSize) || 1;
 
   return (
-    <div className="employees-page space-y-6">
-      {/* Page Header */}
+    <div className="employees-page">
+      <div className="space-y-6">
+        {/* Page Header */}
       <div className="employees-page__header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-main flex items-center gap-2.5">
@@ -645,6 +648,7 @@ export default function EmployeesPage() {
           </div>
         </div>
       </div>
+      </div>
 
       {/* Modals */}
       <EmployeeModal
@@ -731,7 +735,7 @@ export default function EmployeesPage() {
         <div
           role="alert"
           aria-live="assertive"
-          className={`fixed top-6 left-1/2 -translate-x-1/2 z-[9999] max-w-md px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-3 animate-fade-in border ${
+          className={`fixed top-6 left-1/2 -translate-x-1/2 z-[10000] max-w-md px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-3 animate-fade-in border ${
             toastMessage.isError
               ? 'bg-danger text-white border-red-300/40 shadow-red-900/30'
               : 'bg-success text-white border-emerald-300/40 shadow-emerald-900/30'
