@@ -11,7 +11,7 @@ import TaiLieuPanel from '@components/signing/TaiLieuPanel';
 import TienTrinh from '@components/signing/TienTrinh';
 import { signingApi } from '@lib/signing/api';
 import { chiTietNhatKy, dinhDangNgay, moTaVanBan } from '@lib/signing/dinhDang';
-import { useTai, useToi } from '@lib/signing/hooks';
+import { coTheChuyenVanBanDi, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSo, NhatKy } from '@lib/signing/types';
 
@@ -48,6 +48,8 @@ export default function ChiTietNhanh({
   const chiTiet = useTai(() => signingApi.chiTiet(hoSo.id), [hoSo.id]);
   const luot = chiTiet.duLieu?.luot_trinh[0] ?? null;
   const moHoSo = () => navigate(`/approvals/${hoSo.id}`, { state: { hop } });
+  // Hộp thông tin văn bản đi nằm ở trang đầy đủ; mở sẵn khi sang trang
+  const chuyenVanBanDi = () => navigate(`/approvals/${hoSo.id}`, { state: { hop, moChuyenVanBanDi: true } });
 
   return (
     <HopThoai moTieuDe={t('danhSach.chiTietHoSo')} mo onDong={onDong} chieuRong="42rem"
@@ -64,6 +66,12 @@ export default function ChiTietNhanh({
           {t(hop === 'can_toi_ky' ? 'danhSach.moDeKyDuyet' : 'danhSach.moHoSo')}
         </Button>
       </>}>
+      {/* Đặt ở đầu hộp: hàng nút cuối nằm sau phần cuộn nên dễ bị khuất */}
+      {coTheChuyenVanBanDi(chiTiet.duLieu ?? hoSo, toi) && (
+        <div>
+          <Button size="sm" icon="fa-file-export" onClick={chuyenVanBanDi}>{t('chuyenDuThao.nut')}</Button>
+        </div>
+      )}
       <div className="space-y-0.5">
         <Dong nhan={t('danhSach.maHoSo')}>#{hoSo.id}</Dong>
         <Dong nhan={hoSo.van_ban_id == null ? t('chiTiet.taiLieu') : t('danhSach.vanBan')}>{moTaVanBan(hoSo.van_ban, t)}</Dong>

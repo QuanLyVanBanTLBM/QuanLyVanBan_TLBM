@@ -194,7 +194,7 @@ describe('Kiểm tra tệp và hạn chót phía trình duyệt', () => {
   const chonTep = (ten: string, kichThuoc: number, loai = 'application/pdf') => {
     const tep = new File(['x'], ten, { type: loai });
     Object.defineProperty(tep, 'size', { value: kichThuoc });
-    fireEvent.change(screen.getByLabelText(/PDF dự thảo chưa vào sổ/), { target: { files: [tep] } });
+    fireEvent.change(screen.getByLabelText(/Tệp PDF trình ký/), { target: { files: [tep] } });
   };
 
   it.each([

@@ -11,7 +11,7 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
 }
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ChuyenVanBanDiDialog from '@components/signing/ChuyenVanBanDiDialog';
 import HoSoChatPanel from '@components/signing/HoSoChatPanel';
@@ -555,7 +555,7 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
       </MemoryRouter>,
     );
 
-    const nutChuyen = await screen.findByRole('button', { name: 'Chuyển sang văn bản đi dự thảo' });
+    const nutChuyen = await screen.findByRole('button', { name: 'Chuyển sang văn bản đi' });
     expect(nutChuyen).toBeInTheDocument();
 
     fireEvent.click(nutChuyen);
@@ -564,6 +564,28 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
 
     const lienKet = await screen.findByRole('link', { name: /Mở Văn bản đi để ban hành/ });
     expect(lienKet).toHaveAttribute('href', '/documents/outgoing?detail=88');
+  });
+
+  it('sang từ hộp xem nhanh thì mở sẵn hộp chuyển sang văn bản đi; đóng rồi không tự mở lại', async () => {
+    api.chiTiet.mockResolvedValue(hoSoMau);
+    api.tepGoc.mockResolvedValue(new Blob([new Uint8Array(8)]));
+    api.anhChuKy.mockResolvedValue(new Blob(['img']));
+    api.binhLuan.mockResolvedValue([]);
+    api.timVanBanDi.mockResolvedValue([]);
+    const boTrang = createMemoryRouter([{ path: '/approvals/:id', element: <ChiTietPage /> }], {
+      initialEntries: [{ pathname: '/approvals/50', state: { hop: 'toi_gui', moChuyenVanBanDi: true } }],
+    });
+    render(
+      <SigningContext.Provider value={{ toi: QUAN_TRI, taiLaiToi: () => undefined }}>
+        <RouterProvider router={boTrang} />
+      </SigningContext.Provider>,
+    );
+
+    const hop = await screen.findByRole('dialog', { name: 'Chuyển sang văn bản đi' });
+    fireEvent.click(within(hop).getByRole('button', { name: 'Hủy bỏ' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(boTrang.state.location.state).toEqual({ hop: 'toi_gui' });
+    expect(screen.getByRole('button', { name: 'Chuyển sang văn bản đi' })).toBeInTheDocument();
   });
 
   it('Bug 6 (FE): mở sửa quy trình nháp theo chức vụ tự khôi phục chuc_vu_cap_id và lọc đúng cán bộ cùng chức vụ', async () => {

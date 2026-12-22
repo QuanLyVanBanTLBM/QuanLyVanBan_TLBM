@@ -120,7 +120,7 @@ describe('TaoHoSoPage văn bản trình ký', () => {
     expect(screen.queryByRole('button', { name: /15\/TTr/ })).not.toBeInTheDocument();
     fireEvent.change(await screen.findByLabelText(/Quy trình ký/), { target: { value: '2' } });
     expect(await screen.findByText('5 ngày (tính từ lúc tạo hồ sơ)')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/PDF dự thảo chưa vào sổ/), {
+    fireEvent.change(screen.getByLabelText(/Tệp PDF trình ký/), {
       target: { files: [new File(['%PDF-1.4'], 'to-trinh.pdf', { type: 'application/pdf' })] },
     });
     const luu = screen.getByRole('button', { name: /Lưu nháp và xem trước/ });

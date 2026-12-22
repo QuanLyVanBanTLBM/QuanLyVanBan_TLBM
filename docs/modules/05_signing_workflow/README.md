@@ -128,6 +128,8 @@ Thao tác đổi trạng thái bắt buộc header `Idempotency-Key`. Lỗi tr�
   hồ sơ. Danh sách Văn bản đi hiện nhãn "Dự thảo"; chỉ người tạo bản ghi, quản trị viên và người có `view_vanbandi` kèm
   `add_vanbandi` hoặc `change_vanbandi` thấy. Ban hành bằng tay: sửa bản ghi (cần là người tạo bản ghi, quản trị viên hoặc
   có `change_vanbandi`), kiểm tra số ký hiệu và ngày ban hành, tích "Hiển thị trên hệ thống" rồi lưu.
+  Giao diện: nút "Chuyển sang văn bản đi" ở đầu trang chi tiết và trong hộp thoại xem nhanh của danh sách (hộp thoại dẫn sang
+  trang chi tiết và mở sẵn hộp thông tin), chỉ hiện khi hồ sơ đã ký xong, chưa gắn văn bản đi và người xem có quyền nêu trên.
 - Cách còn lại: đăng ký tệp hoàn tất qua phân hệ Văn bản đi rồi người tạo hồ sơ gọi `POST trinh-ky/{id}/lien-ket-van-ban-di/` với `van_ban_id`. API chỉ cho liên kết một lần,
   kiểm người tạo, quyền xem văn bản đi, phạm vi không hạn chế, trạng thái hồ sơ và tệp hoàn tất; ghi nhật ký. Sau liên kết, số hiệu và trích yếu lấy từ
   bản ghi Văn bản đi.

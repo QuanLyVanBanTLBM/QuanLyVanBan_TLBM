@@ -100,6 +100,35 @@ describe('Hộp thoại chi tiết hồ sơ trong danh sách', () => {
     expect(await screen.findByRole('dialog', { name: 'Chi tiết hồ sơ' })).toBeInTheDocument();
   });
 
+  it.each([
+    ['đã ký xong, chưa gắn văn bản đi, người tạo xem', { trang_thai: 'HOAN_THANH', van_ban_id: null, create_by: 7 }, true],
+    ['người xem không phải người tạo và không có quyền', { trang_thai: 'HOAN_THANH', van_ban_id: null }, false],
+    ['đã gắn văn bản đi', { trang_thai: 'HOAN_THANH', create_by: 7 }, false],
+    ['chưa ký xong', { van_ban_id: null, create_by: 7 }, false],
+  ])('nút chuyển sang văn bản đi: %s', async (_ten, doi, hien) => {
+    const h = { ...hoSo(), ...doi } as HoSoChiTiet;
+    api.danhSach.mockResolvedValue({ count: 1, next: null, previous: null, results: [h] } as never);
+    api.chiTiet.mockResolvedValue(h);
+    boc();
+    fireEvent.click(await tieuDe());
+    const hop = await screen.findByRole('dialog', { name: 'Chi tiết hồ sơ' });
+    await within(hop).findByText('Tiến trình ký duyệt');
+    const nut = within(hop).queryByRole('button', { name: 'Chuyển sang văn bản đi' });
+    if (!hien) {
+      expect(nut).not.toBeInTheDocument();
+      return;
+    }
+    fireEvent.click(nut!);
+    expect(await screen.findByTestId('vi-tri')).toHaveTextContent('/approvals/12|{"hop":"toi_gui","moChuyenVanBanDi":true}');
+  });
+
+  it('danh sách không còn gắn nhãn PDF dự thảo cho hồ sơ tải tệp từ máy', async () => {
+    api.danhSach.mockResolvedValue({ count: 1, next: null, previous: null, results: [{ ...hoSo(), van_ban_id: null }] } as never);
+    boc();
+    await tieuDe();
+    expect(screen.queryByText(/PDF dự thảo/)).not.toBeInTheDocument();
+  });
+
   it('Ctrl+click vào tiêu đề không bị chặn và không mở hộp thoại', async () => {
     boc();
     const lienKet = await tieuDe();
