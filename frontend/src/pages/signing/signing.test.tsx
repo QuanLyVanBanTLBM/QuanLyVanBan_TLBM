@@ -156,12 +156,12 @@ describe('SigningModule', () => {
     moModule('/approvals/can-toi-ky');
     const o = await screen.findByRole('searchbox', { name: 'Tìm kiếm tất cả hồ sơ' });
     fireEvent.change(o, { target: { value: ' mua sắm ' } });
-    fireEvent.submit(o);
+    fireEvent.submit(o.closest('form')!);
     expect(await screen.findByRole('heading', { level: 2, name: 'Hồ sơ được xem' })).toBeInTheDocument();
     await waitFor(() => expect(api.danhSach).toHaveBeenLastCalledWith('tat_ca', { q: 'mua sắm' }, 1));
     expect(o).toHaveValue('mua sắm');
     fireEvent.change(o, { target: { value: 'hợp đồng' } });
-    fireEvent.submit(o);
+    fireEvent.submit(o.closest('form')!);
     await waitFor(() => expect(api.danhSach).toHaveBeenLastCalledWith('tat_ca', { q: 'hợp đồng' }, 1));
     expect(screen.getByRole('searchbox', { name: 'Tìm kiếm' })).toHaveValue('hợp đồng');
     fireEvent.click(screen.getByRole('button', { name: /Xóa lọc/ }));
