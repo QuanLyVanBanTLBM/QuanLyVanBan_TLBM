@@ -164,7 +164,7 @@
     "khongGioiHanNgay": "No time limit",
     "chonQuyTrinhDeXemHan": "Automatically calculated from selected process",
     "goiYChonVanBanDi": "Select a registered outgoing document, then choose a PDF attached to that record. Its number and summary are used.",
-    "goiYNhapKhac": "The uploaded PDF is a draft with no official document number; the system assigns a request code automatically. After approval, create an outgoing document, upload the signed PDF, then return to link it to this request.",
+    "goiYNhapKhac": "The uploaded PDF is a draft with no official document number; the system assigns a request code automatically. Once signing is complete, open the request and choose “Convert to draft outgoing document”: the system creates an outgoing document with the signed PDF attached, ready to be checked and issued manually.",
     "tepDinhKem": "PDF attached to the outgoing document",
     "chonTepDinhKem": "— Select a PDF —",
     "khongCoTepPdf": "This outgoing document has no PDF attachment.",
@@ -234,7 +234,7 @@
     "suaHoSo": "Edit request",
     "ghiChu": "Notes",
     "dangKyVanBanDi": "Register an outgoing document",
-    "goiYLienKetVanBan": "In Outgoing Documents, create a record and upload the signed PDF. Then return here to link it. Signing does not assign an official document number.",
+    "goiYLienKetVanBan": "Or, if the outgoing document is already registered with the signed PDF, select it to link it to this request.",
     "moPhanVanBanDi": "Open Outgoing Documents to register the signed document",
     "timVanBanDi": "Search by number or summary…",
     "chonVanBanDi": "— Select a registered outgoing document —",
@@ -398,8 +398,12 @@
     "khongCoUngVienNhomQuyen": "No accounts belong to this permission group; the level would have no signer.",
     "chonTatCa": "Select all ({so})",
     "boChonTatCa": "Clear all",
-    "tatCaChucVuDuocKy": "No specific signer chosen — everyone holding position “{ten}” can sign.",
-    "tatCaNhomQuyenDuocKy": "No specific signer chosen — everyone in permission group “{ten}” can sign."
+    "tatCaChucVuDuocKy": "No specific signer chosen — everyone holding position “{ten}” can sign; one signature is enough.",
+    "tatCaNhomQuyenDuocKy": "No specific signer chosen — everyone in permission group “{ten}” can sign; one signature is enough.",
+    "daChonTatCa": "Everyone in “{ten}” is selected — any of them can sign, and one signature is enough.",
+    "tungNguoiPhaiKy": "Every selected person must sign. Use “Select all” if one signature is enough.",
+    "locBan": "Signing level department",
+    "moiBan": "All departments"
   },
   "loi": {
     "pin_6_chu_so": "PIN must contain exactly six digits.",
@@ -740,6 +744,10 @@
     "bieuDoNam": "Monthly request trend — {nam}",
     "goiYChonThang": "Click a month bar to filter by that month.",
     "bangTheoBan": "Breakdown by department",
+    "traLai": "Returned for changes",
+    "gomNhap": "Incl. {so} draft(s)",
+    "hienBanTrong": "Show {so} departments without requests",
+    "anBanTrong": "Hide departments without requests",
     "rong": "No signing requests found for the selected period."
   },
   "thanh": {

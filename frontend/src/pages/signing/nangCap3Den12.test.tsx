@@ -158,9 +158,8 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
 
     // Nút Chọn tất cả (2)
     fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả (2)' }));
-    const dsDaChon = within(await screen.findByRole('list', { name: 'Người ký đã chọn' }));
-    expect(dsDaChon.getByText('Lê Văn Minh')).toBeInTheDocument();
-    expect(dsDaChon.getByText('Hoàng Đức Nam')).toBeInTheDocument();
+    expect(screen.getByText(/Đã chọn tất cả người thuộc “Trưởng phòng”.*một người ký là đủ/)).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Người ký đã chọn' })).not.toBeInTheDocument();
 
     // Chuyển sang Theo nhóm quyền và lưu không chọn người cụ thể
     fireEvent.click(screen.getByRole('button', { name: 'Theo nhóm quyền' }));
@@ -179,6 +178,47 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
           nguoi_ky: [expect.objectContaining({ nhom_quyen_id: 11 })],
         }),
       ],
+    });
+  });
+
+  it('Chọn tất cả theo chức vụ trong một Ban lưu theo chức vụ và Ban, không lưu từng người', async () => {
+    api.taoQuyTrinh.mockResolvedValue({} as QuyTrinh);
+    api.danhSachBan.mockResolvedValue([{ id: 1, ten: 'Ban CNTT' }, { id: 2, ten: 'Ban Nhân sự' }]);
+    api.canBoTheoChucVu.mockImplementation(async (_cv: number, dv?: number | null) => {
+      const ds = [
+        { id: 31, ten: 'Lê Văn Minh', username: 'tp1', chuc_vu_id: 5, chuc_vu: 'Trưởng phòng', don_vi_id: 1, don_vi: 'Ban CNTT' },
+        { id: 32, ten: 'Hoàng Đức Nam', username: 'tp2', chuc_vu_id: 5, chuc_vu: 'Trưởng phòng', don_vi_id: 2, don_vi: 'Ban Nhân sự' },
+      ].filter((u) => !dv || u.don_vi_id === dv);
+      return { count: ds.length, results: ds };
+    });
+    boc(<QuyTrinhPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Tạo quy trình/ }));
+    fireEvent.change(screen.getByLabelText(/Mã tra cứu/), { target: { value: 'QT-BAN' } });
+    fireEvent.change(screen.getByLabelText(/Tên quy trình/), { target: { value: 'Quy trình theo Ban' } });
+    const chonChucVu = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
+    await waitFor(() => expect(within(chonChucVu).getByRole('option', { name: 'Trưởng phòng' })).toBeInTheDocument());
+    // Chưa chọn chức vụ thì không có nút Chọn tất cả (tránh chọn cả danh bạ)
+    expect(screen.queryByRole('button', { name: /^Chọn tất cả/ })).not.toBeInTheDocument();
+    fireEvent.change(chonChucVu, { target: { value: 'Trưởng phòng' } });
+
+    // Chọn hai người cụ thể: nhắc rằng từng người đều phải ký
+    const oTim = screen.getByRole('textbox', { name: 'Thêm người ký' });
+    fireEvent.focus(oTim);
+    fireEvent.click(await screen.findByRole('button', { name: /Lê Văn Minh/ }));
+    fireEvent.focus(oTim);
+    fireEvent.click(await screen.findByRole('button', { name: /Hoàng Đức Nam/ }));
+    expect(screen.getByText(/Từng người được chọn đều phải ký/)).toBeInTheDocument();
+
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Ban của cấp ký 1' }), { target: { value: '2' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Chọn tất cả (1)' }));
+    expect(screen.getByText(/Đã chọn tất cả người thuộc “Trưởng phòng · Ban Nhân sự”/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(api.taoQuyTrinh).toHaveBeenCalledTimes(1));
+    expect(api.taoQuyTrinh.mock.calls[0][0]).toMatchObject({
+      cap_ky: [expect.objectContaining({
+        don_vi_id: 2,
+        nguoi_ky: [{ chuc_vu_id: 5, pham_vi_chuc_vu: 'DON_VI_CO_DINH', thu_tu: 1, vai_tro_ky: 'KY_CHINH' }],
+      })],
     });
   });
 
@@ -405,8 +445,9 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
       tong_quan: {
         tong: 12,
         nhap: 1,
-        cho_ky: 3,
+        cho_ky: 1,
         qua_han: 1,
+        tra_lai: 2,
         hoan_thanh: 6,
         tu_choi: 1,
         huy: 0,
@@ -418,20 +459,37 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
         hoan_thanh: i === 11 ? 3 : 0,
         cho_ky: i === 11 ? 2 : 0,
         qua_han: 0,
+        tra_lai: 0,
         tu_choi_huy: 0,
       })),
       theo_ban: [
         {
           don_vi_id: 1,
           ten_don_vi: 'Ban CNTT',
+          ten_khoi: 'Khối Hỗ trợ',
           tong: 8,
           nhap: 1,
           cho_ky: 2,
           qua_han: 0,
+          tra_lai: 0,
           hoan_thanh: 5,
           tu_choi: 0,
           huy: 0,
           ty_le_hoan_thanh: 62.5,
+        },
+        {
+          don_vi_id: 2,
+          ten_don_vi: 'Ban Pháp chế',
+          ten_khoi: null,
+          tong: 0,
+          nhap: 0,
+          cho_ky: 0,
+          qua_han: 0,
+          tra_lai: 0,
+          hoan_thanh: 0,
+          tu_choi: 0,
+          huy: 0,
+          ty_le_hoan_thanh: 0,
         },
       ],
     });
@@ -440,10 +498,29 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
     expect(await screen.findByText('62.5%')).toBeInTheDocument();
     expect(screen.getAllByText('Ban CNTT').length).toBeGreaterThan(0);
 
+    expect(screen.getByText('(Khối Hỗ trợ)')).toBeInTheDocument();
+    expect(screen.getByText('Gồm 1 nháp')).toBeInTheDocument();
+    expect(screen.getByText('+ 2 trả lại để sửa')).toBeInTheDocument();
+
+    // Cột tháng có hồ sơ dùng lớp màu có thật: màu khai báo bằng biến CSS không nhận độ mờ dạng `/75`
+    const cot = screen.getByTitle('Tháng 12: 5').querySelector('[style]');
+    expect(cot).toHaveClass('bg-primary');
+    expect(cot).toHaveStyle({ height: '100%' });
+
+    // Ban chưa có hồ sơ ẩn mặc định, bấm nút mới hiện
+    expect(screen.queryByRole('cell', { name: 'Ban Pháp chế' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Hiện thêm 1 Ban chưa có hồ sơ/ }));
+    expect(screen.getByRole('cell', { name: 'Ban Pháp chế' })).toBeInTheDocument();
+
     fireEvent.click(screen.getByTitle('Tháng 12: 5'));
     await waitFor(() =>
       expect(api.thongKeBan).toHaveBeenLastCalledWith(expect.objectContaining({ thang: '12' })),
     );
+
+    // Tải lỗi sau khi đổi bộ lọc: không giữ số liệu của bộ lọc trước
+    api.thongKeBan.mockRejectedValue(new Error('mất kết nối'));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Năm' }), { target: { value: '2025' } });
+    await waitFor(() => expect(screen.queryByText('62.5%')).not.toBeInTheDocument());
   });
 
   it('Bug 3 (FE): ChiTietPage hiện nút chuyển VB đi dự thảo cả khi tệp hoàn tất đang xử lý và liên kết mở đúng ?detail=<id>', async () => {
@@ -537,6 +614,35 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
     // Chỉ hiển thị Trưởng phòng còn lại (Hoàng Đức Nam), không hiện Chuyên viên (Phạm Thu Hà)
     expect(await screen.findByRole('button', { name: /Hoàng Đức Nam/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Phạm Thu Hà/ })).not.toBeInTheDocument();
+  });
+
+  it('Sửa cấp đang chọn đích danh trong một Ban rồi bấm Chọn tất cả vẫn giới hạn trong Ban đó', async () => {
+    api.suaQuyTrinh.mockResolvedValue({} as QuyTrinh);
+    const qtNhap: QuyTrinh = {
+      id: 51, ma_quy_trinh: 'QT-SUA-BAN', ten_quy_trinh: 'Quy trình sửa theo Ban', mo_ta: '', phien_ban: 1,
+      trang_thai: 'NHAP', pham_vi: 'CONG_TY', don_vi_ap_dung_id: null, ten_don_vi_ap_dung: null,
+      so_ngay_xu_ly: null, so_ho_so: 0,
+      cap_ky: [{
+        id: 511, cap_ky: 1, ten_cap_ky: 'Trưởng phòng', thu_tu: 1, don_vi_id: 1, so_gio_xu_ly: null,
+        nguoi_ky: [{
+          id: 611, vai_tro_ky: 'KY_CHINH', nguoi_ky: 31, ten_nguoi_ky: 'Lê Văn Minh', chuc_vu_id: null,
+          ten_chuc_vu: null, nhom_quyen_id: null, ten_nhom_quyen: null, pham_vi_chuc_vu: null, thu_tu: 1,
+        }],
+      }],
+    };
+    api.quyTrinh.mockResolvedValue([qtNhap]);
+
+    boc(<QuyTrinhPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa quy trình' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Chọn tất cả/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(api.suaQuyTrinh).toHaveBeenCalledTimes(1));
+    expect(api.suaQuyTrinh.mock.calls[0][1]).toMatchObject({
+      cap_ky: [expect.objectContaining({
+        don_vi_id: 1,
+        nguoi_ky: [{ chuc_vu_id: 5, pham_vi_chuc_vu: 'DON_VI_CO_DINH', thu_tu: 1, vai_tro_ky: 'KY_CHINH' }],
+      })],
+    });
   });
 
   it('Bug 7 (FE): SuaNhapDialog khóa nút Lưu và báo lỗi khi người dùng xóa trống Ban', async () => {

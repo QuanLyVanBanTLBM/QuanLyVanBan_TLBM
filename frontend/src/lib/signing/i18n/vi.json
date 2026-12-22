@@ -164,7 +164,7 @@
     "khongGioiHanNgay": "Không giới hạn thời gian",
     "chonQuyTrinhDeXemHan": "Tự động tính theo quy trình đã chọn",
     "goiYChonVanBanDi": "Chọn văn bản đi đã đăng ký rồi chọn một tệp PDF trên bản ghi đó. Số hiệu và trích yếu lấy từ văn bản đi.",
-    "goiYNhapKhac": "PDF tải lên là bản nháp, chưa có số văn bản; hệ thống tự cấp mã hồ sơ. Sau khi ký duyệt, tạo văn bản đi và tải lên PDF đã ký, rồi quay lại liên kết hồ sơ.",
+    "goiYNhapKhac": "PDF tải lên là bản nháp, chưa có số văn bản; hệ thống tự cấp mã hồ sơ. Sau khi ký xong, mở hồ sơ và bấm “Chuyển sang văn bản đi dự thảo”: hệ thống tạo văn bản đi kèm PDF đã ký để kiểm tra và ban hành bằng tay.",
     "tepDinhKem": "Tệp PDF trên văn bản đi",
     "chonTepDinhKem": "— Chọn tệp PDF —",
     "khongCoTepPdf": "Văn bản đi này chưa có tệp PDF đính kèm.",
@@ -234,7 +234,7 @@
     "suaHoSo": "Sửa hồ sơ",
     "ghiChu": "Ghi chú",
     "dangKyVanBanDi": "Đăng ký văn bản đi",
-    "goiYLienKetVanBan": "Trong Văn bản đi, tạo bản ghi mới và tải lên PDF đã ký. Sau đó quay lại đây để liên kết; Trình ký không tự cấp số văn bản.",
+    "goiYLienKetVanBan": "Hoặc nếu văn bản đi đã được đăng ký sẵn kèm PDF đã ký, chọn văn bản đó để liên kết với hồ sơ.",
     "moPhanVanBanDi": "Mở Văn bản đi để đăng ký văn bản đã ký",
     "timVanBanDi": "Tìm theo số hiệu hoặc trích yếu…",
     "chonVanBanDi": "— Chọn văn bản đi đã đăng ký —",
@@ -398,8 +398,12 @@
     "khongCoUngVienNhomQuyen": "Chưa có tài khoản nào thuộc nhóm quyền này; cấp ký sẽ không có người ký.",
     "chonTatCa": "Chọn tất cả ({so})",
     "boChonTatCa": "Bỏ chọn tất cả",
-    "tatCaChucVuDuocKy": "Chưa chọn người cụ thể — mọi người thuộc chức vụ “{ten}” đều được ký.",
-    "tatCaNhomQuyenDuocKy": "Chưa chọn người cụ thể — mọi người thuộc nhóm quyền “{ten}” đều được ký."
+    "tatCaChucVuDuocKy": "Chưa chọn người cụ thể — mọi người thuộc chức vụ “{ten}” đều được ký, một người ký là đủ.",
+    "tatCaNhomQuyenDuocKy": "Chưa chọn người cụ thể — mọi người thuộc nhóm quyền “{ten}” đều được ký, một người ký là đủ.",
+    "daChonTatCa": "Đã chọn tất cả người thuộc “{ten}” — ai trong số này cũng được ký, một người ký là đủ.",
+    "tungNguoiPhaiKy": "Từng người được chọn đều phải ký. Để một người ký là đủ, dùng “Chọn tất cả”.",
+    "locBan": "Ban của cấp ký",
+    "moiBan": "Tất cả các Ban"
   },
   "loi": {
     "pin_6_chu_so": "PIN phải gồm đúng 6 chữ số.",
@@ -740,6 +744,10 @@
     "bieuDoNam": "Biến động hồ sơ theo tháng — Năm {nam}",
     "goiYChonThang": "Bấm vào cột tháng để lọc nhanh theo tháng đó.",
     "bangTheoBan": "Chi tiết theo từng Ban",
+    "traLai": "Trả lại để sửa",
+    "gomNhap": "Gồm {so} nháp",
+    "hienBanTrong": "Hiện thêm {so} Ban chưa có hồ sơ",
+    "anBanTrong": "Ẩn Ban chưa có hồ sơ",
     "rong": "Chưa có hồ sơ trình ký nào trong kỳ đã chọn."
   },
   "thanh": {

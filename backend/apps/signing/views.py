@@ -4,7 +4,7 @@ import base64
 from collections.abc import Mapping
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Exists, OuterRef, Q, Subquery, Value
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce, ExtractMonth, ExtractYear
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -1177,47 +1177,32 @@ class ThongKeBanView(SigningAPIView):
         )
         cac_nam_set = {hom_nay.year, nam, *(int(y) for y in cac_nam_db if y is not None)}
 
-        bay_gio = timezone.now()
-        co_cap_qua_han = Exists(
-            SigningRequestStep.objects.filter(
-                luot_trinh__trinh_ky_id=OuterRef("pk"),
-                trang_thai=enums.TrangThaiCapKy.DANG_KY,
-                han_xu_ly__lt=bay_gio,
-            )
-        )
         dv_id_expr = (
             Coalesce("don_vi_id", "quy_trinh__don_vi_ap_dung_id", "create_by__don_vi_id")
             if co_don_vi_user
             else Coalesce("don_vi_id", "quy_trinh__don_vi_ap_dung_id")
         )
-        dv_ten_expr = (
-            Coalesce("don_vi__ten", "quy_trinh__don_vi_ap_dung__ten", "create_by__don_vi__ten", Value(""))
-            if co_don_vi_user
-            else Coalesce("don_vi__ten", "quy_trinh__don_vi_ap_dung__ten", Value(""))
-        )
-        dieu_kien_qua_han = Q(trang_thai=enums.TrangThaiYeuCau.CHO_KY) & (
-            Q(han_chot__lt=bay_gio) | Q(co_cap_qua_han=True)
-        )
-        qs_nam = SigningRequest.objects.filter(
+        # Cùng điều kiện với thẻ lọc nhanh của danh sách để số thống kê khớp danh sách hồ sơ
+        nhanh = _dieu_kien_nhanh()
+        qs_nam = _gan_luot_cuoi(SigningRequest.objects.filter(
             pk__in=xem_duoc_pks,
             created_at__gte=dau_nam,
             created_at__lt=dau_nam_sau,
-        ).annotate(
-            co_cap_qua_han=co_cap_qua_han,
+        )).annotate(
             dv_id=dv_id_expr,
-            dv_ten=dv_ten_expr,
             thang_tao=ExtractMonth("created_at", tzinfo=tz_hien_tai),
         )
         if don_vi_loc is not None:
             qs_nam = qs_nam.filter(dv_id=don_vi_loc)
 
         nhom_hang = (
-            qs_nam.values("thang_tao", "dv_id", "dv_ten")
+            qs_nam.values("thang_tao", "dv_id")
             .annotate(
                 tong=Count("id"),
                 nhap=Count("id", filter=Q(trang_thai=enums.TrangThaiYeuCau.NHAP)),
                 cho_ky_tong=Count("id", filter=Q(trang_thai=enums.TrangThaiYeuCau.CHO_KY)),
-                qua_han=Count("id", filter=dieu_kien_qua_han),
+                qua_han=Count("id", filter=nhanh["qua_han"]),
+                tra_lai=Count("id", filter=nhanh["tra_lai"]),
                 hoan_thanh=Count("id", filter=Q(trang_thai=enums.TrangThaiYeuCau.HOAN_THANH)),
                 tu_choi=Count("id", filter=Q(trang_thai=enums.TrangThaiYeuCau.TU_CHOI)),
                 huy=Count("id", filter=Q(trang_thai=enums.TrangThaiYeuCau.HUY)),
@@ -1225,43 +1210,34 @@ class ThongKeBanView(SigningAPIView):
             .order_by("thang_tao", "dv_id")
         )
 
+        nhom_hang = list(nhom_hang)
+
+        def _so_khong():
+            return {"tong": 0, "nhap": 0, "cho_ky": 0, "qua_han": 0, "tra_lai": 0, "hoan_thanh": 0,
+                    "tu_choi": 0, "huy": 0, "ty_le_hoan_thanh": 0.0}
+
+        # Ban công khai, cộng đơn vị không công khai nhưng có hồ sơ trong kỳ
         ds_ban = to_chuc.danh_sach_ban()
+        da_co = {d.pk for d in ds_ban}
+        ds_ban += to_chuc.don_vi_theo_ids({h["dv_id"] for h in nhom_hang if h["dv_id"] is not None} - da_co)
         ban_map = {
-            d.pk: {
-                "don_vi_id": d.pk,
-                "ten_don_vi": d.ten,
-                "tong": 0,
-                "nhap": 0,
-                "cho_ky": 0,
-                "qua_han": 0,
-                "hoan_thanh": 0,
-                "tu_choi": 0,
-                "huy": 0,
-                "ty_le_hoan_thanh": 0.0,
-            }
+            d.pk: {"don_vi_id": d.pk, "ten_don_vi": d.ten, "ten_khoi": d.khoi.ten if d.khoi_id else None, **_so_khong()}
             for d in ds_ban
         }
+        ban_map[None] = {"don_vi_id": None, "ten_don_vi": "", "ten_khoi": None, **_so_khong()}
 
         theo_thang = [
-            {"thang": m, "tong": 0, "hoan_thanh": 0, "cho_ky": 0, "qua_han": 0, "tu_choi_huy": 0}
+            {"thang": m, "tong": 0, "hoan_thanh": 0, "cho_ky": 0, "qua_han": 0, "tra_lai": 0, "tu_choi_huy": 0}
             for m in range(1, 13)
         ]
-        tong_quan = {
-            "tong": 0,
-            "nhap": 0,
-            "cho_ky": 0,
-            "qua_han": 0,
-            "hoan_thanh": 0,
-            "tu_choi": 0,
-            "huy": 0,
-            "ty_le_hoan_thanh": 0.0,
-        }
+        tong_quan = _so_khong()
 
         def _cong_nhom(dich, hang, cho_ky_con_han):
             dich["tong"] += hang["tong"]
             dich["nhap"] += hang["nhap"]
             dich["cho_ky"] += cho_ky_con_han
             dich["qua_han"] += hang["qua_han"]
+            dich["tra_lai"] += hang["tra_lai"]
             dich["hoan_thanh"] += hang["hoan_thanh"]
             dich["tu_choi"] += hang["tu_choi"]
             dich["huy"] += hang["huy"]
@@ -1269,8 +1245,7 @@ class ThongKeBanView(SigningAPIView):
         for hang in nhom_hang:
             thang_hang = int(hang["thang_tao"])
             dv_id = hang["dv_id"]
-            dv_ten = hang["dv_ten"] or ""
-            cho_ky_con_han = hang["cho_ky_tong"] - hang["qua_han"]
+            cho_ky_con_han = hang["cho_ky_tong"] - hang["qua_han"] - hang["tra_lai"]
 
             # Biểu đồ 12 tháng theo năm + Ban đang chọn (không cắt theo tháng để giữ đủ 12 cột so sánh)
             dong_thang = theo_thang[thang_hang - 1]
@@ -1278,27 +1253,14 @@ class ThongKeBanView(SigningAPIView):
             dong_thang["hoan_thanh"] += hang["hoan_thanh"]
             dong_thang["cho_ky"] += cho_ky_con_han
             dong_thang["qua_han"] += hang["qua_han"]
+            dong_thang["tra_lai"] += hang["tra_lai"]
             dong_thang["tu_choi_huy"] += hang["tu_choi"] + hang["huy"]
 
             if thang is not None and thang_hang != thang:
                 continue
 
             _cong_nhom(tong_quan, hang, cho_ky_con_han)
-            khoa_ban = dv_id if dv_id is not None else 0
-            if khoa_ban not in ban_map:
-                ban_map[khoa_ban] = {
-                    "don_vi_id": dv_id,
-                    "ten_don_vi": dv_ten,
-                    "tong": 0,
-                    "nhap": 0,
-                    "cho_ky": 0,
-                    "qua_han": 0,
-                    "hoan_thanh": 0,
-                    "tu_choi": 0,
-                    "huy": 0,
-                    "ty_le_hoan_thanh": 0.0,
-                }
-            _cong_nhom(ban_map[khoa_ban], hang, cho_ky_con_han)
+            _cong_nhom(ban_map[dv_id], hang, cho_ky_con_han)
 
         if tong_quan["tong"] > 0:
             tong_quan["ty_le_hoan_thanh"] = round(tong_quan["hoan_thanh"] * 100.0 / tong_quan["tong"], 1)
@@ -1307,12 +1269,12 @@ class ThongKeBanView(SigningAPIView):
         for khoa_ban, muc in ban_map.items():
             if don_vi_loc is not None and muc["don_vi_id"] != don_vi_loc:
                 continue
-            if khoa_ban == 0 and muc["tong"] == 0:
+            if khoa_ban is None and muc["tong"] == 0:
                 continue
             if muc["tong"] > 0:
                 muc["ty_le_hoan_thanh"] = round(muc["hoan_thanh"] * 100.0 / muc["tong"], 1)
             danh_sach_theo_ban.append(muc)
-        danh_sach_theo_ban.sort(key=lambda x: (-x["tong"], x["don_vi_id"] is None, x["ten_don_vi"]))
+        danh_sach_theo_ban.sort(key=lambda x: (-x["tong"], x["don_vi_id"] is None, x["ten_don_vi"], x["ten_khoi"] or ""))
 
         return Response({
             "nam_chon": nam,

@@ -352,6 +352,8 @@ export interface ThongKeBanTongQuan {
   nhap: number;
   cho_ky: number;
   qua_han: number;
+  /** Lượt hiện hành đang trả lại để sửa: không tính vào chờ ký hay quá hạn. */
+  tra_lai: number;
   hoan_thanh: number;
   tu_choi: number;
   huy: number;
@@ -364,12 +366,14 @@ export interface ThongKeTheoThangMuc {
   hoan_thanh: number;
   cho_ky: number;
   qua_han: number;
+  tra_lai: number;
   tu_choi_huy: number;
 }
 
 export interface ThongKeTheoBanMuc extends ThongKeBanTongQuan {
   don_vi_id: number | null;
   ten_don_vi: string;
+  ten_khoi: string | null;
 }
 
 export interface ThongKeBanKetQua {
