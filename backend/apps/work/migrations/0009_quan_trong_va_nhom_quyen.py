@@ -3,59 +3,54 @@
 import django.db.models.deletion
 from django.db import migrations, models
 
+FORWARD_SQL = [
+    """
+    ALTER TABLE task_congviec
+        ADD COLUMN IF NOT EXISTS quan_trong BOOLEAN NOT NULL DEFAULT FALSE;
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS task_congviec_nhomquyen (
+        id BIGSERIAL PRIMARY KEY,
+        cong_viec BIGINT NOT NULL REFERENCES task_congviec (id) ON DELETE CASCADE,
+        group_id BIGINT NOT NULL REFERENCES auth_group (id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        CONSTRAINT uq_task_congviec_nhomquyen UNIQUE (cong_viec, group_id)
+    );
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_task_nhomquyen_congviec
+        ON task_congviec_nhomquyen (cong_viec);
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_task_nhomquyen_group
+        ON task_congviec_nhomquyen (group_id);
+    """,
+]
 
-def _is_postgres(schema_editor):
-    return schema_editor.connection.vendor == "postgresql"
+REVERSE_SQL = [
+    "DROP TABLE IF EXISTS task_congviec_nhomquyen;",
+    "ALTER TABLE task_congviec DROP COLUMN IF EXISTS quan_trong;",
+]
 
 
-def _fk_constraint_name(schema_editor, table, column):
-    with schema_editor.connection.cursor() as cur:
-        cur.execute(
-            """
-            SELECT con.conname
-            FROM pg_constraint con
-            JOIN pg_attribute att ON att.attnum = ANY(con.conkey)
-                AND att.attrelid = con.conrelid
-            WHERE con.conrelid = %s::regclass
-                AND att.attname = %s
-                AND con.contype = 'f'
-            LIMIT 1
-            """,
-            [table, column],
-        )
-        row = cur.fetchone()
-        return row[0] if row else None
+def forward_ddl(apps, schema_editor):
+    if schema_editor.connection.vendor != "postgresql":
+        raise RuntimeError("work 0009 requires PostgreSQL.")
+    with schema_editor.connection.cursor() as cursor:
+        for statement in FORWARD_SQL:
+            cursor.execute(statement)
 
 
-def forward_align_pg(apps, schema_editor):
-    if not _is_postgres(schema_editor):
+def reverse_ddl(apps, schema_editor):
+    if schema_editor.connection.vendor != "postgresql":
         return
-    schema_editor.execute(
-        "ALTER TABLE task_congviec_nhomquyen ALTER COLUMN created_at SET DEFAULT now();"
-    )
-    for col, ref_table in (("cong_viec", "task_congviec"), ("group_id", "auth_group")):
-        old_name = _fk_constraint_name(schema_editor, "task_congviec_nhomquyen", col)
-        if not old_name:
-            continue
-        new_name = f"fk_task_congviec_nhomquyen_{col}"
-        schema_editor.execute(
-            f"ALTER TABLE task_congviec_nhomquyen DROP CONSTRAINT {old_name};"
-        )
-        schema_editor.execute(
-            f"ALTER TABLE task_congviec_nhomquyen ADD CONSTRAINT {new_name} "
-            f"FOREIGN KEY ({col}) REFERENCES {ref_table} (id) ON DELETE CASCADE;"
-        )
-
-
-def reverse_align_pg(apps, schema_editor):
-    if not _is_postgres(schema_editor):
-        return
-    schema_editor.execute(
-        "ALTER TABLE task_congviec_nhomquyen ALTER COLUMN created_at DROP DEFAULT;"
-    )
+    with schema_editor.connection.cursor() as cursor:
+        for statement in REVERSE_SQL:
+            cursor.execute(statement)
 
 
 class Migration(migrations.Migration):
+    atomic = True
 
     dependencies = [
         ("auth", "0012_alter_user_first_name_max_length"),
@@ -64,83 +59,88 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
-            model_name="task",
-            name="is_important",
-            field=models.BooleanField(
-                db_column="quan_trong",
-                db_default=False,
-                default=False,
-                verbose_name="Công việc quan trọng",
-            ),
-        ),
-        migrations.CreateModel(
-            name="TaskNhomQuyen",
-            fields=[
-                (
-                    "id",
-                    models.BigAutoField(
-                        auto_created=True,
-                        primary_key=True,
-                        serialize=False,
-                        verbose_name="ID",
+        migrations.SeparateDatabaseAndState(
+            database_operations=[
+                migrations.RunPython(forward_ddl, reverse_ddl),
+            ],
+            state_operations=[
+                migrations.AddField(
+                    model_name="task",
+                    name="is_important",
+                    field=models.BooleanField(
+                        db_column="quan_trong",
+                        db_default=False,
+                        default=False,
+                        verbose_name="Công việc quan trọng",
                     ),
                 ),
-                (
-                    "created_at",
-                    models.DateTimeField(auto_now_add=True, verbose_name="Gắn lúc"),
+                migrations.CreateModel(
+                    name="TaskNhomQuyen",
+                    fields=[
+                        (
+                            "id",
+                            models.BigAutoField(
+                                auto_created=True,
+                                primary_key=True,
+                                serialize=False,
+                                verbose_name="ID",
+                            ),
+                        ),
+                        (
+                            "created_at",
+                            models.DateTimeField(auto_now_add=True, verbose_name="Gắn lúc"),
+                        ),
+                        (
+                            "group",
+                            models.ForeignKey(
+                                db_column="group_id",
+                                db_index=False,
+                                on_delete=django.db.models.deletion.CASCADE,
+                                related_name="work_task_links",
+                                to="auth.group",
+                                verbose_name="Nhóm quyền",
+                            ),
+                        ),
+                        (
+                            "task",
+                            models.ForeignKey(
+                                db_column="cong_viec",
+                                db_index=False,
+                                on_delete=django.db.models.deletion.CASCADE,
+                                related_name="nhom_quyen_links",
+                                to="work.task",
+                                verbose_name="Công việc",
+                            ),
+                        ),
+                    ],
+                    options={
+                        "verbose_name": "Nhóm quyền của công việc",
+                        "verbose_name_plural": "Nhóm quyền của công việc",
+                        "db_table": "task_congviec_nhomquyen",
+                    },
                 ),
-                (
-                    "group",
-                    models.ForeignKey(
-                        db_column="group_id",
-                        db_index=False,
-                        on_delete=django.db.models.deletion.CASCADE,
-                        related_name="work_task_links",
-                        to="auth.group",
-                        verbose_name="Nhóm quyền",
+                migrations.AddIndex(
+                    model_name="tasknhomquyen",
+                    index=models.Index(
+                        fields=["task"],
+                        name="idx_task_nhomquyen_congviec",
                     ),
                 ),
-                (
-                    "task",
-                    models.ForeignKey(
-                        db_column="cong_viec",
-                        db_index=False,
-                        on_delete=django.db.models.deletion.CASCADE,
-                        related_name="nhom_quyen_links",
-                        to="work.task",
-                        verbose_name="Công việc",
+                migrations.AddIndex(
+                    model_name="tasknhomquyen",
+                    index=models.Index(
+                        fields=["group"],
+                        name="idx_task_nhomquyen_group",
+                    ),
+                ),
+                migrations.AddConstraint(
+                    model_name="tasknhomquyen",
+                    constraint=models.UniqueConstraint(
+                        fields=("task", "group"),
+                        name="uq_task_congviec_nhomquyen",
+                        violation_error_message="Nhóm quyền này đã được gắn cho công việc. Hãy bỏ bớt nhóm quyền trùng.",
                     ),
                 ),
             ],
-            options={
-                "verbose_name": "Nhóm quyền của công việc",
-                "verbose_name_plural": "Nhóm quyền của công việc",
-                "db_table": "task_congviec_nhomquyen",
-            },
         ),
-        migrations.AddIndex(
-            model_name="tasknhomquyen",
-            index=models.Index(
-                fields=["task"],
-                name="idx_task_nhomquyen_congviec",
-            ),
-        ),
-        migrations.AddIndex(
-            model_name="tasknhomquyen",
-            index=models.Index(
-                fields=["group"],
-                name="idx_task_nhomquyen_group",
-            ),
-        ),
-        migrations.AddConstraint(
-            model_name="tasknhomquyen",
-            constraint=models.UniqueConstraint(
-                fields=("task", "group"),
-                name="uq_task_congviec_nhomquyen",
-                violation_error_message="Nhóm quyền này đã được gắn cho công việc. Hãy bỏ bớt nhóm quyền trùng.",
-            ),
-        ),
-        migrations.RunPython(forward_align_pg, reverse_align_pg),
     ]
-
