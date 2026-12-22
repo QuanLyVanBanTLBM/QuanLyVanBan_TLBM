@@ -373,6 +373,18 @@ class NangCap3Den12Tests(TestCase):
             SigningAuditLog.objects.filter(trinh_ky_id=ho_so_id, hanh_dong="CHUYEN_VAN_BAN_DI_DU_THAO").exists()
         )
 
+        # Người chỉ có quyền xem văn bản đi không thấy bản dự thảo; ban hành bằng tay xong thì thấy
+        nguoi_xem = self._tao_user("nguoi_xem_vb", self.ban_cntt, self.cv_truong_phong)
+        cap_quyen(nguoi_xem, "view_vanbandi")
+        url_vb = f"/api/documents/{van_ban_id}/?loai=DI"
+        self.assertEqual(self._client(nguoi_xem).get(url_vb).status_code, 403)
+        res_ban_hanh = c_trinh.patch(url_vb, {"so_hieu": "25/QĐ-NS", "hien_thi": True}, format="json")
+        self.assertEqual(res_ban_hanh.status_code, 200, res_ban_hanh.content)
+        res_xem = self._client(nguoi_xem).get(url_vb)
+        self.assertEqual(res_xem.status_code, 200)
+        self.assertEqual(res_xem.json()["so_hieu"], "25/QĐ-NS")
+        self.assertEqual(len(res_xem.json()["attachments"]), 1)
+
         # Mục 12: Thống kê theo Ban, tháng, năm
         nam_nay = timezone.localdate().year
         thang_nay = timezone.localdate().month

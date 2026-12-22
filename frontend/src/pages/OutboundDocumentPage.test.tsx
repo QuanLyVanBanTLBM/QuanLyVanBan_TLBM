@@ -443,6 +443,38 @@ describe('OutboundDocumentPage Component (Phân hệ Văn bản Đi)', () => {
       });
     });
 
+    it.each([
+      ['người tạo được máy chủ cho sửa thì mở form ban hành bản dự thảo', true],
+      ['người không được sửa thì bị chặn', false],
+    ])('?edit khi thiếu change_vanbandi: %s', async (_name, canEditFull) => {
+      const draft = { ...mockOutboundDocuments[0], pham_vi: 'NOI_BO', hien_thi: false, can_edit: canEditFull, can_edit_full: canEditFull };
+      const handleCall = async (url: string) => {
+        if (url.includes('/auth/me/permissions/')) {
+          return { is_superuser: false, permissions: ['view_vanbandi', 'add_vanbandi', 'change_hieu_luc_vanbandi'] };
+        }
+        if (url.includes('/api/documents/years/')) return [2026];
+        if (url.includes('/api/documents/201/')) return { ...draft, attachments: [] };
+        if (url.includes('/api/documents/')) return { count: 1, results: [draft] };
+        return { count: 0, results: [] };
+      };
+      mockedApiClient.mockImplementation(handleCall as unknown as typeof apiClientModule.apiClient);
+      mockedApiClient.get.mockImplementation(handleCall);
+
+      render(
+        <MemoryRouter initialEntries={['/documents/outgoing?edit=201']}>
+          <OutboundDocumentPage />
+        </MemoryRouter>
+      );
+
+      if (canEditFull) {
+        expect(await screen.findByRole('button', { name: /Cập nhật/ })).toBeInTheDocument();
+        expect(screen.queryByText('Bạn không có quyền chỉnh sửa văn bản này.')).not.toBeInTheDocument();
+      } else {
+        expect(await screen.findByText('Bạn không có quyền chỉnh sửa văn bản này.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Cập nhật/ })).not.toBeInTheDocument();
+      }
+    });
+
     it('chặn mở modal Thêm mới khi có query param ?action=create nếu thiếu quyền tạo văn bản', async () => {
       loadWithPermissions(['view_vanbandi']);
       render(

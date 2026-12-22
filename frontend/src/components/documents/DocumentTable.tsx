@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { DocumentItem } from '@app-types/document';
 import { Button } from '@components/common/Button';
 import { formatDate } from '@lib/dateUtils';
+import { isOutboundDraft } from '@lib/outboundDraft';
 import { authService } from '@lib/authService';
 import { useTranslation } from '@i18n/translate';
 import { useIsMobile } from '@hooks/useIsMobile';
@@ -259,7 +260,7 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
     const isOnlyHieuLuc = Boolean(
       !isDocConfidential &&
       canChangeHieuLucPerm &&
-      (doc.can_edit_full === false || !can(isDi ? 'change_vanbandi' : 'change_vanbanden'))
+      !(doc.can_edit_full ?? can(isDi ? 'change_vanbandi' : 'change_vanbanden'))
     );
 
     return {
@@ -394,6 +395,8 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
               documents.map((doc, index) => {
                 const isExpired = doc.hieu_luc === 'HET_HIEU_LUC' || doc.hieu_luc === 'HET_VA_THAY_THE';
                 const isImportant = Boolean(doc.quan_trong);
+                const isDraft = isOutboundDraft(doc);
+                const showDraftStatus = isDraft && !isExpired;
                 const isActiveRow = activeMenuId === doc.id;
                 const isNearBottom = documents.length >= 5 && index >= documents.length - 2 && index >= 3;
                 const { canView, canEdit, canDelete, canViewHistory, isOnlyHieuLuc } = getDocPermissions(doc);
@@ -402,11 +405,14 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                 // Tông màu hàng theo thứ tự ưu tiên:
                 // 1. Văn bản quan trọng -> tông nền đỏ (giữ nguyên cả khi đã hết hiệu lực vì vẫn còn nhãn Hết hiệu lực)
                 // 2. Văn bản không quan trọng nhưng đã hết hiệu lực -> tông nền xám
-                // 3. Mặc định -> nền trắng/surface
+                // 3. Văn bản đi dự thảo, chưa ban hành -> tông nền vàng
+                // 4. Mặc định -> nền trắng/surface
                 const rowHighlightClass = isImportant
                   ? 'bg-rose-50/90 dark:bg-rose-950/35 hover:bg-rose-100/90 dark:hover:bg-rose-900/45 hover:shadow-[0_6px_20px_rgba(225,29,72,0.12)] dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.5)] hover:-translate-y-[1.5px] hover:relative hover:z-20'
                   : isExpired
                   ? 'bg-slate-100/90 dark:bg-slate-800/40 text-muted hover:bg-slate-200/90 hover:shadow-md hover:relative hover:z-20 hover:-translate-y-[1px]'
+                  : isDraft
+                  ? 'bg-amber-50/80 dark:bg-amber-950/25 hover:bg-amber-100/80 dark:hover:bg-amber-900/35 hover:shadow-md hover:relative hover:z-20 hover:-translate-y-[1px]'
                   : 'bg-white dark:bg-surface hover:bg-blue-50/80 dark:hover:bg-slate-800/80 hover:shadow-[0_6px_20px_rgba(37,99,235,0.09)] dark:hover:shadow-[0_6px_20px_rgba(0,0,0,0.5)] hover:-translate-y-[1.5px] hover:relative hover:z-20';
 
                 return (
@@ -581,7 +587,16 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
 
                     {/* 6. Trạng thái Hiệu lực (Badge nâng lên 14px) */}
                     <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                      {doc.hieu_luc === 'CON_HIEU_LUC' && (
+                      {showDraftStatus && (
+                        <span
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 shadow-2xs"
+                          title={t('documents_ui.table.draftTooltip')}
+                        >
+                          <i className="fa-solid fa-pen-ruler text-xs" aria-hidden="true" />
+                          {t('documents_ui.table.statusDraft')}
+                        </span>
+                      )}
+                      {!showDraftStatus && doc.hieu_luc === 'CON_HIEU_LUC' && (
                         <div>
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 shadow-2xs">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -594,7 +609,7 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                           )}
                         </div>
                       )}
-                      {doc.hieu_luc === 'CON_HIEU_LUC_1_PHAN' && (
+                      {!showDraftStatus && doc.hieu_luc === 'CON_HIEU_LUC_1_PHAN' && (
                         <div>
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold bg-purple-500/10 dark:bg-purple-500/20 text-purple-700 dark:text-purple-400 border border-purple-500/30 shadow-2xs">
                             <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
@@ -762,6 +777,8 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
           documents.map((doc, index) => {
             const isExpired = doc.hieu_luc === 'HET_HIEU_LUC' || doc.hieu_luc === 'HET_VA_THAY_THE';
             const isImportant = Boolean(doc.quan_trong);
+            const isDraft = isOutboundDraft(doc);
+            const showDraftStatus = isDraft && !isExpired;
             const { canView, canEdit, canDelete, canViewHistory, isOnlyHieuLuc } = getDocPermissions(doc);
             const isUnread = doc.is_read === false && canView;
 
@@ -778,6 +795,8 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                     ? 'bg-rose-50/90 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800/60'
                     : isExpired
                     ? 'bg-slate-50/90 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/60'
+                    : isDraft
+                    ? 'bg-amber-50/80 dark:bg-amber-950/25 border-amber-200 dark:border-amber-800/60'
                     : 'bg-white dark:bg-surface border-border-subtle'
                 }`}
                 title={canView ? (t('documents_ui.table.clickToView') || 'Bấm vào thẻ để xem chi tiết văn bản') : (t('documents_ui.table.noViewPermission') || 'Bạn không có quyền xem chi tiết văn bản này')}
@@ -836,13 +855,22 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
 
                   {/* Trạng thái hiệu lực */}
                   <div className="shrink-0 text-right">
-                    {doc.hieu_luc === 'CON_HIEU_LUC' && (
+                    {showDraftStatus && (
+                      <span
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30"
+                        title={t('documents_ui.table.draftTooltip')}
+                      >
+                        <i className="fa-solid fa-pen-ruler text-[9px]" aria-hidden="true" />
+                        {t('documents_ui.table.statusDraft')}
+                      </span>
+                    )}
+                    {!showDraftStatus && doc.hieu_luc === 'CON_HIEU_LUC' && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                         {t('documents_ui.table.statusActive') || 'Còn hiệu lực'}
                       </span>
                     )}
-                    {doc.hieu_luc === 'CON_HIEU_LUC_1_PHAN' && (
+                    {!showDraftStatus && doc.hieu_luc === 'CON_HIEU_LUC_1_PHAN' && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/30">
                         <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
                         {t('documents_ui.table.statusPartiallyActive') || 'Hiệu lực 1 phần'}

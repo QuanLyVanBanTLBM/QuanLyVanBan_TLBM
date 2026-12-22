@@ -620,42 +620,38 @@ export const OutboundDocumentPage: React.FC = () => {
           }
         } else if (editParam && !isNaN(Number(editParam))) {
           const editId = Number(editParam);
-          const found = documents.find((d) => d.id === editId);
-          if (found) {
-            const isHanChe = found.pham_vi === 'HAN_CHE';
-            const canEditThis = isAdmin || (isHanChe ? Boolean(found.is_creator) : canEdit);
-            if (canEditThis) {
-              setEditingDoc(found);
-              setIsFormOpen(true);
-            } else {
-              setIsFormOpen(false);
-              updateModalParam({ edit: null });
-              setAlertMsg('Bạn không có quyền chỉnh sửa văn bản này.');
-              setIsAlertOpen(true);
-            }
-          } else if (!canEdit && !isAdmin) {
+          const canEditDocument = (doc: DocumentItem) => (
+            isAdmin || Boolean(doc.can_edit_full) || (doc.pham_vi === 'HAN_CHE' ? Boolean(doc.is_creator) : canEdit)
+          );
+          const denyEdit = () => {
             setIsFormOpen(false);
             updateModalParam({ edit: null });
             setAlertMsg('Bạn không có quyền chỉnh sửa văn bản này.');
             setIsAlertOpen(true);
+          };
+          const found = documents.find((d) => d.id === editId);
+          if (found) {
+            if (canEditDocument(found)) {
+              setEditingDoc(found);
+              setIsFormOpen(true);
+            } else {
+              denyEdit();
+            }
           } else {
+            // Người tạo không có change_vanbandi vẫn sửa được văn bản của mình: để máy chủ trả quyền trên từng văn bản
             apiClient.get<DocumentItem>(`/api/documents/${editId}/?loai=DI`)
               .then(res => {
-                if (!cancelled && res) {
-                  const isHanChe = res.pham_vi === 'HAN_CHE';
-                  const canEditThis = isAdmin || (isHanChe ? Boolean(res.is_creator) : canEdit);
-                  if (canEditThis) {
-                    setEditingDoc(res);
-                    setIsFormOpen(true);
-                  } else {
-                    setIsFormOpen(false);
-                    updateModalParam({ edit: null });
-                    setAlertMsg('Bạn không có quyền chỉnh sửa văn bản này.');
-                    setIsAlertOpen(true);
-                  }
+                if (cancelled || !res) return;
+                if (canEditDocument(res)) {
+                  setEditingDoc(res);
+                  setIsFormOpen(true);
+                } else {
+                  denyEdit();
                 }
               })
-              .catch(() => undefined);
+              .catch(() => {
+                if (!cancelled && !canEdit && !isAdmin) denyEdit();
+              });
           }
         } else if (!actionParam && !editParam) {
           setIsFormOpen(false);

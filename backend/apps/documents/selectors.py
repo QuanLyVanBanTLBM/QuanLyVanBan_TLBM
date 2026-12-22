@@ -4,6 +4,8 @@ Selectors cho Module Văn Bản — Hỗ trợ quy tắc xem văn bản chuẩn 
 Cung cấp cho các phân hệ khác (Dashboard Nhóm 1, Hồ sơ Nhóm 3, Công việc Nhóm 6):
 - van_ban_xem_duoc(user, loai): Trả về QuerySet văn bản mà user được phép xem.
   + NOI_BO: Người có quyền view_* hoặc admin/staff xem được.
+  + Văn bản đi NOI_BO chưa ban hành (hien_thi = FALSE, bản dự thảo): CHỈ người tạo, quản trị viên và người vừa có
+    view_vanbandi vừa có add_vanbandi hoặc change_vanbandi (co_quyen_xem_du_thao_di); người nhận chỉ xem sau ban hành.
   + HAN_CHE: CHỈ người tạo (nguoi_tao), người nhận (nguoi_nhan), hoặc đơn vị nhận (donvinhan) xem được.
     Tuyệt đối không ngoại lệ cho superuser hay quyền view_*.
   + Văn bản đến/đi hết hiệu lực (HET_HIEU_LUC, HET_VA_THAY_THE), cả NOI_BO lẫn HAN_CHE: CHỈ superuser hoặc quyền
@@ -68,12 +70,27 @@ def co_quyen_them_han_che(user, model_name="vanbanden"):
     if is_admin_user(user):
         return True
     return _co_quyen(user, f"add_han_che_{model_name}")
+
+
+def co_quyen_xem_du_thao_di(user):
+    """
+    Quyền xem văn bản đi chưa ban hành (`hien_thi = False`) do người khác tạo: quản trị viên, hoặc người xem được
+    văn bản đi và đồng thời có quyền thêm hoặc sửa văn bản đi (văn thư, người phụ trách ban hành).
+    """
+    if is_admin_user(user) or getattr(user, "is_superuser", False):
+        return True
+    return _co_quyen(user, "view_vanbandi") and (
+        _co_quyen(user, "add_vanbandi") or _co_quyen(user, "change_vanbandi")
+    )
+
+
 def van_ban_xem_duoc(user, loai="DEN"):
     """
     Quy tắc xem văn bản chuẩn:
     - user không tồn tại hoặc is_active = False: trả về none()
     - Quản trị viên (Admin): Có quyền xem toàn bộ văn bản để quản lý, thanh tra chống gian dối.
     - Cán bộ thường đối với NOI_BO: xem được toàn bộ nếu có quyền view_*; không có quyền xem thì chỉ thấy văn bản do mình tạo.
+    - Văn bản đi NOI_BO chưa ban hành (hien_thi = False): xem co_quyen_xem_du_thao_di; người tạo luôn thấy bản của mình.
     - Đối với HAN_CHE: CHỈ cán bộ được chỉ định (nguoi_nhan) hoặc người tạo (nguoi_tao) mới được quyền xem (và chỉ được quyền xem).
     """
     model = get_document_model(loai)
@@ -132,6 +149,9 @@ def van_ban_xem_duoc(user, loai="DEN"):
         # Không có quyền xem view_* (gồm cả tài khoản chưa được gán quyền nào): chỉ xem được văn bản do mình tạo.
         cond_noi_bo = Q(pham_vi=PhamVi.NOI_BO, nguoi_tao=user)
 
+    if model_name == "vanbandi" and not co_quyen_xem_du_thao_di(user):
+        cond_noi_bo &= Q(hien_thi=True) | Q(nguoi_tao=user)
+
     cond_active = Q(hieu_luc__in=[HieuLuc.CON_HIEU_LUC, HieuLuc.CON_HIEU_LUC_1_PHAN])
     if co_quyen_xem_het_hieu_luc(user, model_name):
         cond = cond_noi_bo | cond_han_che | (Q(pham_vi=PhamVi.HAN_CHE) & ~cond_active)
@@ -187,6 +207,8 @@ def la_nguoi_xem_duoc(user, van_ban):
         return True
     if (getattr(van_ban, "nguoi_tao_id", None) == user.pk) or (getattr(van_ban, "nguoi_tao", None) == user):
         return True
+    if model_name == "vanbandi" and not getattr(van_ban, "hien_thi", True):
+        return co_quyen_xem_du_thao_di(user)
     if hasattr(van_ban, "nguoi_nhan") and van_ban.nguoi_nhan.filter(pk=user.pk).exists():
         return True
 

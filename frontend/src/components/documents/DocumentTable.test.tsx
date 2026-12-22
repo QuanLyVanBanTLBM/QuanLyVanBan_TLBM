@@ -62,6 +62,21 @@ describe('DocumentTable Component', () => {
     },
   ];
 
+  it('văn bản đi chưa ban hành hiện nhãn Dự thảo thay cho Còn hiệu lực, ban hành xong trở lại bình thường', () => {
+    const draft: DocumentItem = { ...mockDocuments[0], id: 9, loai: 'DI', so_hieu: 'DT-9', hien_thi: false };
+    const table = (doc: DocumentItem) => (
+      <DocumentTable documents={[doc]} totalCount={1} page={1} pageSize={10} loai="DI"
+        onPageChange={vi.fn()} onViewDetail={vi.fn()} onViewHistory={vi.fn()} />
+    );
+    const { rerender } = render(table(draft));
+    expect(screen.getAllByText('Dự thảo').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Còn hiệu lực')).not.toBeInTheDocument();
+
+    rerender(table({ ...draft, hien_thi: true }));
+    expect(screen.queryByText('Dự thảo')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Còn hiệu lực').length).toBeGreaterThan(0);
+  });
+
   it('renders document rows and headers correctly', () => {
     render(
       <DocumentTable
@@ -526,6 +541,21 @@ describe('DocumentTable Component', () => {
     fireEvent.click(menuBtn);
 
     expect(screen.getByText('Chỉnh sửa')).toBeInTheDocument();
+  });
+
+  it('người tạo sửa được toàn bộ bản dự thảo thì menu ghi "Chỉnh sửa", dù chỉ có quyền đổi hiệu lực', () => {
+    permissionState.permissions = ['change_hieu_luc_vanbandi'];
+    const draft: DocumentItem = {
+      ...mockDocuments[0], loai: 'DI', pham_vi: 'NOI_BO', hien_thi: false,
+      can_edit: true, can_edit_full: true, can_change_hieu_luc: true,
+    };
+    render(
+      <DocumentTable documents={[draft]} totalCount={1} page={1} pageSize={10} loai="DI"
+        onPageChange={vi.fn()} onViewDetail={vi.fn()} onEdit={vi.fn()} onViewHistory={vi.fn()} />
+    );
+    fireEvent.click(screen.getByTitle('Tác vụ'));
+    expect(screen.getByText('Chỉnh sửa')).toBeInTheDocument();
+    expect(screen.queryByText('Đổi hiệu lực')).not.toBeInTheDocument();
   });
 
   it('renders "Đổi hiệu lực" for outbound expired document with change_hieu_luc_vanbandi', () => {

@@ -96,13 +96,15 @@ class VanBanHetHieuLucTest(TestCase):
                 self.assertEqual(self.visible(user, loai, replaced), expected, (user.username, loai))
                 self.assertEqual(la_nguoi_xem_duoc(user, replaced), expected, (user.username, loai))
 
-    def test_hidden_documents_keep_view_permission_rule(self):
+    def test_hidden_documents_follow_kind_rule(self):
+        """Văn bản đến ẩn: theo quyền xem. Văn bản đi ẩn (dự thảo): người chỉ có quyền xem không thấy."""
         for loai, model in (("DEN", VanBanDen), ("DI", VanBanDi)):
             common = {"nam": 2026, "trich_yeu": "Ẩn", "nguoi_tao": self.creator, "pham_vi": PhamVi.NOI_BO, "hien_thi": False}
             hidden_active = model.objects.create(so_thu_tu=4, so_hieu=f"4/{loai}-AN", hieu_luc=HieuLuc.CON_HIEU_LUC, **common)
             hidden_expired = model.objects.create(so_thu_tu=5, so_hieu=f"5/{loai}-AN", hieu_luc=HieuLuc.HET_HIEU_LUC, **common)
             cases = (
-                (self.specialist, hidden_active, True),
+                (self.specialist, hidden_active, loai == "DEN"),
+                (self.clerk, hidden_active, True),
                 (self.specialist, hidden_expired, False),
                 (self.clerk, hidden_expired, True),
                 (self.no_group, hidden_active, False),
