@@ -29,6 +29,7 @@ from ..models import (
     SigningNotification,
     SigningRequestStepSigner,
     SigningRightLock,
+    SigningTransfer,
 )
 from ..tich_hop.to_chuc import ten_hien_thi
 from . import quyen_ky
@@ -42,6 +43,7 @@ TEN_LOAI = {
     "TU_CHOI": "Không đồng ý ban hành",
     "YEU_CAU_SUA": "Trả lại để sửa",
     "HUY": "Hồ sơ đã hủy",
+    "CHUYEN_DON_VI": "Hồ sơ chuyển đến đơn vị phòng ban",
     "TIN_NHAN": "Tin nhắn trao đổi",
     "NHAC_HAN": "Sắp đến hạn ký",
     "QUA_HAN": "Quá hạn ký",
@@ -163,6 +165,13 @@ def tin_nhan(tin, nguoi_nhan):
         _tao(tin.yeu_cau_sua.luot_trinh.trinh_ky, nguoi_nhan, "TIN_NHAN", f"TIN_NHAN:{tin.pk}:{nguoi_nhan.pk}")
 
 
+def chuyen_don_vi(chuyen, nguoi_nhan):
+    """Hồ sơ được chuyển đến đơn vị phòng ban: báo người tiếp nhận của đơn vị (#901)."""
+    for nguoi in nguoi_nhan:
+        if nguoi.pk != chuyen.nguoi_chuyen_id:
+            _tao(chuyen.trinh_ky, nguoi, "CHUYEN_DON_VI", f"CHUYEN_DON_VI:{chuyen.pk}:{nguoi.pk}")
+
+
 NHAC_TRUOC_HAN = timedelta(hours=24)
 
 
@@ -214,6 +223,11 @@ def thao_tac(tb):
                    .select_related("nguoi_viet").order_by("-created_at", "-pk").first())
         return (ten_hien_thi(tin.nguoi_viet) if tin else ""), (tin.noi_dung if tin else "")
 
+    if tb.loai_thong_bao == "CHUYEN_DON_VI":
+        chuyen = SigningTransfer.objects.filter(
+            pk=int(tb.khoa_chong_gui_trung.split(":")[1])).select_related("nguoi_chuyen").first()
+        return (ten_hien_thi(chuyen.nguoi_chuyen), chuyen.ghi_chu) if chuyen else ("", "")
+
     hanh_dong = HANH_DONG_CUA_LOAI.get(tb.loai_thong_bao)
     if not hanh_dong:
         return "", ""
@@ -263,7 +277,7 @@ def noi_dung(tb):
     nguoi_thao_tac, ly_do = thao_tac(tb)
     han = han_xu_ly(tb)
     nhan_nguoi = "Người gửi" if tb.loai_thong_bao == "TIN_NHAN" else "Người thực hiện"
-    nhan_ly_do = "Nội dung" if tb.loai_thong_bao == "TIN_NHAN" else "Lý do"
+    nhan_ly_do = {"TIN_NHAN": "Nội dung", "CHUYEN_DON_VI": "Ghi chú"}.get(tb.loai_thong_bao, "Lý do")
     chi_tiet = (f"{nhan_nguoi}: {nguoi_thao_tac}.\n" if nguoi_thao_tac else "") + \
         (f"{nhan_ly_do}: {ly_do}\n" if ly_do else "") + \
         (f"Hạn xử lý: {dinh_dang_ngay(han)}.\n" if han else "")

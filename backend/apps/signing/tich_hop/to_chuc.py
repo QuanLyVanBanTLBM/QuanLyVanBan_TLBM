@@ -19,7 +19,7 @@ from django.contrib.auth import get_user_model
 from organizations.models import DonVi
 
 from .. import enums
-from ..permissions import QUAN_LY_QUY_TRINH, co_quyen
+from ..permissions import QUAN_LY_QUY_TRINH, TAO_TRINH_KY, co_quyen
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +141,30 @@ MA_NHOM_LANH_DAO_DON_VI = "TP"
 
 def don_vi_cua(nguoi_dung):
     return getattr(nguoi_dung, "don_vi_id", None)
+
+
+def ids_don_vi_cua(nguoi_dung):
+    """Tập id đơn vị phòng ban của người dùng: đơn vị chính và các đơn vị kiêm nhiệm."""
+    ids = {don_vi_cua(nguoi_dung)}
+    if any(f.name == "assignments" for f in type(nguoi_dung)._meta.get_fields()):
+        ids.update(nguoi_dung.assignments.values_list("don_vi_id", flat=True))
+    return ids - {None}
+
+
+def nguoi_nhan_chuyen_don_vi(don_vi_id):
+    """
+    Người được báo khi hồ sơ chuyển đến đơn vị: lãnh đạo đơn vị có quyền tạo hồ sơ; đơn vị chưa có lãnh đạo như vậy
+    thì mọi người trong đơn vị (chính hoặc kiêm nhiệm) có quyền tạo hồ sơ.
+    """
+    from django.db.models import Q
+
+    User = get_user_model()
+    dieu_kien = Q(don_vi_id=don_vi_id)
+    if any(f.name == "assignments" for f in User._meta.get_fields()):
+        dieu_kien |= Q(assignments__don_vi_id=don_vi_id)
+    ds = [u for u in User.objects.filter(is_active=True).filter(dieu_kien).distinct().order_by("pk")
+          if co_quyen(u, TAO_TRINH_KY)]
+    return [u for u in ds if MA_NHOM_LANH_DAO_DON_VI in (ma_nhom_cua(u) or ())] or ds
 
 
 def danh_sach_ban():

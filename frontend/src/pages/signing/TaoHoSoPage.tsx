@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card } from '@components/common';
+import ChonDonViPhoiHop from '@components/signing/ChonDonViPhoiHop';
 import { DangTai, HopThoai, LoiTai, OChonTep, ThongBao, TruongNhap } from '@components/signing/ChungUI';
 import ThanhTienTrinh from '@components/signing/ThanhTienTrinh';
 import XemPdf, { type KhungHienThi } from '@components/signing/XemPdf';
@@ -43,6 +44,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
   const [trichYeu, setTrichYeu] = useState('');
   const [canhBaoTrichYeu, setCanhBaoTrichYeu] = useState('');
   const [banId, setBanId] = useState('');
+  const [phoiHop, setPhoiHop] = useState<number[]>([]);
   const [qtId, setQtId] = useState('');
   const [ghiChu, setGhiChu] = useState('');
   const [tep, setTep] = useState<File | null>(null);
@@ -183,6 +185,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
         if (tep) form.append('tep', tep);
       }
       form.append('don_vi', banId);
+      phoiHop.filter((d) => String(d) !== banId).forEach((d) => form.append('don_vi_phoi_hop', String(d)));
       form.append('quy_trinh', qtId);
       if (ghiChu) form.append('ghi_chu', ghiChu);
       tepThamKhao.forEach((f) => form.append('tai_lieu_tham_khao', f));
@@ -318,6 +321,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
               ))}
             </select>
           </TruongNhap>
+          <ChonDonViPhoiHop dsDonVi={dsBan.duLieu || []} donViChinh={banId} chon={phoiHop} onDoi={setPhoiHop} />
           <TruongNhap nhan={t('tao.quyTrinh')} batBuoc ghiChu={t('tao.quyTrinhGhiChu')} loi={loiQuyTrinh}>
             <select className={LOP_O_NHAP} value={qtId} onChange={(e) => {
               setThongBao('');

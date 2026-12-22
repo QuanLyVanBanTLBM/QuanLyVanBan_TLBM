@@ -110,6 +110,14 @@ export const signingApi = {
   /** Tạo bản ghi Văn bản đi dự thảo (`hien_thi=False`) từ hồ sơ đã ký xong kèm PDF hoàn tất. */
   chuyenVanBanDiDuThao: (id: number, body: ChuyenVanBanDiDuThaoInput) =>
     apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/chuyen-van-ban-di-du-thao/`, body),
+  /** Chuyển hồ sơ đã ký xong sang đơn vị phòng ban khác; đơn vị nhận tiếp nhận thì sinh phiên bản kế tiếp (#901). */
+  chuyenDonVi: (id: number, body: { don_vi_nhan: number; ghi_chu: string }) =>
+    apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/chuyen-don-vi/`, body),
+  thuHoiChuyenDonVi: (id: number) =>
+    apiClient.delete<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/chuyen-don-vi/`),
+  /** Trả hồ sơ nháp mới của đơn vị nhận. */
+  tiepNhanChuyenDonVi: (id: number, quy_trinh: number) =>
+    apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/tiep-nhan/`, { quy_trinh }),
   /** Sửa hồ sơ nháp: hạn chót, ghi chú, số hiệu/trích yếu nhập tay, thay tệp (multipart). */
   suaNhap: (id: number, form: FormData) =>
     apiClient<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/`, { method: 'PATCH', body: form }),

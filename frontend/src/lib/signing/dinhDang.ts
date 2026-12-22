@@ -136,7 +136,8 @@ export function chiTietNhatKy(e: NhatKy, t: HamDich): string {
     const phienBan = e.chi_tiet.match(/^Thay bằng phiên bản (\d+)$/)?.[1];
     return phienBan ? t('chiTiet.quyTrinhThayThe', { so: Number(phienBan) }) : '';
   }
-  return ['KY', 'TU_CHOI', 'YEU_CAU_SUA', 'HUY_TRINH_KY', 'THAY_NGUOI_KY'].includes(e.hanh_dong)
+  return ['KY', 'TU_CHOI', 'YEU_CAU_SUA', 'HUY_TRINH_KY', 'THAY_NGUOI_KY', 'CHUYEN_DON_VI',
+    'THU_HOI_CHUYEN_DON_VI', 'TIEP_NHAN_CHUYEN_DON_VI'].includes(e.hanh_dong)
     ? e.chi_tiet
     : '';
 }
