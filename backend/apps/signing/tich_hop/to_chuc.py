@@ -148,6 +148,11 @@ def danh_sach_ban():
     return list(DonVi.objects.filter(is_public=True).select_related("khoi").order_by("stt_uu_tien", "pk"))
 
 
+def don_vi_theo_ids(ids):
+    """Đơn vị theo id kèm khối, gồm cả đơn vị không công khai."""
+    return list(DonVi.objects.filter(pk__in=ids).select_related("khoi").order_by("pk")) if ids else []
+
+
 # ── Ảnh chữ ký cá nhân (plan mục 3.4; #80 mục D; #424; #459) ───────────────────
 # Nguồn đọc duy nhất của Trình ký. Thứ tự ưu tiên: trường `anh_chu_ky` của hồ sơ cá nhân Nhóm 7 (ImageField hoặc
 # FileField, PNG nền trong suốt, tối đa 2 MB; chưa có thì bỏ qua), rồi ảnh trong `signing_user_signature` của Nhóm 5.
