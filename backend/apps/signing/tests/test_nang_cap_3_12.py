@@ -183,6 +183,47 @@ class NangCap3Den12Tests(TestCase):
         xac_minh = bang_chung_service.xac_minh(manifest)
         self.assertTrue(xac_minh["hop_le"])
 
+    def test_muc_3_chuc_vu_trong_mot_ban_chi_can_mot_nguoi_ky(self):
+        """Mục 3: Chọn tất cả theo chức vụ trong một Ban → chỉ người của Ban đó được ký, một người ký là đủ."""
+        bgd_3 = self._tao_user("bgd_3", self.ban_nhan_su, self.cv_giam_doc)
+        cap_quyen(bgd_3, "view_trinhky", "sign_trinhky")
+        qt = process_service.tao_quy_trinh(
+            self.quan_tri,
+            ma_quy_trinh="QT-CHUC-VU-BAN",
+            ten_quy_trinh="Duyệt theo chức vụ trong Ban",
+            pham_vi=enums.PhamViQuyTrinh.CONG_TY,
+            cap_ky=[
+                {
+                    "cap_ky": 1,
+                    "thu_tu": 1,
+                    "ten_cap_ky": "Giám đốc",
+                    "don_vi_id": self.ban_nhan_su.pk,
+                    "nguoi_ky": [
+                        {
+                            "chuc_vu_id": self.cv_giam_doc.pk,
+                            "pham_vi_chuc_vu": enums.PhamViChucVu.DON_VI_CO_DINH,
+                            "thu_tu": 1,
+                        }
+                    ],
+                }
+            ],
+        )
+        process_service.kich_hoat(qt, self.quan_tri)
+        yeu_cau = trinh_ky_service.tao_nhap(
+            self.nguoi_trinh, quy_trinh=qt, tep=tep_pdf(), trich_yeu_van_ban="Tờ trình", don_vi=self.ban_cntt,
+        )
+        trinh_ky_service.gui(yeu_cau, self.nguoi_trinh, khoa_chong_trung="gui-cv-ban")
+        duoc_ky = set(
+            SigningRequestStepSigner.objects.filter(buoc_ky__luot_trinh__trinh_ky=yeu_cau)
+            .values_list("nguoi_ky_id", flat=True)
+        )
+        self.assertEqual(duoc_ky, {self.ky_nhom_2.pk, bgd_3.pk})
+        hanh_dong_service.ky(
+            yeu_cau, self.ky_nhom_2, hash_tai_lieu=HASH, pin=PIN_MAU, khoa_chong_trung="ky-cv-ban",
+        )
+        yeu_cau.refresh_from_db()
+        self.assertEqual(yeu_cau.trang_thai, enums.TrangThaiYeuCau.HOAN_THANH)
+
     def test_muc_4_ho_so_qua_han_van_gui_va_ky_duoc(self):
         """Mục 4: Hồ sơ đã quá hạn chót vẫn gửi và ký duyệt bình thường, ghi nhận ky_tre_han=True."""
         qt = process_service.tao_quy_trinh(

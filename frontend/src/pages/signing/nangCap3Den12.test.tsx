@@ -158,9 +158,8 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
 
     // Nút Chọn tất cả (2)
     fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả (2)' }));
-    const dsDaChon = within(await screen.findByRole('list', { name: 'Người ký đã chọn' }));
-    expect(dsDaChon.getByText('Lê Văn Minh')).toBeInTheDocument();
-    expect(dsDaChon.getByText('Hoàng Đức Nam')).toBeInTheDocument();
+    expect(screen.getByText(/Đã chọn tất cả người thuộc “Trưởng phòng”.*một người ký là đủ/)).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Người ký đã chọn' })).not.toBeInTheDocument();
 
     // Chuyển sang Theo nhóm quyền và lưu không chọn người cụ thể
     fireEvent.click(screen.getByRole('button', { name: 'Theo nhóm quyền' }));
@@ -179,6 +178,47 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
           nguoi_ky: [expect.objectContaining({ nhom_quyen_id: 11 })],
         }),
       ],
+    });
+  });
+
+  it('Chọn tất cả theo chức vụ trong một Ban lưu theo chức vụ và Ban, không lưu từng người', async () => {
+    api.taoQuyTrinh.mockResolvedValue({} as QuyTrinh);
+    api.danhSachBan.mockResolvedValue([{ id: 1, ten: 'Ban CNTT' }, { id: 2, ten: 'Ban Nhân sự' }]);
+    api.canBoTheoChucVu.mockImplementation(async (_cv: number, dv?: number | null) => {
+      const ds = [
+        { id: 31, ten: 'Lê Văn Minh', username: 'tp1', chuc_vu_id: 5, chuc_vu: 'Trưởng phòng', don_vi_id: 1, don_vi: 'Ban CNTT' },
+        { id: 32, ten: 'Hoàng Đức Nam', username: 'tp2', chuc_vu_id: 5, chuc_vu: 'Trưởng phòng', don_vi_id: 2, don_vi: 'Ban Nhân sự' },
+      ].filter((u) => !dv || u.don_vi_id === dv);
+      return { count: ds.length, results: ds };
+    });
+    boc(<QuyTrinhPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Tạo quy trình/ }));
+    fireEvent.change(screen.getByLabelText(/Mã tra cứu/), { target: { value: 'QT-BAN' } });
+    fireEvent.change(screen.getByLabelText(/Tên quy trình/), { target: { value: 'Quy trình theo Ban' } });
+    const chonChucVu = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
+    await waitFor(() => expect(within(chonChucVu).getByRole('option', { name: 'Trưởng phòng' })).toBeInTheDocument());
+    // Chưa chọn chức vụ thì không có nút Chọn tất cả (tránh chọn cả danh bạ)
+    expect(screen.queryByRole('button', { name: /^Chọn tất cả/ })).not.toBeInTheDocument();
+    fireEvent.change(chonChucVu, { target: { value: 'Trưởng phòng' } });
+
+    // Chọn hai người cụ thể: nhắc rằng từng người đều phải ký
+    const oTim = screen.getByRole('textbox', { name: 'Thêm người ký' });
+    fireEvent.focus(oTim);
+    fireEvent.click(await screen.findByRole('button', { name: /Lê Văn Minh/ }));
+    fireEvent.focus(oTim);
+    fireEvent.click(await screen.findByRole('button', { name: /Hoàng Đức Nam/ }));
+    expect(screen.getByText(/Từng người được chọn đều phải ký/)).toBeInTheDocument();
+
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Ban của cấp ký 1' }), { target: { value: '2' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Chọn tất cả (1)' }));
+    expect(screen.getByText(/Đã chọn tất cả người thuộc “Trưởng phòng · Ban Nhân sự”/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(api.taoQuyTrinh).toHaveBeenCalledTimes(1));
+    expect(api.taoQuyTrinh.mock.calls[0][0]).toMatchObject({
+      cap_ky: [expect.objectContaining({
+        don_vi_id: 2,
+        nguoi_ky: [{ chuc_vu_id: 5, pham_vi_chuc_vu: 'DON_VI_CO_DINH', thu_tu: 1, vai_tro_ky: 'KY_CHINH' }],
+      })],
     });
   });
 
