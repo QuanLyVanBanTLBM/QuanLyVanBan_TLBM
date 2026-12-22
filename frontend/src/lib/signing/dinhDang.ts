@@ -51,6 +51,21 @@ export function tenBangChungTaiVe(hoSoId: number): string {
 /** Giới hạn độ dài nhập tay, khớp serializer backend (`serializers.py`). */
 export const GIOI_HAN = { trichYeu: 1000, ghiChu: 2000, lyDo: 2000, tinNhan: 2000, tenQuyTrinh: 255, maQuyTrinh: 50, soGio: 24 * 365, soNgay: 365 } as const;
 export const TEP_TOI_DA_BYTE = 20 * 1024 * 1024;
+
+/** Lưu blob đã tải (có xác thực) xuống máy với tên tệp cho trước. */
+export function luuTep(blob: Blob, ten: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = ten;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function dinhDangDungLuong(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 export const MA_QUY_TRINH_HOP_LE = /^[A-Za-z0-9_.-]+$/;
 
 /** Kiểm tệp PDF trước khi gửi: trả khóa i18n của lỗi (không gửi request khi sai), hoặc null khi hợp lệ. */

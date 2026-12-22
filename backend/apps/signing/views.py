@@ -22,11 +22,13 @@ from .errors import ConflictError, SigningAPIView, SigningError
 from .models import (
     SigningAttempt,
     SigningComment,
+    SigningCommentFile,
     SigningNotification,
     SigningProcess,
     SigningReferenceFile,
     SigningRequest,
     SigningRequestStep,
+    SigningRequestStepSigner,
     SigningPinCredential,
     SigningRightLock,
     SigningSignature,
@@ -37,7 +39,7 @@ from .permissions import (
     XEM_TRINH_KY, co_quyen, yeu_cau_quyen,
 )
 from .serializers import (
-    BatLaiQuyenKySerializer, BinhLuanHoSoSerializer, CauHinhOtpKySerializer, ChuyenVanBanDiDuThaoSerializer,
+    BatLaiQuyenKySerializer, BinhLuanHoSoSerializer, BinhLuanInputSerializer, CauHinhOtpKySerializer, ChuyenVanBanDiDuThaoSerializer,
     GiaiQuyetSerializer,
     GuiTrinhKySerializer, HuyTrinhKySerializer,
     KhoaQuyenKySerializer, KySerializer, LienKetVanBanDiSerializer, PinOtpHuySerializer, PinOtpYeuCauSerializer,
@@ -48,6 +50,7 @@ from .serializers import (
     YeuCauSuaThreadSerializer,
 )
 from .services import bang_chung as bang_chung_service
+from .services import binh_luan as binh_luan_service
 from .services import hanh_dong_ky as hanh_dong_service
 from .services import otp_ky
 from .services import pin as pin_service
@@ -323,7 +326,8 @@ def _doc_so_nguyen(gia_tri, ten):
 
 
 def _loc_ho_so(queryset, tham_so):
-    """Lọc trạng thái, quy trình/đơn vị áp dụng (ID), từ khóa (văn bản, quy trình, ghi chú, mã hồ sơ) và ngày tạo."""
+    """Lọc trạng thái, quy trình/đơn vị áp dụng (ID), từ khóa và ngày tạo. Từ khóa tìm trong văn bản, quy trình,
+    ghi chú, mã hồ sơ, đơn vị phòng ban, người trình, người ký và tên tệp tham khảo."""
     if tham_so.get("trang_thai"):
         queryset = queryset.filter(trang_thai=tham_so["trang_thai"].replace("\x00", ""))
     if tham_so.get("nhanh"):
@@ -341,8 +345,13 @@ def _loc_ho_so(queryset, tham_so):
         queryset = queryset.filter(don_vi_id=_doc_so_nguyen(tham_so["don_vi"], "don_vi"))
     tu_khoa = tu_khoa_tim_kiem(tham_so.get("q"))
     if tu_khoa:
-        cot = ("quy_trinh__ten_quy_trinh", "quy_trinh__ma_quy_trinh", "ghi_chu", "so_hieu_van_ban", "trich_yeu_van_ban")
+        cot = ("quy_trinh__ten_quy_trinh", "quy_trinh__ma_quy_trinh", "ghi_chu", "so_hieu_van_ban", "trich_yeu_van_ban",
+               "don_vi__ten", "create_by__ho_ten")
         dieu_kien = Q(van_ban_id__in=id_van_ban_khop(tu_khoa)) | tim_kiem.khop_khong_dau(tu_khoa, *cot)
+        dieu_kien |= Q(pk__in=tim_kiem.loc_khong_dau(
+            SigningRequestStepSigner.objects.all(), tu_khoa, "ten_nguoi_ky").values("buoc_ky__luot_trinh__trinh_ky"))
+        dieu_kien |= Q(pk__in=tim_kiem.loc_khong_dau(
+            SigningReferenceFile.objects.all(), tu_khoa, "ten_tep").values("trinh_ky"))
         ma_ho_so = tu_khoa.lstrip("#")
         if (ma_ho_so.isascii() and ma_ho_so.isdigit() and len(ma_ho_so) <= BIGINT_SO_CHU_SO
                 and int(ma_ho_so) <= BIGINT_TOI_DA):
@@ -444,33 +453,50 @@ class TrinhKyChuyenVanBanDiDuThaoView(SigningAPIView):
 class BinhLuanHoSoView(SigningAPIView):
     """GET/POST /trinh-ky/<pk>/binh-luan/: chat trao đổi trong hồ sơ (chung cho chi tiết và danh sách)."""
 
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
     def get(self, request, pk):
         ho_so = _ho_so_xem_duoc(request, pk)
         User = get_user_model()
         lien_quan = [f"nguoi_gui__{f}" for f in ("chuc_vu",) if any(x.name == f for x in User._meta.get_fields())]
-        ds = SigningComment.objects.filter(trinh_ky=ho_so).select_related("nguoi_gui", *lien_quan).order_by("created_at", "id")
+        ds = (SigningComment.objects.filter(trinh_ky=ho_so).select_related("nguoi_gui", *lien_quan)
+              .prefetch_related("tep_dinh_kem_set").order_by("created_at", "id"))
         return Response(BinhLuanHoSoSerializer(ds, many=True).data)
 
     def post(self, request, pk):
         ho_so = _ho_so_xem_duoc(request, pk)
-        noi_dung_goc = request.data.get("noi_dung", "")
-        if isinstance(noi_dung_goc, str) and not noi_dung_goc.strip():
-            raise SigningError(
-                code="thieu_noi_dung",
-                detail="Tin nhắn không được trống.",
-                fields={"noi_dung": ["Tin nhắn không được trống."]},
-            )
-        data = TinNhanInputSerializer(data=request.data)
+        data = BinhLuanInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        noi_dung = data.validated_data["noi_dung"].strip()
-        if not noi_dung:
-            raise SigningError(
-                code="thieu_noi_dung",
-                detail="Tin nhắn không được trống.",
-                fields={"noi_dung": ["Tin nhắn không được trống."]},
-            )
-        bl = SigningComment.objects.create(trinh_ky=ho_so, nguoi_gui=request.user, noi_dung=noi_dung)
+        bl = binh_luan_service.gui_binh_luan(
+            ho_so, request.user, danh_sach_tep=request.FILES.getlist("tep"), **data.validated_data,
+        )
         return Response(BinhLuanHoSoSerializer(bl).data, status=status.HTTP_201_CREATED)
+
+
+def _tra_tep_dinh_kem(ban_ghi):
+    """Trả tệp đã lưu của một bản ghi đính kèm (`ten_tep`, `vi_tri_luu_tep`) dưới dạng tải xuống."""
+    try:
+        data = get_storage().read_bytes(ban_ghi.vi_tri_luu_tep)
+    except StorageError as exc:
+        raise SigningError(
+            code="khong_doc_duoc_tep",
+            detail=str(exc),
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    # Luôn ép application/octet-stream khi tải xuống đính kèm để chặn trình duyệt thực thi nội dung nguy hiểm (XSS).
+    response = HttpResponse(data, content_type="application/octet-stream")
+    response["Content-Disposition"] = f"attachment; filename*=UTF-8''{quote(ban_ghi.ten_tep)}"
+    response["Cache-Control"] = "private, no-cache"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+class TepBinhLuanView(SigningAPIView):
+    """GET /trinh-ky/<pk>/binh-luan/tep/<tep_id>/: tải tệp đính kèm trong trao đổi (người xem được hồ sơ)."""
+
+    def get(self, request, pk, tep_id):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        return _tra_tep_dinh_kem(get_object_or_404(SigningCommentFile, binh_luan__trinh_ky=ho_so, pk=tep_id))
 
 
 class TaiLieuThamKhaoListCreateView(SigningAPIView):
@@ -496,25 +522,8 @@ class TaiLieuThamKhaoDetailView(SigningAPIView):
     """GET/DELETE /trinh-ky/<pk>/tham-khao/<tep_id>/: tải xuống hoặc xóa tài liệu tham khảo."""
 
     def get(self, request, pk, tep_id):
-        from .storage import StorageError, get_storage
-
         ho_so = _ho_so_xem_duoc(request, pk)
-        ban_ghi = get_object_or_404(SigningReferenceFile, trinh_ky=ho_so, pk=tep_id)
-        try:
-            data = get_storage().read_bytes(ban_ghi.vi_tri_luu_tep)
-        except StorageError as exc:
-            raise SigningError(
-                code="khong_doc_duoc_tep",
-                detail=str(exc),
-                status_code=status.HTTP_404_NOT_FOUND,
-            )
-        # Luôn ép application/octet-stream khi tải xuống đính kèm để chặn trình duyệt thực thi nội dung nguy hiểm (XSS).
-        response = HttpResponse(data, content_type="application/octet-stream")
-        ten_ma_hoa = quote(ban_ghi.ten_tep)
-        response["Content-Disposition"] = f"attachment; filename*=UTF-8''{ten_ma_hoa}"
-        response["Cache-Control"] = "private, no-cache"
-        response["X-Content-Type-Options"] = "nosniff"
-        return response
+        return _tra_tep_dinh_kem(get_object_or_404(SigningReferenceFile, trinh_ky=ho_so, pk=tep_id))
 
     def delete(self, request, pk, tep_id):
         ho_so = _ho_so_xem_duoc(request, pk)

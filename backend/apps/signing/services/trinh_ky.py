@@ -10,6 +10,7 @@ import io
 import os
 import re
 from datetime import timedelta
+from functools import partial
 
 from django.db import connection, transaction
 from django.db.models import Q
@@ -165,22 +166,23 @@ def _duoi_tep_an_toan(ten_tep):
 def _chuan_bi_tep_tham_khao(tep):
     """Kiểm tra định dạng/dung lượng và đọc bytes trước khi ghi ra ổ đĩa để tránh tệp rác khi rollback."""
     if tep is None or getattr(tep, "size", 0) <= 0:
-        raise _loi("tep_rong", "Tệp tài liệu tham khảo không được rỗng.", tai_lieu_tham_khao=["Tệp rỗng."])
+        raise _loi("tep_rong", "Tệp đính kèm không được rỗng.", tai_lieu_tham_khao=["Tệp rỗng."])
     if tep.size > TEP_TOI_DA:
-        raise _loi("tep_qua_lon", "Tệp tài liệu tham khảo vượt quá 20 MB.", tai_lieu_tham_khao=["Tối đa 20 MB."])
+        raise _loi("tep_qua_lon", "Tệp đính kèm vượt quá 20 MB.", tai_lieu_tham_khao=["Tối đa 20 MB."])
     ten_tep = _chuan_hoa_ten_tep(getattr(tep, "name", ""))
     duoi = _duoi_tep_an_toan(ten_tep)
     data = tep.read()
     if not data:
-        raise _loi("tep_rong", "Tệp tài liệu tham khảo không được rỗng.", tai_lieu_tham_khao=["Tệp rỗng."])
+        raise _loi("tep_rong", "Tệp đính kèm không được rỗng.", tai_lieu_tham_khao=["Tệp rỗng."])
     if len(data) > TEP_TOI_DA:
-        raise _loi("tep_qua_lon", "Tệp tài liệu tham khảo vượt quá 20 MB.", tai_lieu_tham_khao=["Tối đa 20 MB."])
+        raise _loi("tep_qua_lon", "Tệp đính kèm vượt quá 20 MB.", tai_lieu_tham_khao=["Tối đa 20 MB."])
     loai_noi_dung = (getattr(tep, "content_type", "") or "application/octet-stream").replace("\x00", "")[:150]
     return ten_tep, duoi, data, loai_noi_dung
 
 
-def _ghi_nhieu_tep_tham_khao(yeu_cau, nguoi, danh_sach_tep):
-    """Kiểm tra toàn bộ lô tệp trước khi ghi đĩa; nếu phát sinh lỗi giữa chừng thì dọn tệp đã ghi."""
+def ghi_nhieu_tep(danh_sach_tep, thu_muc, tao_ban_ghi):
+    """Kiểm tra toàn bộ lô tệp trước khi ghi đĩa; nếu phát sinh lỗi giữa chừng thì dọn tệp đã ghi.
+    `tao_ban_ghi(**thuoc_tinh_tep)` tạo bản ghi cho từng tệp; gọi trong transaction."""
     da_kiem = [_chuan_bi_tep_tham_khao(tep) for tep in danh_sach_tep]
     storage = get_storage()
     da_luu_vi_tri = []
@@ -188,19 +190,17 @@ def _ghi_nhieu_tep_tham_khao(yeu_cau, nguoi, danh_sach_tep):
     try:
         for ten_tep, duoi, data, loai_noi_dung in da_kiem:
             try:
-                meta = storage.save_bytes(data, THU_MUC_THAM_KHAO, duoi)
+                meta = storage.save_bytes(data, thu_muc, duoi)
             except StorageError as exc:
                 raise _loi("khong_luu_duoc_tep", str(exc), status.HTTP_503_SERVICE_UNAVAILABLE)
             da_luu_vi_tri.append(meta.vi_tri_luu_tep)
             ket_qua.append(
-                SigningReferenceFile.objects.create(
-                    trinh_ky=yeu_cau,
+                tao_ban_ghi(
                     ten_tep=ten_tep,
                     vi_tri_luu_tep=meta.vi_tri_luu_tep,
                     loai_noi_dung=loai_noi_dung,
                     kich_thuoc=len(data),
                     ma_bam=crypto.sha256_hex(data),
-                    nguoi_tai_len=nguoi,
                 )
             )
     except Exception:
@@ -211,6 +211,13 @@ def _ghi_nhieu_tep_tham_khao(yeu_cau, nguoi, danh_sach_tep):
                 pass
         raise
     return ket_qua
+
+
+def _ghi_nhieu_tep_tham_khao(yeu_cau, nguoi, danh_sach_tep):
+    return ghi_nhieu_tep(
+        danh_sach_tep, THU_MUC_THAM_KHAO,
+        partial(SigningReferenceFile.objects.create, trinh_ky=yeu_cau, nguoi_tai_len=nguoi),
+    )
 
 
 @transaction.atomic

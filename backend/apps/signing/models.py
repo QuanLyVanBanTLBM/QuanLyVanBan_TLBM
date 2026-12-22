@@ -618,6 +618,30 @@ class SigningComment(models.Model):
         return f"Bình luận #{self.id} hồ sơ #{self.trinh_ky_id}"
 
 
+class SigningCommentFile(models.Model):
+    """Tệp đính kèm của một tin nhắn trao đổi (`SigningComment`)."""
+
+    binh_luan = models.ForeignKey(SigningComment, on_delete=models.PROTECT, related_name="tep_dinh_kem_set")
+    ten_tep = models.CharField(max_length=255)
+    vi_tri_luu_tep = models.CharField(max_length=500)
+    loai_noi_dung = models.CharField(max_length=150, blank=True, db_default="", default="")
+    kich_thuoc = models.BigIntegerField()
+    ma_bam = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True, db_default=DB_NOW)
+
+    class Meta:
+        db_table = "signing_comment_file"
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(ma_bam__regex=r"^[0-9a-f]{64}$"), name="chk_signing_comment_file_ma_bam_sha256"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.ten_tep} (bình luận #{self.binh_luan_id})"
+
+
 class SigningReferenceFile(models.Model):
     """Tài liệu tham khảo hoặc tài liệu liên quan đính kèm vào hồ sơ trình ký."""
 

@@ -58,6 +58,12 @@ export default function BoLocHoSo({ hop, thongKe, loc, capNhat, xoaHet }: {
 }) {
   const { t } = useSigningT();
   const [tuKhoa, setTuKhoa] = useState(loc.q ?? '');
+  // Từ khóa đổi từ ngoài (ô "Tìm tất cả" ở đầu trang): cập nhật ô nhập theo
+  const [qTruoc, setQTruoc] = useState(loc.q);
+  if (loc.q !== qTruoc) {
+    setQTruoc(loc.q);
+    if ((loc.q ?? '') !== tuKhoa.trim()) setTuKhoa(loc.q ?? '');
+  }
   const [moLocThem, setMoLocThem] = useState(false);
   const quyTrinh = useTai(() => signingApi.quyTrinh(), []);
   const donViApDung = useTai(() => signingApi.donViApDungTheoHop(hop), [hop]);

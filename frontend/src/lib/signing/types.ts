@@ -273,6 +273,13 @@ export interface HoSo {
   so_binh_luan?: number;
 }
 
+export interface TepBinhLuan {
+  id: number;
+  ten_tep: string;
+  loai_noi_dung: string;
+  kich_thuoc: number;
+}
+
 export interface BinhLuanHoSo {
   id: number;
   trinh_ky: number;
@@ -280,6 +287,7 @@ export interface BinhLuanHoSo {
   ten_nguoi_gui: string;
   chuc_vu_nguoi_gui?: string | null;
   noi_dung: string;
+  tep_dinh_kem?: TepBinhLuan[];
   created_at: string;
 }
 
