@@ -744,6 +744,10 @@
     "bieuDoNam": "Biến động hồ sơ theo tháng — Năm {nam}",
     "goiYChonThang": "Bấm vào cột tháng để lọc nhanh theo tháng đó.",
     "bangTheoBan": "Chi tiết theo từng Ban",
+    "traLai": "Trả lại để sửa",
+    "gomNhap": "Gồm {so} nháp",
+    "hienBanTrong": "Hiện thêm {so} Ban chưa có hồ sơ",
+    "anBanTrong": "Ẩn Ban chưa có hồ sơ",
     "rong": "Chưa có hồ sơ trình ký nào trong kỳ đã chọn."
   },
   "thanh": {

@@ -16,6 +16,7 @@ from django.db import IntegrityError
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from documents.models import VanBanDi, VanBanDiAttachment
+from organizations.models import DonVi, KhoiKhuVuc
 from rest_framework.test import APIClient
 
 from signing import enums
@@ -26,6 +27,7 @@ from signing.services import hanh_dong_ky as hanh_dong_service
 from signing.services import pin as pin_service
 from signing.services import process as process_service
 from signing.services import trinh_ky as trinh_ky_service
+from signing.services import yeu_cau_sua as yeu_cau_sua_service
 
 from .helpers import cap_quyen, dat_anh_chu_ky, tao_chuc_vu, tao_don_vi
 from .test_trinh_ky_phase7 import PDF, tep_pdf
@@ -787,3 +789,33 @@ class NangCap3Den12Tests(TestCase):
         self.assertEqual(res_nay.status_code, 200)
         tq = res_nay.json()["tong_quan"]
         self.assertEqual((tq["tong"], tq["nhap"], tq["cho_ky"], tq["qua_han"]), (3, 1, 1, 1))
+
+        # Hồ sơ quá hạn được trả lại để sửa: rời nhóm quá hạn, khớp số trên thẻ lọc nhanh của danh sách
+        yeu_cau_sua_service.yeu_cau_sua(hs_qua_han, self.ky_nhom_1, tieu_de="Sửa nội dung",
+                                        ly_do="Bổ sung số liệu", khoa_chong_trung="tra-tk-quahan")
+        body = c_trinh.get(f"/api/v1/signing/thong-ke-ban/?nam={nam_nay}&don_vi={self.ban_cntt.pk}").json()
+        tq = body["tong_quan"]
+        self.assertEqual((tq["tong"], tq["nhap"], tq["cho_ky"], tq["qua_han"], tq["tra_lai"]), (3, 1, 1, 0, 1))
+        the = c_trinh.get("/api/v1/signing/trinh-ky/thong-ke/?hop=toi_gui").json()
+        self.assertEqual((the["cho_ky"], the["qua_han"], the["tra_lai"]), (1, 0, 1))
+        self.assertEqual(sum(m["tra_lai"] for m in body["theo_thang"]), 1)
+
+    def test_thong_ke_ban_phan_biet_ban_trung_ten_va_ban_khong_cong_khai(self):
+        """Ban trùng tên trả kèm khối; Ban không công khai có hồ sơ vẫn có dòng riêng với đúng tên."""
+        khoi = KhoiKhuVuc.objects.create(ten="Khối kiểm thử thống kê")
+        ban_trung = tao_don_vi(self.ban_cntt.ten)
+        DonVi.objects.filter(pk=ban_trung.pk).update(ten=self.ban_cntt.ten, khoi=khoi, is_public=False)
+        qt = process_service.tao_quy_trinh(
+            self.quan_tri, ma_quy_trinh="QT-TK-TRUNG", ten_quy_trinh="Quy trình thống kê Ban trùng tên",
+            pham_vi=enums.PhamViQuyTrinh.CONG_TY,
+            cap_ky=[{"cap_ky": 1, "thu_tu": 1, "ten_cap_ky": "Giám đốc",
+                     "nguoi_ky": [{"nguoi_ky": self.ky_nhom_1, "thu_tu": 1}]}],
+        )
+        process_service.kich_hoat(qt, self.quan_tri)
+        hs = trinh_ky_service.tao_nhap(self.nguoi_trinh, quy_trinh=qt, tep=tep_pdf(),
+                                       trich_yeu_van_ban="Hồ sơ Ban trùng tên", don_vi=self.ban_cntt)
+        SigningRequest.objects.filter(pk=hs.pk).update(don_vi=ban_trung)
+
+        dong = self._client(self.nguoi_trinh).get("/api/v1/signing/thong-ke-ban/").json()["theo_ban"][0]
+        self.assertEqual((dong["don_vi_id"], dong["ten_don_vi"], dong["ten_khoi"], dong["tong"]),
+                         (ban_trung.pk, self.ban_cntt.ten, khoi.ten, 1))
