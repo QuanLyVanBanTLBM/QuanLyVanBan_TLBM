@@ -73,7 +73,7 @@ export default function DocumentDestinationDialog({ category, dossierId, onClose
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-backdrop p-4">
       <form ref={dialog} role="dialog" aria-modal="true" aria-labelledby="document-destination-title" aria-describedby="document-destination-context document-destination-note"
         className="w-full max-w-md space-y-4 rounded-xl border border-border-subtle bg-surface p-5 shadow-lg"
         onSubmit={(event) => { event.preventDefault(); if (destination) onNavigate(destination); }}>

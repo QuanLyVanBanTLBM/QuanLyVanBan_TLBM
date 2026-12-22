@@ -36,7 +36,7 @@ def _bam(user_id, challenge_id, ma):
     return hmac.new(pin._bi_mat_may_chu(), du_lieu, hashlib.sha256).hexdigest()
 
 
-def _gui_sms(user, ma):
+def _gui_sms(user, ma, *, muc_dich="xac nhan PIN ky"):
     url = getattr(settings, "SIGNING_SMS_URL", "")
     authorization = getattr(settings, "SIGNING_SMS_AUTHORIZATION", "")
     sender = getattr(settings, "SIGNING_SMS_FROM", "")
@@ -48,7 +48,7 @@ def _gui_sms(user, ma):
     payload = json.dumps({
         "from": sender,
         "to": user.sdt,
-        "text": f"Ma OTP xac nhan PIN ky cua ban la {ma}. Ma co hieu luc trong 10 phut.",
+        "text": f"Ma OTP {muc_dich} cua ban la {ma}. Ma co hieu luc trong 10 phut.",
     }).encode("utf-8")
     request = Request(url, data=payload, headers={
         "Content-Type": "application/json",

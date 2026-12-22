@@ -103,7 +103,7 @@ describe('signingApi.taiLenAnhChuKy', () => {
       co_anh: true,
       ma_bam: 'hash123',
       dung_luong_bytes: 10,
-      url: '/api/signing/anh-chu-ky-ca-nhan/tep/',
+      url: '/api/v1/signing/anh-chu-ky-ca-nhan/tep/',
     }));
 
     const blob = new Blob(['png-bytes'], { type: 'image/png' });
@@ -124,7 +124,7 @@ describe('signingApi.taiLenAnhChuKy', () => {
       co_anh: true,
       ma_bam: 'hash456',
       dung_luong_bytes: 20,
-      url: '/api/signing/anh-chu-ky-ca-nhan/tep/',
+      url: '/api/v1/signing/anh-chu-ky-ca-nhan/tep/',
     }));
 
     const base64Str = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
