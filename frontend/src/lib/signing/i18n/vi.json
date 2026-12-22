@@ -398,8 +398,12 @@
     "khongCoUngVienNhomQuyen": "Chưa có tài khoản nào thuộc nhóm quyền này; cấp ký sẽ không có người ký.",
     "chonTatCa": "Chọn tất cả ({so})",
     "boChonTatCa": "Bỏ chọn tất cả",
-    "tatCaChucVuDuocKy": "Chưa chọn người cụ thể — mọi người thuộc chức vụ “{ten}” đều được ký.",
-    "tatCaNhomQuyenDuocKy": "Chưa chọn người cụ thể — mọi người thuộc nhóm quyền “{ten}” đều được ký."
+    "tatCaChucVuDuocKy": "Chưa chọn người cụ thể — mọi người thuộc chức vụ “{ten}” đều được ký, một người ký là đủ.",
+    "tatCaNhomQuyenDuocKy": "Chưa chọn người cụ thể — mọi người thuộc nhóm quyền “{ten}” đều được ký, một người ký là đủ.",
+    "daChonTatCa": "Đã chọn tất cả người thuộc “{ten}” — ai trong số này cũng được ký, một người ký là đủ.",
+    "tungNguoiPhaiKy": "Từng người được chọn đều phải ký. Để một người ký là đủ, dùng “Chọn tất cả”.",
+    "locBan": "Ban của cấp ký",
+    "moiBan": "Tất cả các Ban"
   },
   "loi": {
     "pin_6_chu_so": "PIN phải gồm đúng 6 chữ số.",
