@@ -406,14 +406,16 @@ export default function ImportExcelModal({ open, onClose, onImported, loai = 'DE
                 <>
                   Cột <span className="font-semibold text-main">Danh mục hồ sơ</span> (Số ký hiệu),{' '}
                   <span className="font-semibold text-main">Loại văn bản</span>,{' '}
-                  <span className="font-semibold text-main">Đơn vị nhận</span>,{' '}
                   <span className="font-semibold text-main">Cán bộ xử lý</span> và{' '}
-                  <span className="font-semibold text-main">Tệp đính kèm</span> là bắt buộc (nhiều đơn vị/cán bộ ngăn cách bằng dấu <span className="font-medium text-main">,</span> hoặc <span className="font-medium text-main">;</span>). Cột <span className="text-main font-medium">Năm</span>,{' '}
+                  <span className="font-semibold text-main">Tệp đính kèm</span> là bắt buộc; đồng thời mỗi dòng phải nhập ít nhất{' '}
+                  <span className="font-semibold text-main">Đơn vị nhận</span> hoặc{' '}
+                  <span className="font-semibold text-main">Nhóm quyền</span> (hoặc cả hai) làm nguồn đối chiếu cán bộ xử lý (nhiều giá trị ngăn cách bằng dấu <span className="font-medium text-main">,</span> hoặc <span className="font-medium text-main">;</span>). Chỉ các cán bộ được liệt kê ở cột{' '}
+                  <span className="text-main font-medium">Cán bộ xử lý</span> (+ người tạo) mới có quyền xem; cột{' '}
+                  <span className="text-main font-medium">Nhóm quyền</span> không tự động mở quyền xem cho cả nhóm và phải khớp chính xác danh mục phân quyền hiện có nếu nhập. Cột <span className="text-main font-medium">Năm</span>,{' '}
                   <span className="text-main font-medium">Ngày hết hiệu lực</span>,{' '}
                   <span className="text-main font-medium">Link thay thế</span>,{' '}
-                  <span className="text-main font-medium">Ghi chú</span>,{' '}
-                  <span className="text-main font-medium">Quan trọng</span> (để trống = không quan trọng; hoặc nhập <span className="text-main font-medium">Quan trọng</span> / <span className="text-main font-medium">Không quan trọng</span>) và{' '}
-                  <span className="text-main font-medium">Nhóm quyền</span> (tùy chọn bổ sung, nếu nhập phải khớp chính xác danh mục phân quyền hiện có) được phép để trống (bỏ trống <span className="text-main font-medium">Năm</span> sẽ tự lấy năm hiện tại).
+                  <span className="text-main font-medium">Ghi chú</span> và{' '}
+                  <span className="text-main font-medium">Quan trọng</span> (để trống = không quan trọng; hoặc nhập <span className="text-main font-medium">Quan trọng</span> / <span className="text-main font-medium">Không quan trọng</span>) được phép để trống (bỏ trống <span className="text-main font-medium">Năm</span> sẽ tự lấy năm hiện tại).
                 </>
               ) : (
                 <>
