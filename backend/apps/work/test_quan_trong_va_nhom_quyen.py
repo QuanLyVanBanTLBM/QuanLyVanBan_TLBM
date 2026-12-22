@@ -18,7 +18,7 @@ class TaskImportantAndGroupTests(WorkTestBase):
         self.group_info = GroupInfo.objects.create(name="Ban Giám đốc Test Work", ma_nhom_quyen="BGD_WORK")
         self.group = Group.objects.get(pk=self.group_info.pk)
         self.group_viewer = User.objects.create_user(
-            "group_viewer", ho_ten="Thành viên nhóm quyền", don_vi=self.other_unit
+            "group_viewer", ho_ten="Thành viên nhóm quyền", don_vi=self.units[3]
         )
         self.group_viewer.groups.add(self.group)
 
@@ -33,14 +33,10 @@ class TaskImportantAndGroupTests(WorkTestBase):
         self.assertTrue(res.data["isImportant"])
         self.assertEqual(res.data["nhomQuyenIds"], [self.group.pk])
 
-        # List API & latest API cũng trả isImportant
+        # List API trả isImportant
         list_res = self.client.get("/api/work/tasks/")
         item = next(row for row in list_res.data["results"] if row["id"] == res.data["id"])
         self.assertTrue(item["isImportant"])
-
-        latest_res = self.client.get("/api/work/tasks/latest/")
-        latest_item = next(row for row in latest_res.data if row["id"] == res.data["id"])
-        self.assertTrue(latest_item["isImportant"])
 
         # Sửa tắt isImportant và xóa sạch nhomQuyenIds bằng clearNhomQuyen
         patch_res = self.client.patch(
@@ -143,7 +139,7 @@ class TaskImportantAndGroupTests(WorkTestBase):
         self.assertIn(self.group_viewer.pk, ids)
         self.assertNotIn(self.outsider.pk, ids)
         viewer_row = next(item for item in res.data if item["id"] == self.group_viewer.pk)
-        self.assertEqual(viewer_row["donViId"], self.other_unit.pk)
+        self.assertEqual(viewer_row["donViId"], self.units[3].pk)
         self.assertIn(self.group.pk, viewer_row["groupIds"])
 
         bad = self.client.get("/api/work/employees/", {"groupId": "abc"})

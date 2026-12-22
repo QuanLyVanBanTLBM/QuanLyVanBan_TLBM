@@ -147,11 +147,10 @@ class LatestTaskSerializer(serializers.ModelSerializer):
     dueDate = serializers.DateField(source="due_date", read_only=True)
     status = serializers.CharField(read_only=True)
     statusLabel = serializers.SerializerMethodField()
-    isImportant = serializers.BooleanField(source="is_important", read_only=True)
 
     class Meta:
         model = Task
-        fields = ["id", "title", "createdDate", "dueDate", "status", "statusLabel", "isImportant"]
+        fields = ["id", "title", "createdDate", "dueDate", "status", "statusLabel"]
 
     def get_statusLabel(self, obj):
         return TaskStatus(obj.get_status()).label
