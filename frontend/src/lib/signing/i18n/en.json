@@ -398,8 +398,12 @@
     "khongCoUngVienNhomQuyen": "No accounts belong to this permission group; the level would have no signer.",
     "chonTatCa": "Select all ({so})",
     "boChonTatCa": "Clear all",
-    "tatCaChucVuDuocKy": "No specific signer chosen — everyone holding position “{ten}” can sign.",
-    "tatCaNhomQuyenDuocKy": "No specific signer chosen — everyone in permission group “{ten}” can sign."
+    "tatCaChucVuDuocKy": "No specific signer chosen — everyone holding position “{ten}” can sign; one signature is enough.",
+    "tatCaNhomQuyenDuocKy": "No specific signer chosen — everyone in permission group “{ten}” can sign; one signature is enough.",
+    "daChonTatCa": "Everyone in “{ten}” is selected — any of them can sign, and one signature is enough.",
+    "tungNguoiPhaiKy": "Every selected person must sign. Use “Select all” if one signature is enough.",
+    "locBan": "Signing level department",
+    "moiBan": "All departments"
   },
   "loi": {
     "pin_6_chu_so": "PIN must contain exactly six digits.",
