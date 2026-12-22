@@ -4,6 +4,7 @@ import { useTranslation } from '@i18n/translate';
 import { listEmployees } from '../api/employees';
 import { toMessage } from '../api/client';
 import { Employee } from '../types/employee';
+import { TaskRecipientGroup } from '../types/task';
 
 /** Ô chọn một cán bộ, có tìm kiếm theo tên. Hiển thị dạng "Họ Tên (Chức vụ - Phòng ban)". */
 
@@ -26,24 +27,25 @@ export function employeeLabel(employee: Employee): string {
  * Tải danh sách cán bộ theo từ khóa, có chờ 300ms để không gọi API sau mỗi phím gõ.
  * Dùng chung cho EmployeeSelect và EmployeeMultiSelect.
  */
-export function useEmployeeSearch(enabled: boolean) {
+export function useEmployeeSearch(enabled: boolean, filterGroupId: number | null = null) {
   const [keyword, setKeyword] = useState('');
   const [options, setOptions] = useState<Employee[]>([]);
   const [cache, setCache] = useState<Record<number, Employee>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const loadedOnce = useRef(false);
+  const loadedKey = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!enabled && loadedOnce.current) return undefined;
+    const queryKey = `${keyword}::${filterGroupId ?? ''}`;
+    if (!enabled && loadedKey.current === queryKey) return undefined;
 
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setLoading(true);
       setError('');
-      listEmployees(keyword, controller.signal)
+      listEmployees(keyword, controller.signal, { groupId: filterGroupId })
         .then((data) => {
-          loadedOnce.current = true;
+          loadedKey.current = queryKey;
           setOptions(data);
           setCache((previous) => {
             const next = { ...previous };
@@ -64,7 +66,7 @@ export function useEmployeeSearch(enabled: boolean) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [keyword, enabled]);
+  }, [keyword, filterGroupId, enabled]);
 
   return { keyword, setKeyword, options, cache, loading, error };
 }
@@ -78,6 +80,8 @@ interface EmployeeSelectProps {
   placeholder?: string;
   invalid?: boolean;
   allowClear?: boolean;
+  /** Danh sách nhóm phân quyền dùng để lọc nhanh cán bộ trong dropdown. */
+  recipientGroups?: TaskRecipientGroup[];
 }
 
 export default function EmployeeSelect({
@@ -88,12 +92,14 @@ export default function EmployeeSelect({
   placeholder,
   invalid = false,
   allowClear = true,
+  recipientGroups,
 }: EmployeeSelectProps) {
   const { t } = useTranslation();
   const resolvedPlaceholder = placeholder ?? t('work.employees.selectPlaceholder');
   const [open, setOpen] = useState(false);
+  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const { keyword, setKeyword, options, cache, loading, error } = useEmployeeSearch(open);
+  const { keyword, setKeyword, options, cache, loading, error } = useEmployeeSearch(open, selectedGroupId);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -186,6 +192,34 @@ export default function EmployeeSelect({
               outline: 'none',
             }}
           />
+          {recipientGroups && recipientGroups.length > 0 && (
+            <select
+              aria-label={t('work.employees.filterByGroup')}
+              value={selectedGroupId ?? ''}
+              onChange={(event) =>
+                setSelectedGroupId(event.target.value ? Number(event.target.value) : null)
+              }
+              style={{
+                width: '100%',
+                marginTop: '6px',
+                padding: '6px 10px',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-subtle)',
+                background: 'var(--bg-surface)',
+                color: 'var(--text-main)',
+                fontSize: '0.82rem',
+                fontFamily: 'inherit',
+                outline: 'none',
+              }}
+            >
+              <option value="">{t('work.employees.allGroupsFilter')}</option>
+              {recipientGroups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name}
+                </option>
+              ))}
+            </select>
+          )}
 
           <div style={{ maxHeight: '220px', overflowY: 'auto', marginTop: '8px' }}>
             {loading && (

@@ -139,6 +139,7 @@
       "restrictedBadge": "Hạn chế",
       "restrictedTooltip": "Văn bản hạn chế (Bảo mật)",
       "unreadTooltip": "Chưa đọc",
+      "readTooltip": "Đã đọc",
       "importantBadge": "Quan trọng",
       "importantTooltip": "Văn bản quan trọng",
       "openAttachmentTitle": "Bấm để mở chi tiết và xem tệp đính kèm",

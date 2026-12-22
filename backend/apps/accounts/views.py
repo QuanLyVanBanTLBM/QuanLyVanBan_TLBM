@@ -505,19 +505,28 @@ def logout_view(request):
 def staffs_view(request):
     """
     GET /api/accounts/staffs/ & GET /api/auth/staffs/
-    Danh sách cán bộ / nhân viên theo phòng ban cho các phân hệ khác (Document, Records...).
-    Hỗ trợ lọc theo ?department= (tên đơn vị) hoặc ?don_vi_id= (ID đơn vị).
+    Danh sách cán bộ / nhân viên theo phòng ban hoặc nhóm phân quyền cho các phân hệ khác.
+    Hỗ trợ lọc theo ?department= / ?departments=, ?don_vi_id=, ?group_id= / ?group_ids=,
+    và ?combine=union (lấy hợp khi kết hợp cả đơn vị và nhóm quyền).
     """
+    from django.db.models import Q
+
     UserModel = get_user_model()
     queryset = (
         UserModel.objects.filter(is_active=True)
         .select_related("don_vi", "chuc_vu")
+        .prefetch_related("groups")
         .order_by("don_vi__stt_uu_tien", "chuc_vu__display_order", "ho_ten", "id")
     )
 
     don_vi_id = request.query_params.get("don_vi_id")
     department = request.query_params.get("department")
+    departments_raw = request.query_params.get("departments")
+    group_id = request.query_params.get("group_id")
+    group_ids_raw = request.query_params.get("group_ids")
+    combine = (request.query_params.get("combine") or "").strip().lower()
 
+    dept_q = None
     if don_vi_id is not None and don_vi_id != "":
         don_vi_id_str = str(don_vi_id).strip()
         if not don_vi_id_str.isdigit():
@@ -525,15 +534,56 @@ def staffs_view(request):
                 {"detail": "don_vi_id phải là số nguyên hợp lệ.", "error": "don_vi_id must be an integer."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        queryset = queryset.filter(don_vi_id=int(don_vi_id_str))
+        dept_q = Q(don_vi_id=int(don_vi_id_str))
+    elif departments_raw is not None and departments_raw.strip():
+        dept_names = [d.strip() for d in departments_raw.split(",") if d.strip()]
+        if dept_names:
+            for d_name in dept_names:
+                q_item = Q(don_vi__ten__iexact=d_name)
+                dept_q = q_item if dept_q is None else (dept_q | q_item)
     elif department:
-        queryset = queryset.filter(don_vi__ten__iexact=department.strip())
+        dept_q = Q(don_vi__ten__iexact=department.strip())
+
+    group_q = None
+    parsed_group_ids = []
+    if group_id is not None and str(group_id).strip() != "":
+        gid_str = str(group_id).strip()
+        if not gid_str.isdigit():
+            return Response(
+                {"detail": "group_id phải là số nguyên hợp lệ.", "error": "group_id must be an integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        parsed_group_ids.append(int(gid_str))
+    if group_ids_raw is not None and str(group_ids_raw).strip() != "":
+        for part in str(group_ids_raw).split(","):
+            token = part.strip()
+            if not token:
+                continue
+            if not token.isdigit():
+                return Response(
+                    {"detail": "group_ids phải gồm các số nguyên hợp lệ.", "error": "group_ids must be integers."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            parsed_group_ids.append(int(token))
+    if parsed_group_ids:
+        group_q = Q(groups__id__in=list(dict.fromkeys(parsed_group_ids)))
+
+    if dept_q is not None and group_q is not None:
+        if combine in ("or", "union"):
+            queryset = queryset.filter(dept_q | group_q).distinct()
+        else:
+            queryset = queryset.filter(dept_q & group_q).distinct()
+    elif dept_q is not None:
+        queryset = queryset.filter(dept_q).distinct()
+    elif group_q is not None:
+        queryset = queryset.filter(group_q).distinct()
 
     data = []
     for u in queryset:
         dept_name = u.don_vi.ten if u.don_vi else ""
         position_name = u.chuc_vu.name if u.chuc_vu else ""
         full_name = u.ho_ten or u.username
+        user_groups = sorted(u.groups.all(), key=lambda g: g.name.lower())
         data.append({
             "id": u.id,
             "username": u.username,
@@ -542,6 +592,8 @@ def staffs_view(request):
             "don_vi_ten": dept_name,
             "chuc_vu_id": u.chuc_vu_id,
             "chuc_vu_ten": position_name,
+            "group_ids": [g.id for g in user_groups],
+            "group_names": [g.name for g in user_groups],
         })
     return Response(data, status=status.HTTP_200_OK)
 

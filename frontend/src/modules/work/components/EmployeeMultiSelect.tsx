@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@i18n/translate';
 import { employeeLabel, employeeMeta, useEmployeeSearch } from './EmployeeSelect';
+import { TaskRecipientGroup } from '../types/task';
 
 /** Ô chọn nhiều cán bộ, hiển thị dạng thẻ. Dùng cho Chỉ đạo - Theo dõi và Cán bộ tham gia. */
 
@@ -12,6 +13,8 @@ interface EmployeeMultiSelectProps {
   disabled?: boolean;
   placeholder?: string;
   invalid?: boolean;
+  /** Danh sách nhóm phân quyền dùng để lọc nhanh cán bộ trong dropdown. */
+  recipientGroups?: TaskRecipientGroup[];
 }
 
 export default function EmployeeMultiSelect({
@@ -21,12 +24,14 @@ export default function EmployeeMultiSelect({
   disabled = false,
   placeholder,
   invalid = false,
+  recipientGroups,
 }: EmployeeMultiSelectProps) {
   const { t } = useTranslation();
   const resolvedPlaceholder = placeholder ?? t('work.employees.selectPlaceholder');
   const [open, setOpen] = useState(false);
+  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const { keyword, setKeyword, options, cache, loading, error } = useEmployeeSearch(open);
+  const { keyword, setKeyword, options, cache, loading, error } = useEmployeeSearch(open, selectedGroupId);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -156,6 +161,34 @@ export default function EmployeeMultiSelect({
               outline: 'none',
             }}
           />
+          {recipientGroups && recipientGroups.length > 0 && (
+            <select
+              aria-label={t('work.employees.filterByGroup')}
+              value={selectedGroupId ?? ''}
+              onChange={(event) =>
+                setSelectedGroupId(event.target.value ? Number(event.target.value) : null)
+              }
+              style={{
+                width: '100%',
+                marginTop: '6px',
+                padding: '6px 10px',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--border-subtle)',
+                background: 'var(--bg-surface)',
+                color: 'var(--text-main)',
+                fontSize: '0.82rem',
+                fontFamily: 'inherit',
+                outline: 'none',
+              }}
+            >
+              <option value="">{t('work.employees.allGroupsFilter')}</option>
+              {recipientGroups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name}
+                </option>
+              ))}
+            </select>
+          )}
 
           <div style={{ maxHeight: '220px', overflowY: 'auto', marginTop: '8px' }}>
             {loading && (

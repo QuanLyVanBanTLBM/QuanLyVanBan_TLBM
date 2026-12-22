@@ -691,8 +691,15 @@ describe('DocumentTable Component', () => {
       />
     );
 
-    expect(screen.getByTestId('unread-indicator-201')).toBeInTheDocument();
+    const unreadBadge = screen.getByTestId('unread-indicator-201');
+    expect(unreadBadge).toBeInTheDocument();
+    expect(unreadBadge).toHaveTextContent('Chưa đọc');
+    expect(screen.queryByTestId('read-indicator-201')).not.toBeInTheDocument();
+
     expect(screen.queryByTestId('unread-indicator-202')).not.toBeInTheDocument();
+    const readBadge = screen.getByTestId('read-indicator-202');
+    expect(readBadge).toBeInTheDocument();
+    expect(readBadge).toHaveTextContent('Đã đọc');
   });
 });
 

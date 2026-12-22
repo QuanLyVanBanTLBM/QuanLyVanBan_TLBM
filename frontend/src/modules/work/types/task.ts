@@ -72,6 +72,7 @@ export interface TaskListItem {
   status: TaskStatus;
   statusLabel: string;
   isPublic: boolean;
+  isImportant?: boolean;
   creator: Employee;
   host: Employee | null;
   directors: Employee[];
@@ -94,8 +95,16 @@ export interface TaskDetail extends TaskListItem {
   commentCount: number;
   /** Id các phòng/ban được gắn (organizations_donvi.id). */
   donViIds: number[];
+  /** Id các nhóm phân quyền được phép xem công việc công khai (auth_group.id). */
+  nhomQuyenIds?: number[];
   documentType: DocumentKind | null;
   documentId: number | null;
+}
+
+export interface TaskRecipientGroup {
+  id: number;
+  name: string;
+  ma_nhom_quyen?: string | null;
 }
 
 export interface LatestTask {
@@ -105,6 +114,7 @@ export interface LatestTask {
   dueDate: string;
   status: TaskStatus;
   statusLabel: string;
+  isImportant?: boolean;
 }
 
 export interface Paginated<T> {
@@ -134,7 +144,9 @@ export interface TaskFormValues {
   directorIds: number[];
   participantIds: number[];
   isPublic: boolean;
+  isImportant: boolean;
   donViIds: number[];
+  nhomQuyenIds: number[];
   attachments: File[];
   removeAttachmentIds: number[];
 }

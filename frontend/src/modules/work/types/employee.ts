@@ -8,6 +8,8 @@ export interface Employee {
   position: string;
   department: string;
   username?: string;
+  donViId?: number | null;
+  groupIds?: number[];
 }
 
 export interface CurrentUser extends Employee {
