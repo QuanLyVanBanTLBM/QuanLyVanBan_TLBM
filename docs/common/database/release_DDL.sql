@@ -836,7 +836,6 @@ CREATE TABLE documents_vanbanden (
     link_thay_the VARCHAR(500),
     ghi_chu TEXT,
     hien_thi BOOLEAN NOT NULL DEFAULT TRUE,
-    quan_trong BOOLEAN NOT NULL DEFAULT FALSE,
     gui_mail_toan_he_thong BOOLEAN NOT NULL DEFAULT FALSE,
     quan_trong BOOLEAN NOT NULL DEFAULT FALSE,
     pham_vi VARCHAR(20) NOT NULL DEFAULT 'NOI_BO', -- [BỎ MẬT] NOI_BO | HAN_CHE
@@ -992,7 +991,6 @@ CREATE TABLE documents_vanbandi (
     link_thay_the VARCHAR(500),
     ghi_chu TEXT,
     hien_thi BOOLEAN NOT NULL DEFAULT TRUE,
-    quan_trong BOOLEAN NOT NULL DEFAULT FALSE,
     gui_mail_toan_he_thong BOOLEAN NOT NULL DEFAULT FALSE,
     quan_trong BOOLEAN NOT NULL DEFAULT FALSE,
     pham_vi VARCHAR(20) NOT NULL DEFAULT 'NOI_BO', -- [BỎ MẬT] NOI_BO | HAN_CHE
