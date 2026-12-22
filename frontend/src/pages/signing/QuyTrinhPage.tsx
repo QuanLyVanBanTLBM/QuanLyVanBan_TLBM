@@ -85,7 +85,7 @@ function capTuQuyTrinh(q: QuyTrinh, t: HamDich): CapNhap[] {
       ten_cap_ky: c.ten_cap_ky,
       chuc_vu_cap_id: null,
       nhom_quyen_cap_id: null,
-      pham_vi_cap: 'TOAN_CO_QUAN',
+      pham_vi_cap: c.don_vi_id == null ? 'TOAN_CO_QUAN' : 'DON_VI_CO_DINH',
       so_gio_xu_ly: c.so_gio_xu_ly ? String(c.so_gio_xu_ly) : '',
       don_vi_id: c.don_vi_id,
       nguoi_ky: c.nguoi_ky.map((n) => ({
@@ -98,7 +98,7 @@ function capTuQuyTrinh(q: QuyTrinh, t: HamDich): CapNhap[] {
   });
 }
 
-/** Chức danh đầy đủ của cán bộ: chức vụ · đơn vị (danh bạ CBNV). */
+/** Danh sách Ban để giới hạn cấp ký và hiện tên Ban trên quy trình. */
 function useDanhSachBan() {
   return useTai(() => (signingApi.danhSachBan ? signingApi.danhSachBan() : Promise.resolve([])), []);
 }
@@ -109,6 +109,7 @@ function tenCapKemBan(c: { ten_cap_ky: string; don_vi_id: number | null }, dsBan
   return ban ? `${c.ten_cap_ky} · ${ban.ten}` : c.ten_cap_ky;
 }
 
+/** Chức danh đầy đủ của cán bộ: chức vụ · đơn vị (danh bạ CBNV). */
 function chucDanh(u: CanBo, khongCo: string): string {
   return [u.chuc_vu_ten, u.don_vi_ten].filter(Boolean).join(' · ') || khongCo;
 }

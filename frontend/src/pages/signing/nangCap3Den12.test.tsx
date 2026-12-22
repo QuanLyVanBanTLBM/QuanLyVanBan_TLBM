@@ -579,6 +579,35 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
     expect(screen.queryByRole('button', { name: /Phạm Thu Hà/ })).not.toBeInTheDocument();
   });
 
+  it('Sửa cấp đang chọn đích danh trong một Ban rồi bấm Chọn tất cả vẫn giới hạn trong Ban đó', async () => {
+    api.suaQuyTrinh.mockResolvedValue({} as QuyTrinh);
+    const qtNhap: QuyTrinh = {
+      id: 51, ma_quy_trinh: 'QT-SUA-BAN', ten_quy_trinh: 'Quy trình sửa theo Ban', mo_ta: '', phien_ban: 1,
+      trang_thai: 'NHAP', pham_vi: 'CONG_TY', don_vi_ap_dung_id: null, ten_don_vi_ap_dung: null,
+      so_ngay_xu_ly: null, so_ho_so: 0,
+      cap_ky: [{
+        id: 511, cap_ky: 1, ten_cap_ky: 'Trưởng phòng', thu_tu: 1, don_vi_id: 1, so_gio_xu_ly: null,
+        nguoi_ky: [{
+          id: 611, vai_tro_ky: 'KY_CHINH', nguoi_ky: 31, ten_nguoi_ky: 'Lê Văn Minh', chuc_vu_id: null,
+          ten_chuc_vu: null, nhom_quyen_id: null, ten_nhom_quyen: null, pham_vi_chuc_vu: null, thu_tu: 1,
+        }],
+      }],
+    };
+    api.quyTrinh.mockResolvedValue([qtNhap]);
+
+    boc(<QuyTrinhPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa quy trình' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Chọn tất cả/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(api.suaQuyTrinh).toHaveBeenCalledTimes(1));
+    expect(api.suaQuyTrinh.mock.calls[0][1]).toMatchObject({
+      cap_ky: [expect.objectContaining({
+        don_vi_id: 1,
+        nguoi_ky: [{ chuc_vu_id: 5, pham_vi_chuc_vu: 'DON_VI_CO_DINH', thu_tu: 1, vai_tro_ky: 'KY_CHINH' }],
+      })],
+    });
+  });
+
   it('Bug 7 (FE): SuaNhapDialog khóa nút Lưu và báo lỗi khi người dùng xóa trống Ban', async () => {
     const hoSoNhap: HoSoChiTiet = {
       ...hoSoMau,
