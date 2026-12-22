@@ -22,6 +22,19 @@ class TaskImportantAndGroupTests(WorkTestBase):
         )
         self.group_viewer.groups.add(self.group)
 
+    def payload(self, **overrides):
+        data = {
+            "title": "Việc quan trọng & nhóm quyền",
+            "createdDate": self.today.isoformat(),
+            "dueDate": self.days(3).isoformat(),
+            "requirement": "Yêu cầu kiểm thử",
+            "hostId": self.host.pk,
+            "directorIds": [self.director.pk],
+            "participantIds": [self.member.pk],
+        }
+        data.update(overrides)
+        return data
+
     def test_tao_va_sua_cong_viec_quan_trong(self):
         self.login(self.creator)
         res = self.client.post(
