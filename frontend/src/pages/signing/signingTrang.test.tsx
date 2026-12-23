@@ -91,11 +91,11 @@ describe('TaoHoSoPage', () => {
     const luu = await screen.findByRole('button', { name: /Lưu nháp và xem trước/ });
     fireEvent.click(luu);
     expect(await screen.findByText('Vui lòng chọn một văn bản đi từ danh sách.')).toBeInTheDocument();
-    expect(screen.getByText('Vui lòng chọn Ban.')).toBeInTheDocument();
+    expect(screen.getByText('Vui lòng chọn đơn vị phòng ban.')).toBeInTheDocument();
     expect(api.taoNhap).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole('button', { name: /15\/TTr/ }));
     fireEvent.change(await screen.findByLabelText('Tệp PDF trên văn bản đi'), { target: { value: '99' } });
-    fireEvent.change(screen.getByLabelText(/^Ban/), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/^Đơn vị phòng ban/), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText(/Quy trình ký/), { target: { value: '2' } });
     fireEvent.click(luu);
     await waitFor(() => expect(api.taoNhap).toHaveBeenCalledTimes(1));
@@ -126,10 +126,10 @@ describe('TaoHoSoPage văn bản trình ký', () => {
     const luu = screen.getByRole('button', { name: /Lưu nháp và xem trước/ });
     fireEvent.click(luu);
     expect(await screen.findByText('Vui lòng nhập trích yếu văn bản.')).toBeInTheDocument();
-    expect(screen.getByText('Vui lòng chọn Ban.')).toBeInTheDocument();
+    expect(screen.getByText('Vui lòng chọn đơn vị phòng ban.')).toBeInTheDocument();
     expect(api.taoNhap).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('Trích yếu'), { target: { value: 'Tờ trình đào tạo' } });
-    fireEvent.change(screen.getByLabelText(/^Ban/), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/^Đơn vị phòng ban/), { target: { value: '1' } });
     fireEvent.click(luu);
     await waitFor(() => expect(api.taoNhap).toHaveBeenCalledTimes(1));
     const form = api.taoNhap.mock.calls[0][0] as FormData;

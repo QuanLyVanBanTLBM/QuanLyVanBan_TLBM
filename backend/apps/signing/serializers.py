@@ -8,7 +8,7 @@ from rest_framework import serializers
 from . import enums
 from .errors import SigningError
 from .models import (
-    SigningAttempt, SigningAuditLog, SigningChangeMessage, SigningChangeThread, SigningComment,
+    SigningAttempt, SigningAuditLog, SigningChangeMessage, SigningChangeThread, SigningComment, SigningCommentFile,
     SigningProcess, SigningProcessStep, SigningProcessStepSigner, SigningReferenceFile, SigningRequest,
     SigningRequestStep, SigningRequestStepSigner,
 )
@@ -177,9 +177,9 @@ class TrinhKyTaoSerializer(serializers.Serializer):
         required=True,
         allow_null=False,
         error_messages={
-            "required": "Vui lòng chọn Ban.",
-            "null": "Vui lòng chọn Ban.",
-            "does_not_exist": "Ban không tồn tại hoặc không còn hoạt động.",
+            "required": "Vui lòng chọn Đơn vị phòng ban.",
+            "null": "Vui lòng chọn Đơn vị phòng ban.",
+            "does_not_exist": "Đơn vị phòng ban không tồn tại hoặc không còn hoạt động.",
         },
     )
     han_chot = serializers.DateTimeField(required=False, allow_null=True)
@@ -251,7 +251,7 @@ class TrinhKySuaSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         if "don_vi" in self.initial_data and attrs.get("don_vi") is None:
-            raise serializers.ValidationError({"don_vi": "Vui lòng chọn Ban."})
+            raise serializers.ValidationError({"don_vi": "Vui lòng chọn Đơn vị phòng ban."})
         return attrs
 
 
@@ -578,13 +578,27 @@ class TinNhanInputSerializer(serializers.Serializer):
     noi_dung = serializers.CharField(max_length=MAX_TIN_NHAN)
 
 
+class BinhLuanInputSerializer(serializers.Serializer):
+    # Được để trống khi tin nhắn có tệp đính kèm (service kiểm)
+    noi_dung = serializers.CharField(max_length=MAX_TIN_NHAN, required=False, allow_blank=True, default="")
+
+
+class TepBinhLuanSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SigningCommentFile
+        fields = ["id", "ten_tep", "loai_noi_dung", "kich_thuoc"]
+        read_only_fields = fields
+
+
 class BinhLuanHoSoSerializer(serializers.ModelSerializer):
+    tep_dinh_kem = TepBinhLuanSerializer(source="tep_dinh_kem_set", many=True, read_only=True)
     ten_nguoi_gui = serializers.SerializerMethodField()
     chuc_vu_nguoi_gui = serializers.SerializerMethodField()
 
     class Meta:
         model = SigningComment
-        fields = ["id", "trinh_ky", "nguoi_gui", "ten_nguoi_gui", "chuc_vu_nguoi_gui", "noi_dung", "created_at"]
+        fields = ["id", "trinh_ky", "nguoi_gui", "ten_nguoi_gui", "chuc_vu_nguoi_gui", "noi_dung", "tep_dinh_kem",
+                  "created_at"]
         read_only_fields = fields
 
     def get_ten_nguoi_gui(self, obj):

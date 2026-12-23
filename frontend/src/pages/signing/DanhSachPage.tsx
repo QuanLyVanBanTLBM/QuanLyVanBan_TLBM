@@ -5,7 +5,7 @@
  * Hộp rỗng và chưa lọc thì không hiện khối lọc.
  * Danh sách phân trang phía server (10 hồ sơ mỗi trang); đổi bộ lọc thì về trang 1 (mỗi hộp là một route riêng).
  */
-import { useCallback, useState, type MouseEvent } from 'react';
+import { useCallback, useMemo, useState, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import TaiLieuPage from './TaiLieuPage';
 import { Card } from '@components/common';
@@ -52,8 +52,22 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
     setDangXem(h);
   };
 
-  const [loc, setLoc] = useState<BoLocHoSoState>({});
+  // "Hồ sơ được xem": từ khóa nằm trên URL (`?q=`) để dùng chung với ô "Tìm tất cả" ở đầu trang
+  const qUrl = hop === 'tat_ca' ? searchParams.get('q') ?? '' : null;
+  const [locRieng, setLoc] = useState<BoLocHoSoState>({});
+  const loc = useMemo<BoLocHoSoState>(() => (qUrl === null ? locRieng : { ...locRieng, q: qUrl || undefined }), [locRieng, qUrl]);
   const [trang, setTrang] = useState(1);
+  const [qTruoc, setQTruoc] = useState(qUrl);
+  if (qUrl !== qTruoc) {
+    setQTruoc(qUrl);
+    setTrang(1);
+  }
+  const doiQUrl = useCallback((q: string) => setSearchParams((cu) => {
+    const moi = new URLSearchParams(cu);
+    if (q) moi.set('q', q);
+    else moi.delete('q');
+    return moi;
+  }, { replace: true }), [setSearchParams]);
   // Số trên các thẻ theo cùng từ khóa, quy trình, đơn vị và khoảng ngày với danh sách (không theo thẻ đang chọn)
   const dem = useTai(() => signingApi.thongKe(hop, {
     q: loc.q, quy_trinh: loc.quy_trinh, don_vi_ap_dung: loc.don_vi_ap_dung, tu_ngay: loc.tu_ngay, den_ngay: loc.den_ngay,
@@ -69,12 +83,14 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
   const hopRong = dem.duLieu?.tat_ca === 0 && !coLoc;
   const capNhat = useCallback((thay_doi: BoLocHoSoState) => {
     setLoc((cu) => ({ ...cu, ...thay_doi }));
+    if (hop === 'tat_ca' && thay_doi.q !== undefined) doiQUrl(thay_doi.q);
     setTrang(1);
-  }, []);
+  }, [hop, doiQUrl]);
   const xoaHet = useCallback(() => {
     setLoc({});
+    if (hop === 'tat_ca') doiQUrl('');
     setTrang(1);
-  }, []);
+  }, [hop, doiQUrl]);
 
   return (
     <div className="space-y-4">

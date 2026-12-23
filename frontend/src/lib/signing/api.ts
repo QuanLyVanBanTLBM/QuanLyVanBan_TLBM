@@ -146,8 +146,13 @@ export const signingApi = {
   guiTinNhan: (id: number, noi_dung: string) =>
     apiClient.post<TinNhan>(`${SIGNING_BASE}/trinh-ky/${id}/trao-doi/`, { noi_dung }),
   binhLuan: (id: number) => apiClient.get<BinhLuanHoSo[]>(`${SIGNING_BASE}/trinh-ky/${id}/binh-luan/`),
-  guiBinhLuan: (id: number, noi_dung: string) =>
-    apiClient.post<BinhLuanHoSo>(`${SIGNING_BASE}/trinh-ky/${id}/binh-luan/`, { noi_dung }),
+  guiBinhLuan: (id: number, noi_dung: string, dsTep: File[] = []) => {
+    const form = new FormData();
+    form.append('noi_dung', noi_dung);
+    dsTep.forEach((f) => form.append('tep', f));
+    return postForm<BinhLuanHoSo>(`/trinh-ky/${id}/binh-luan/`, form);
+  },
+  tepBinhLuan: (id: number, tepId: number) => layBlob(`/trinh-ky/${id}/binh-luan/tep/${tepId}/`),
   giaiQuyet: (id: number, khoa: string, tep: File, vi_tri_ky?: Record<string, ViTriKy>) => {
     const form = new FormData();
     form.append('tep', tep);

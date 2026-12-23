@@ -138,7 +138,7 @@ describe('Đường dẫn hồ sơ và trang không tồn tại', () => {
   it.each(['abc', '0', '-3', '1.5', '12abc', '99999999999'])('mã hồ sơ "%s" sai dạng: báo không tìm thấy, không gọi API', (ma) => {
     moChiTiet(ma);
     expect(screen.getByText('Không tìm thấy hoặc bạn không được xem hồ sơ này.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Về danh sách hồ sơ/ })).toHaveAttribute('href', '/approvals');
+    expect(screen.getByRole('link', { name: /Về danh sách hồ sơ/ })).toHaveAttribute('href', '/approvals/can-toi-ky');
     expect(screen.queryByRole('button', { name: /Thử lại/ })).not.toBeInTheDocument();
     expect(api.chiTiet).not.toHaveBeenCalled();
   });
@@ -186,7 +186,7 @@ describe('Kiểm tra tệp và hạn chót phía trình duyệt', () => {
     api.taoNhap.mockReturnValue(new Promise(() => undefined));
     boc(<TaoHoSoPage />);
     expect(await screen.findByLabelText(/Tải bản dự thảo/)).toBeChecked();
-    fireEvent.change(await screen.findByLabelText(/^Ban/), { target: { value: '1' } });
+    fireEvent.change(await screen.findByLabelText(/^Đơn vị phòng ban/), { target: { value: '1' } });
     fireEvent.change(await screen.findByLabelText(/Quy trình ký/), { target: { value: '2' } });
     fireEvent.change(screen.getByLabelText('Trích yếu'), { target: { value: 'Tờ trình thử' } });
     return screen.getByRole('button', { name: /Lưu nháp và xem trước/ });

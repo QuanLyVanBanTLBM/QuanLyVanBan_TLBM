@@ -1803,6 +1803,21 @@ CREATE TABLE signing_comment (
 CREATE INDEX idx_signing_comment_trinh_ky ON signing_comment (trinh_ky_id);
 CREATE INDEX idx_signing_comment_nguoi_gui ON signing_comment (nguoi_gui_id);
 
+-- Tệp đính kèm của tin nhắn trao đổi trên hồ sơ trình ký
+CREATE TABLE signing_comment_file (
+    id BIGSERIAL PRIMARY KEY,
+    binh_luan_id BIGINT NOT NULL REFERENCES signing_comment (id) ON DELETE RESTRICT,
+    ten_tep VARCHAR(255) NOT NULL,
+    vi_tri_luu_tep VARCHAR(500) NOT NULL,
+    loai_noi_dung VARCHAR(150) NOT NULL DEFAULT '',
+    kich_thuoc BIGINT NOT NULL,
+    ma_bam VARCHAR(64) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT chk_signing_comment_file_ma_bam_sha256 CHECK (ma_bam ~ '^[0-9a-f]{64}$')
+);
+
+CREATE INDEX idx_signing_comment_file_binh_luan ON signing_comment_file (binh_luan_id);
+
 -- 9.16. Tài liệu tham khảo hoặc liên quan đính kèm vào hồ sơ trình ký
 CREATE TABLE signing_reference_file (
     id BIGSERIAL PRIMARY KEY,

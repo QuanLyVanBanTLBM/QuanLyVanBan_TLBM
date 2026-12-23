@@ -35,7 +35,7 @@ import TaiLieuPage from './TaiLieuPage';
 vi.mock('@lib/signing/api', async () => {
   const actual = await vi.importActual<typeof import('@lib/signing/api')>('@lib/signing/api');
   return { ...actual, signingApi: {
-    toi: vi.fn(), danhSach: vi.fn(), thongKe: vi.fn(), taiLieu: vi.fn(), quyTrinh: vi.fn(), donVi: vi.fn(), donViApDungTheoHop: vi.fn(), chiTietQuyTrinh: vi.fn(),
+    toi: vi.fn(), danhSach: vi.fn(), thongKe: vi.fn(), thongKeBan: vi.fn(), danhSachBan: vi.fn(), taiLieu: vi.fn(), quyTrinh: vi.fn(), donVi: vi.fn(), donViApDungTheoHop: vi.fn(), chiTietQuyTrinh: vi.fn(),
     xoaQuyTrinh: vi.fn(), taoQuyTrinh: vi.fn(), suaQuyTrinh: vi.fn(), chucVu: vi.fn(), danhBaCanBo: vi.fn(), nguoiKyCoQuyen: vi.fn(), canBoTheoChucVu: vi.fn(), tepCuaLuot: vi.fn(), tepGoc: vi.fn(), tepDaKy: vi.fn(), tepHoanTat: vi.fn(), bangChung: vi.fn(),
     thaoTacQuyTrinh: vi.fn(), ky: vi.fn(),
   } };
@@ -95,6 +95,8 @@ beforeEach(() => {
   api.danhBaCanBo.mockResolvedValue([]);
   api.nguoiKyCoQuyen.mockResolvedValue(Array.from({ length: 100 }, (_, i) => i + 1));
   api.canBoTheoChucVu.mockResolvedValue({ count: 0, results: [] });
+  api.thongKeBan.mockRejectedValue(new Error('không dùng trong ca này'));
+  api.danhSachBan.mockResolvedValue([]);
   api.thongKe.mockResolvedValue({ tat_ca: 3, cho_ky: 1, qua_han: 1, hoan_thanh: 0, tra_lai: 1 });
   localStorage.setItem('tlbm_lang', 'vi');
 });
@@ -132,6 +134,39 @@ describe('SigningModule', () => {
     moModule('/approvals/thong-bao');
     expect(await screen.findByRole('heading', { level: 2, name: 'Cần tôi ký duyệt' })).toBeInTheDocument();
     expect(screen.queryByText(/Trang không tồn tại/)).not.toBeInTheDocument();
+  });
+
+  it('vào phân hệ mở Thống kê; không có quyền xem thống kê thì mở "Cần tôi ký duyệt"', async () => {
+    api.toi.mockResolvedValue(TOI);
+    api.danhSach.mockResolvedValue(trang([]));
+    const { unmount } = moModule();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Thống kê' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Thống kê' })).toHaveAttribute('aria-current', 'page');
+    unmount();
+
+    api.toi.mockResolvedValue({ ...TOI, quyen: { ...TOI.quyen, view_trinhky: false } });
+    moModule();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Cần tôi ký duyệt' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Thống kê' })).not.toBeInTheDocument();
+  });
+
+  it('ô tìm tất cả mở "Hồ sơ được xem" với từ khóa; xóa lọc trong danh sách xóa cả từ khóa ở ô này', async () => {
+    api.toi.mockResolvedValue(TOI);
+    api.danhSach.mockResolvedValue(trang([]));
+    moModule('/approvals/can-toi-ky');
+    const o = await screen.findByRole('searchbox', { name: 'Tìm kiếm tất cả hồ sơ' });
+    fireEvent.change(o, { target: { value: ' mua sắm ' } });
+    fireEvent.submit(o.closest('form')!);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Hồ sơ được xem' })).toBeInTheDocument();
+    await waitFor(() => expect(api.danhSach).toHaveBeenLastCalledWith('tat_ca', { q: 'mua sắm' }, 1));
+    expect(o).toHaveValue('mua sắm');
+    fireEvent.change(o, { target: { value: 'hợp đồng' } });
+    fireEvent.submit(o.closest('form')!);
+    await waitFor(() => expect(api.danhSach).toHaveBeenLastCalledWith('tat_ca', { q: 'hợp đồng' }, 1));
+    expect(screen.getByRole('searchbox', { name: 'Tìm kiếm' })).toHaveValue('hợp đồng');
+    fireEvent.click(screen.getByRole('button', { name: /Xóa lọc/ }));
+    await waitFor(() => expect(o).toHaveValue(''));
+    expect(screen.getByRole('searchbox', { name: 'Tìm kiếm' })).toHaveValue('');
   });
 
   it('có quyền tạo thì có nút riêng "Tạo hồ sơ trình ký" ở đầu trang, không nằm trong tab', async () => {

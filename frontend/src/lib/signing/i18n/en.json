@@ -35,7 +35,8 @@
     "chuaChonTep": "No file chosen",
     "trangKhongTonTai": "Page not found.",
     "veDanhSach": "Back to the request list",
-    "toiDaKyTu": "Up to {so} characters"
+    "toiDaKyTu": "Up to {so} characters",
+    "kyTu": "characters"
   },
   "trangThai": {
     "NHAP": "Draft",
@@ -91,7 +92,9 @@
     "ngayGui": "Submitted",
     "hanChot": "Deadline",
     "timKiem": "Search",
-    "goiYTim": "Number, summary, request number, process…",
+    "goiYTim": "Number, summary, request number, signer…",
+    "timTatCa": "Search all requests",
+    "goiYTimTatCa": "Search all: request number, document number, summary, workflow, department, submitter, signer, file name…",
     "tatCa": "All",
     "tuNgay": "From",
     "denNgay": "To",
@@ -683,7 +686,12 @@
     "gui": "Send comment",
     "rong": "No comments have been posted on this request yet.",
     "ban": "You",
-    "luuYVinhVien": "Comments are shared across both the request detail page and the request list."
+    "luuYVinhVien": "Comments are shared across both the request detail page and the request list.",
+    "dinhKem": "Attach files",
+    "ghiChuTep": "Up to 5 files per comment, 20 MB each.",
+    "boTep": "Remove file {ten}",
+    "taiTep": "Download file {ten}",
+    "loiQuaSoTep": "A comment can have at most {so} files."
   },
   "thamKhao": {
     "tieuDe": "Reference / related attachments",

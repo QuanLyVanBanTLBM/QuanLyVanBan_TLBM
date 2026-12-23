@@ -18,7 +18,7 @@ import TraoDoiPanel from '@components/signing/TraoDoiPanel';
 import HoSoChatPanel from '@components/signing/HoSoChatPanel';
 import XemPdf, { type KhungHienThi } from '@components/signing/XemPdf';
 import { docLoi, signingApi } from '@lib/signing/api';
-import { chiTietNhatKy, dinhDangNgay, inPdf, moTaVanBan, tenTepTaiVe } from '@lib/signing/dinhDang';
+import { chiTietNhatKy, dinhDangNgay, inPdf, luuTep, moTaVanBan, tenTepTaiVe } from '@lib/signing/dinhDang';
 import { coTheChuyenVanBanDi, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import { sha256Hex } from '@lib/signing/hash';
@@ -32,15 +32,6 @@ function DongThongTin({ nhan, children }: { nhan: string; children: ReactNode })
       <span className="text-main font-semibold sm:text-right min-w-0 break-words">{children}</span>
     </div>
   );
-}
-
-function luuTep(blob: Blob, ten: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = ten;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 /** Mã hồ sơ trên đường dẫn phải là số nguyên dương; sai dạng thì báo không tìm thấy, không gọi API. */
@@ -336,13 +327,14 @@ function ChiTietHoSo({ id }: { id: number }) {
           onCapNhat={() => capNhat()}
         />
         {coTraoDoi && luot?.trang_thai === 'YEU_CAU_SUA' && <TraoDoiPanel hoSo={hoSo} onXong={capNhat} />}
-        <HoSoChatPanel hoSoId={hoSo.id} />
         {luot && (
           <Card className="p-4 space-y-2">
             <h3 className="text-xl font-bold text-main">{t('chiTiet.tienTrinh')}</h3>
             <TienTrinh luot={luot} toiId={toi?.id} />
           </Card>
         )}
+        {/* Trao đổi đặt dưới tiến trình ký: nhiều ý kiến không đẩy phần ký xuống dưới */}
+        <HoSoChatPanel hoSoId={hoSo.id} />
         {hoSo.luot_trinh.slice(1).map((l) => (
           <details key={l.id} className="rounded-xl border border-border-subtle bg-surface p-4">
             <summary className="cursor-pointer text-sm font-bold text-secondary">
