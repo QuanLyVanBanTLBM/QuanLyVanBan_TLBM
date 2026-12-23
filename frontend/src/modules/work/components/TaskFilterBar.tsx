@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@i18n/translate';
+import { DonViOption, listDonViFilterOptions } from '../api/donVi';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { TASK_STATUS_LABELS, TaskFilters, TaskStatus } from '../types/task';
 import DateInput, { isoToDisplay } from './DateInput';
@@ -12,7 +13,9 @@ import DateInput, { isoToDisplay } from './DateInput';
 
 const SEARCH_DEBOUNCE_MS = 350;
 
-export type FilterDraft = Required<Pick<TaskFilters, 'search' | 'status' | 'createdFrom' | 'createdTo'>>;
+export type FilterDraft = Required<
+  Pick<TaskFilters, 'search' | 'status' | 'createdFrom' | 'createdTo' | 'donViId'>
+>;
 
 interface TaskFilterBarProps {
   value: FilterDraft;
@@ -52,8 +55,21 @@ export default function TaskFilterBar({ value, busy = false, onSearch, onCreate,
   const isMobile = useIsMobile();
   const [draft, setDraft] = useState<FilterDraft>(value);
   const [error, setError] = useState('');
+  const [donViList, setDonViList] = useState<DonViOption[]>([]);
 
-  const hasFilter = Boolean(value.search || value.status || value.createdFrom || value.createdTo);
+  // Danh mục phòng ban chỉ tải một lần khi mở trang. Gọi hỏng thì ô chọn chỉ còn mục
+  // "Tất cả phòng ban", các bộ lọc khác vẫn dùng được bình thường.
+  useEffect(() => {
+    const controller = new AbortController();
+    listDonViFilterOptions(controller.signal)
+      .then(setDonViList)
+      .catch(() => setDonViList([]));
+    return () => controller.abort();
+  }, []);
+
+  const hasFilter = Boolean(
+    value.search || value.status || value.createdFrom || value.createdTo || value.donViId,
+  );
 
   const submit = () => {
     if (draft.createdFrom && draft.createdTo && draft.createdFrom > draft.createdTo) {
@@ -89,8 +105,18 @@ export default function TaskFilterBar({ value, busy = false, onSearch, onCreate,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.status]);
 
+  const donViFirstRender = useRef(true);
+  useEffect(() => {
+    if (donViFirstRender.current) {
+      donViFirstRender.current = false;
+      return;
+    }
+    submit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.donViId]);
+
   const reset = () => {
-    const empty: FilterDraft = { search: '', status: '', createdFrom: '', createdTo: '' };
+    const empty: FilterDraft = { search: '', status: '', createdFrom: '', createdTo: '', donViId: '' };
     setError('');
     setDraft(empty);
     onSearch(empty);
@@ -101,7 +127,7 @@ export default function TaskFilterBar({ value, busy = false, onSearch, onCreate,
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, minmax(0, 1fr))',
+          gridTemplateColumns: isMobile ? '1fr' : 'repeat(4, minmax(0, 1fr))',
           gap: isMobile ? '10px' : '16px',
           alignItems: 'end',
         }}
@@ -120,6 +146,27 @@ export default function TaskFilterBar({ value, busy = false, onSearch, onCreate,
             {STATUS_OPTIONS.map(([status]) => (
               <option key={status} value={status}>
                 {t(`work.status.${status}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor="work-filter-don-vi" style={fieldLabelStyle}>
+            {t('work.filter.donVi')}
+          </label>
+          <select
+            id="work-filter-don-vi"
+            value={draft.donViId === '' ? '' : String(draft.donViId)}
+            onChange={(event) =>
+              setDraft({ ...draft, donViId: event.target.value === '' ? '' : Number(event.target.value) })
+            }
+            style={inputStyle}
+          >
+            <option value="">{t('work.filter.allDonVi')}</option>
+            {donViList.map((donVi) => (
+              <option key={donVi.id} value={donVi.id}>
+                {donVi.ten}
               </option>
             ))}
           </select>

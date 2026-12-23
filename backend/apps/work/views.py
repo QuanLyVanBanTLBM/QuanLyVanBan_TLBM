@@ -108,6 +108,18 @@ def parse_date_param(request, name, label):
         raise ValidationError({name: [f"{label} không hợp lệ. Hãy chọn lại {label.lower()} trên lịch."]})
 
 
+def parse_id_param(request, name, label):
+    """Đọc tham số lọc dạng khóa chính. Rỗng → None (không lọc); sai định dạng → 400 kèm cách sửa."""
+    raw = request.query_params.get(name, "").strip()
+    if not raw:
+        return None
+    if not raw.isdigit() or int(raw) == 0:
+        raise ValidationError({
+            name: [f"{label} không hợp lệ. Hãy chọn lại {label.lower()} trong danh sách."]
+        })
+    return int(raw)
+
+
 class TaskViewSet(
     WorkApiMixin,
     mixins.ListModelMixin,
@@ -207,6 +219,32 @@ class TaskViewSet(
         return Response(serializer.data, status=http_status)
 
     # ----------------------------------------------------------------------
+    # Danh mục cho ô lọc phòng ban: GET /api/work/tasks/don-vi/
+    # ----------------------------------------------------------------------
+    @action(detail=False, methods=["get"], url_path="don-vi")
+    def don_vi(self, request):
+        """
+        Các phòng ban có xuất hiện trong những công việc người dùng được xem.
+
+        Không gọi API danh mục đơn vị của phân hệ Tổ chức vì endpoint đó đòi quyền riêng,
+        tài khoản thường bị 403 và ô lọc sẽ trống. Lấy từ chính dữ liệu công việc vừa đúng
+        quyền xem, vừa chỉ hiện phòng ban thật sự lọc ra được kết quả.
+        """
+        visible_tasks = Task.objects.visible_to(request.user)
+        rows = (
+            TaskDonVi.objects.filter(task__in=visible_tasks)
+            .values("don_vi_id", "don_vi__ten")
+            .distinct()
+        )
+        items = [
+            {"id": row["don_vi_id"], "ten": (row["don_vi__ten"] or "").strip()}
+            for row in rows
+        ]
+        items = [item for item in items if item["ten"]]
+        items.sort(key=lambda item: item["ten"])
+        return Response(items)
+
+    # ----------------------------------------------------------------------
     # API trang chủ (nhóm 1): GET /api/work/tasks/latest/?limit=5
     # ----------------------------------------------------------------------
     @action(detail=False, methods=["get"])
@@ -255,6 +293,16 @@ class TaskViewSet(
             queryset = queryset.filter(created_date__gte=created_from)
         if created_to:
             queryset = queryset.filter(created_date__lte=created_to)
+
+        # Lọc theo phòng ban được gắn cho công việc (bảng task_congviec_donvi).
+        # Dùng Exists thay vì join để một công việc gắn nhiều phòng ban không bị nhân dòng,
+        # giữ số đếm phân trang đúng. Đây chỉ là bộ lọc thu hẹp trên danh sách người dùng
+        # vốn đã được xem (visible_to), không mở thêm quyền xem cho ai.
+        don_vi_id = parse_id_param(self.request, "donViId", "Phòng ban")
+        if don_vi_id is not None:
+            queryset = queryset.filter(
+                Exists(TaskDonVi.objects.filter(task=OuterRef("pk"), don_vi_id=don_vi_id))
+            )
 
         return queryset
 

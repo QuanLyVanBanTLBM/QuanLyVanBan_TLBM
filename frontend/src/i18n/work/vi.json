@@ -69,6 +69,8 @@
     "filter": {
       "status": "Tình trạng",
       "all": "Tất cả",
+      "donVi": "Phòng ban",
+      "allDonVi": "Tất cả phòng ban",
       "createdFrom": "Từ ngày tạo",
       "createdTo": "Đến ngày tạo",
       "searchPlaceholder": "Nhập từ khóa trong nội dung công việc",

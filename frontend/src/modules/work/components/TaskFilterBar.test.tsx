@@ -3,7 +3,31 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import TaskFilterBar, { FilterDraft } from './TaskFilterBar';
 
-const EMPTY: FilterDraft = { search: '', status: '', createdFrom: '', createdTo: '' };
+const EMPTY: FilterDraft = { search: '', status: '', createdFrom: '', createdTo: '', donViId: '' };
+
+// Thanh lọc tự tải danh mục phòng ban khi mở. Mặc định trả 2 phòng ban để kiểm tra ô chọn;
+// từng test cần dữ liệu khác thì stub lại fetch của riêng nó.
+const DON_VI = [
+  { id: 7, ten: 'Ban công nghệ thông tin' },
+  { id: 3, ten: 'Ban Tổng giám đốc' },
+];
+
+function jsonResponse(body: unknown, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: () => 'application/json' },
+    json: async () => body,
+  };
+}
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(DON_VI)));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function renderBar(value: FilterDraft = EMPTY) {
   const onSearch = vi.fn();
@@ -78,6 +102,61 @@ describe('TaskFilterBar — tìm kiếm tự động (debounce)', () => {
 
     expect(onSearch).toHaveBeenCalledTimes(1);
     expect(onSearch).toHaveBeenCalledWith(expect.objectContaining({ status: 'QUA_HAN' }));
+  });
+});
+
+describe('TaskFilterBar — lọc theo phòng ban', () => {
+  it('đổ danh mục phòng ban vào ô chọn, kèm mục Tất cả', async () => {
+    renderBar();
+    const select = (await screen.findByLabelText('Phòng ban')) as HTMLSelectElement;
+    const options = Array.from(select.options).map((option) => option.textContent);
+
+    // listDonVi sắp theo bảng chữ cái tiếng Việt nên "Ban Tổng giám đốc" đứng sau.
+    expect(options).toEqual(['Tất cả phòng ban', 'Ban công nghệ thông tin', 'Ban Tổng giám đốc']);
+  });
+
+  it('chọn phòng ban thì lọc ngay, gửi lên id dạng số', async () => {
+    const { onSearch } = renderBar();
+    const select = await screen.findByLabelText('Phòng ban');
+
+    fireEvent.change(select, { target: { value: '7' } });
+
+    expect(onSearch).toHaveBeenCalledTimes(1);
+    expect(onSearch).toHaveBeenCalledWith(expect.objectContaining({ donViId: 7 }));
+  });
+
+  it('chọn lại Tất cả thì bỏ lọc, gửi lên chuỗi rỗng', async () => {
+    const { onSearch } = renderBar({ ...EMPTY, donViId: 7 });
+    const select = await screen.findByLabelText('Phòng ban');
+
+    fireEvent.change(select, { target: { value: '' } });
+
+    expect(onSearch).toHaveBeenCalledWith(expect.objectContaining({ donViId: '' }));
+  });
+
+  it('gọi danh mục hỏng thì ô chọn chỉ còn Tất cả, thanh lọc vẫn dùng được', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ detail: 'Không có quyền' }, 403)));
+    const { onSearch } = renderBar();
+
+    const select = (await screen.findByLabelText('Phòng ban')) as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['Tất cả phòng ban']);
+
+    fireEvent.change(screen.getByLabelText('Tình trạng'), { target: { value: 'QUA_HAN' } });
+    expect(onSearch).toHaveBeenCalledWith(expect.objectContaining({ status: 'QUA_HAN' }));
+  });
+
+  it('nút Xóa bộ lọc hiện khi chỉ đang lọc theo phòng ban, và xóa sạch', async () => {
+    const { onSearch } = renderBar({ ...EMPTY, donViId: 7 });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Xóa bộ lọc/i }));
+
+    expect(onSearch).toHaveBeenCalledWith({
+      search: '',
+      status: '',
+      createdFrom: '',
+      createdTo: '',
+      donViId: '',
+    });
   });
 });
 

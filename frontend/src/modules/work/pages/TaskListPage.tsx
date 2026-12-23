@@ -28,7 +28,7 @@ interface ListState {
 }
 
 const STORAGE_KEY = 'work.listState';
-const EMPTY_FILTERS: FilterDraft = { search: '', status: '', createdFrom: '', createdTo: '' };
+const EMPTY_FILTERS: FilterDraft = { search: '', status: '', createdFrom: '', createdTo: '', donViId: '' };
 const DEFAULT_STATE: ListState = { filters: EMPTY_FILTERS, page: 1, pageSize: 10 };
 
 function readState(): ListState {
@@ -148,7 +148,11 @@ export default function TaskListPage({ onOpenTask }: TaskListPageProps) {
   };
 
   const hasFilter = Boolean(
-    state.filters.search || state.filters.status || state.filters.createdFrom || state.filters.createdTo,
+    state.filters.search ||
+      state.filters.status ||
+      state.filters.createdFrom ||
+      state.filters.createdTo ||
+      state.filters.donViId,
   );
   const tasks = data ? data.results : [];
 
