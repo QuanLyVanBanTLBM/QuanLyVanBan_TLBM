@@ -6,23 +6,9 @@ import { useState } from 'react';
 import { Button, Card } from '@components/common';
 import { ThongBao } from '@components/signing/ChungUI';
 import { signingApi } from '@lib/signing/api';
-import { dinhDangNgay, tenBangChungTaiVe, tenTepTaiVe, TEP_TOI_DA_BYTE } from '@lib/signing/dinhDang';
+import { dinhDangDungLuong, dinhDangNgay, luuTep, tenBangChungTaiVe, tenTepTaiVe, TEP_TOI_DA_BYTE } from '@lib/signing/dinhDang';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSoChiTiet } from '@lib/signing/types';
-
-function luuTep(blob: Blob, ten: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = ten;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-function dinhDangDungLuong(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 export default function TaiLieuPanel({
   hoSo,

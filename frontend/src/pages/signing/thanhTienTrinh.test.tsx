@@ -9,6 +9,7 @@ import { capTuHoSo, trangThaiChang } from '@lib/signing/tienTrinh';
 import type { CapTienTrinh, HoSo, NguoiDungHienTai, QuyTrinh } from '@lib/signing/types';
 import DanhSachPage from './DanhSachPage';
 import TaoHoSoPage from './TaoHoSoPage';
+import { chonMuc } from '../../test/chonMuc';
 
 vi.mock('@lib/signing/api', async () => {
   const actual = await vi.importActual<typeof import('@lib/signing/api')>('@lib/signing/api');
@@ -155,15 +156,15 @@ describe('xem quy trình khi tạo hồ sơ', () => {
   it('chọn quy trình thì hiện đủ các cấp theo thứ tự, người ký kèm chức vụ hoặc chức vụ kèm phạm vi', async () => {
     api.quyTrinh.mockResolvedValue([QUY_TRINH]);
     trongKhung(<TaoHoSoPage />);
-    await screen.findByRole('option', { name: /Duyệt mua sắm/ });
+    await screen.findByRole('combobox', { name: /Quy trình ký/ });
     expect(screen.queryByRole('list', { name: 'Tiến trình ký' })).toBeNull();
 
     const chonQuyTrinh = screen.getByRole('combobox', { name: /Quy trình ký/ });
-    fireEvent.change(chonQuyTrinh, { target: { value: '4' } });
+    await chonMuc(chonQuyTrinh, '4');
     const thanh = screen.getByRole('list', { name: 'Tiến trình ký' });
     expect(thanh).toHaveTextContent(/Cấp 1: Kiểm tra.*Phạm Dung · Kế toán trưởng.*Cấp 2: Phê duyệt.*Giám đốc đơn vị · Toàn cơ quan/);
 
-    fireEvent.change(chonQuyTrinh, { target: { value: '' } });
+    await chonMuc(chonQuyTrinh, '');
     expect(screen.queryByRole('list', { name: 'Tiến trình ký' })).toBeNull();
   });
 });

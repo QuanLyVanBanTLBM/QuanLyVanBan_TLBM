@@ -1,7 +1,9 @@
 /** Sửa hồ sơ nháp (người tạo, trước khi gửi): ghi chú, trích yếu, thay PDF dự thảo chưa vào sổ. */
 import { useState } from 'react';
 import { Button } from '@components/common';
+import ChonDonViPhoiHop from '@components/signing/ChonDonViPhoiHop';
 import { HopThoai, OChonTep, ThongBao, TruongNhap } from '@components/signing/ChungUI';
+import OChonTim from '@components/signing/OChonTim';
 import { signingApi } from '@lib/signing/api';
 import { GIOI_HAN, kiemTraTepPdf, LOP_O_NHAP } from '@lib/signing/dinhDang';
 import { useTai } from '@lib/signing/hooks';
@@ -16,6 +18,7 @@ export default function SuaNhapDialog({ hoSo, onDong, onXong }: {
   const dsBan = useTai(() => (signingApi.danhSachBan ? signingApi.danhSachBan() : Promise.resolve([])), []);
   const [banId, setBanId] = useState(hoSo.don_vi ? String(hoSo.don_vi) : '');
   const [loiBan, setLoiBan] = useState('');
+  const [phoiHop, setPhoiHop] = useState<number[]>(() => (hoSo.don_vi_phoi_hop ?? []).map((d) => d.id));
   const [ghiChu, setGhiChu] = useState(hoSo.ghi_chu ?? '');
   const coDanhSachBan = Boolean(dsBan.duLieu && dsBan.duLieu.length > 0);
   // PDF dự thảo chưa vào sổ (không gắn bản ghi văn bản đi) thì sửa được trích yếu; mã hồ sơ do máy chủ cấp.
@@ -75,6 +78,11 @@ export default function SuaNhapDialog({ hoSo, onDong, onXong }: {
     }
     const form = new FormData();
     if (banId) form.append('don_vi', banId);
+    if (coDanhSachBan) {
+      // Không chọn đơn vị nào thì gửi một giá trị rỗng để máy chủ bỏ hết
+      const ids = phoiHop.filter((d) => String(d) !== banId);
+      (ids.length ? ids.map(String) : ['']).forEach((d) => form.append('don_vi_phoi_hop', d));
+    }
     form.append('ghi_chu', ghiChu);
     if (nhapTay) {
       form.append('trich_yeu_van_ban', trichYeu.trim());
@@ -111,23 +119,18 @@ export default function SuaNhapDialog({ hoSo, onDong, onXong }: {
       )}
       {coDanhSachBan && (
         <TruongNhap nhan={t('tao.ban')} batBuoc loi={loiBan}>
-          <select
-            className={LOP_O_NHAP}
+          <OChonTim
             value={banId}
-            onChange={(e) => {
-              setBanId(e.target.value);
-              setLoiBan(e.target.value ? '' : t('tao.loiChuaChonBan'));
+            nhanRong={t('tao.chonBan')}
+            muc={dsBan.duLieu!.map((b) => ({ value: String(b.id), nhan: `${b.ten}${b.ten_khoi ? ` (${b.ten_khoi})` : ''}` }))}
+            onDoi={(v) => {
+              setBanId(v);
+              setLoiBan(v ? '' : t('tao.loiChuaChonBan'));
             }}
-          >
-            <option value="">{t('tao.chonBan')}</option>
-            {dsBan.duLieu!.map((b) => (
-              <option key={b.id} value={String(b.id)}>
-                {b.ten}{b.ten_khoi ? ` (${b.ten_khoi})` : ''}
-              </option>
-            ))}
-          </select>
+          />
         </TruongNhap>
       )}
+      {coDanhSachBan && <ChonDonViPhoiHop dsDonVi={dsBan.duLieu!} donViChinh={banId} chon={phoiHop} onDoi={setPhoiHop} />}
       <TruongNhap nhan={t('tao.hanXuLy')}>
         <div className="rounded-xl border border-border-subtle bg-surface-subtle px-3.5 py-2 text-sm text-main">
           {hoSo.so_ngay_xu_ly

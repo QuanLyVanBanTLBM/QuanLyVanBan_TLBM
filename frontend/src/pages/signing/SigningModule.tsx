@@ -2,13 +2,13 @@
  * Phân hệ Trình ký duyệt nội bộ (Nhóm 5, #80 mục E) dưới đường dẫn /approvals/*.
  * Tab chỉ là bộ lọc hiển thị; quyền đọc/ghi do server kiểm ở từng API.
  */
-import { Component, type ErrorInfo, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef } from 'react';
+import { Component, type ErrorInfo, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@components/common';
 import { DangTai, KhongTimThay, LoiTai, ThongBao } from '@components/signing/ChungUI';
 import { signingApi } from '@lib/signing/api';
 import { coQuyen, SigningContext, useTai } from '@lib/signing/hooks';
-import { dinhDangNgay } from '@lib/signing/dinhDang';
+import { dinhDangNgay, LOP_O_NHAP } from '@lib/signing/dinhDang';
 import { useSigningT } from '@lib/signing/i18n';
 import { useTranslation } from '@i18n/translate';
 import './signing.css';
@@ -58,6 +58,36 @@ class SigningErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 }
 
+/** Ô tìm trên mọi hồ sơ được xem: mở "Hồ sơ được xem" với từ khóa trên URL. */
+function TimTatCa() {
+  const { t } = useSigningT();
+  const dieuHuong = useNavigate();
+  const { pathname, search } = useLocation();
+  const qUrl = pathname === '/approvals/tat-ca' ? new URLSearchParams(search).get('q') ?? '' : '';
+  const [tuKhoa, setTuKhoa] = useState(qUrl);
+  const [qTruoc, setQTruoc] = useState(qUrl);
+  if (qUrl !== qTruoc) {
+    setQTruoc(qUrl);
+    setTuKhoa(qUrl);
+  }
+  return (
+    <form role="search" className="flex w-full items-center gap-2" onSubmit={(e) => {
+      e.preventDefault();
+      const q = tuKhoa.trim();
+      if (q) dieuHuong(`/approvals/tat-ca?${new URLSearchParams({ q })}`);
+      else if (qUrl) dieuHuong('/approvals/tat-ca');
+    }}>
+      <span className="relative block min-w-0 flex-1">
+        <i className="fa-solid fa-magnifying-glass pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted" aria-hidden="true" />
+        <input type="search" className={`${LOP_O_NHAP} pl-9`} value={tuKhoa} maxLength={100}
+          aria-label={t('danhSach.timTatCa')} placeholder={t('danhSach.goiYTimTatCa')}
+          onChange={(e) => setTuKhoa(e.target.value)} />
+      </span>
+      <Button type="submit" size="sm" icon="fa-magnifying-glass" className="shrink-0">{t('danhSach.timKiem')}</Button>
+    </form>
+  );
+}
+
 export default function SigningModule() {
   const { t, loi } = useSigningT();
   const { currentLang } = useTranslation();
@@ -77,21 +107,22 @@ export default function SigningModule() {
   const ngu_canh = useMemo(() => ({ toi: toi.duLieu, taiLaiToi: toi.tai, lamMoiDem }),
     [toi.duLieu, toi.tai, lamMoiDem]);
 
-  const tabChinh = [
-    { den: '/approvals', nhan: t('nav.canToiKy'), icon: 'fa-pen-nib', end: true, so: soCanKy },
+  const coThongKe = coQuyen(toi.duLieu, 'manage_signing_process') || coQuyen(toi.duLieu, 'view_trinhky');
+  // Trang mặc định của phân hệ; tài khoản không xem được thống kê thì vào danh sách cần ký
+  const trangMacDinh = coThongKe ? '/approvals/thong-ke' : '/approvals/can-toi-ky';
+
+  const tabChinh: { den: string; nhan: string; icon: string; so?: number }[] = [
+    ...(coThongKe ? [{ den: '/approvals/thong-ke', nhan: t('nav.thongKe'), icon: 'fa-chart-column' }] : []),
+    { den: '/approvals/can-toi-ky', nhan: t('nav.canToiKy'), icon: 'fa-pen-nib', so: soCanKy },
     { den: '/approvals/toi-gui', nhan: t('nav.toiGui'), icon: 'fa-paper-plane' },
     { den: '/approvals/tat-ca', nhan: t('nav.tatCa'), icon: 'fa-folder-open' },
   ];
   const tabPhu = [
-    ...(coQuyen(toi.duLieu, 'manage_signing_process') || coQuyen(toi.duLieu, 'view_trinhky')
-      ? [
-        { den: '/approvals/quy-trinh', nhan: t('nav.quyTrinh'), icon: 'fa-diagram-project' },
-        { den: '/approvals/thong-ke', nhan: t('nav.thongKe'), icon: 'fa-chart-column' },
-      ] : []),
+    ...(coThongKe ? [{ den: '/approvals/quy-trinh', nhan: t('nav.quyTrinh'), icon: 'fa-diagram-project' }] : []),
     ...(coQuyen(toi.duLieu, 'sign_trinhky') ? [{ den: '/approvals/pin', nhan: t('nav.pinCuaToi'), icon: 'fa-lock' }] : []),
     ...(toi.duLieu?.la_quan_tri ? [{ den: '/approvals/quan-ly-quyen-ky', nhan: t('nav.quanLyQuyenKy'), icon: 'fa-user-lock' }] : []),
   ];
-  const tieuDeRoute = pathname === '/approvals' || pathname === '/approvals/' ? t('nav.canToiKy')
+  const tieuDeRoute = pathname === '/approvals/can-toi-ky' ? t('nav.canToiKy')
     : pathname === '/approvals/toi-gui' ? t('nav.toiGui')
       : pathname === '/approvals/tat-ca' ? t('nav.tatCa')
         : pathname === '/approvals/tao-moi' ? t('nav.taoMoi')
@@ -109,6 +140,7 @@ export default function SigningModule() {
         <h1 className="sr-only">{t('tieuDe')}</h1>
         <h2 className="sr-only">{tieuDeRoute}</h2>
 
+        <TimTatCa />
         <div className="flex flex-col items-stretch gap-2 border-b border-border-subtle sm:flex-row sm:items-end sm:justify-between sm:gap-3">
           <nav
             ref={thanhTab}
@@ -120,7 +152,7 @@ export default function SigningModule() {
                 const isChiTiet = /^\/approvals\/\d+$/.test(pathname);
                 const hopHienTai = ((location.state as { hop?: string } | null)?.hop) || 'can_toi_ky';
                 const tabActive = isChiTiet
-                  ? (m.den === '/approvals' && hopHienTai === 'can_toi_ky') ||
+                  ? (m.den === '/approvals/can-toi-ky' && hopHienTai === 'can_toi_ky') ||
                     (m.den === '/approvals/toi-gui' && hopHienTai === 'toi_gui') ||
                     (m.den === '/approvals/tat-ca' && hopHienTai === 'tat_ca')
                   : undefined;
@@ -129,7 +161,6 @@ export default function SigningModule() {
                   <NavLink
                     key={m.den}
                     to={m.den}
-                    end={m.end}
                     className={({ isActive }) => {
                       const active = tabActive !== undefined ? tabActive : isActive;
                       return `-mb-px flex items-center gap-2 border-b-2 px-3 sm:px-4 py-2 text-sm font-semibold transition-colors duration-fast whitespace-nowrap shrink-0 ${
@@ -198,7 +229,8 @@ export default function SigningModule() {
           <SigningErrorBoundary fallbackMessage={t('chung.loiTai')}>
             <Suspense fallback={<DangTai />}>
               <Routes>
-                <Route index element={<DanhSachPage key="can_toi_ky" hop="can_toi_ky" />} />
+                <Route index element={<Navigate to={trangMacDinh} replace />} />
+                <Route path="can-toi-ky" element={<DanhSachPage key="can_toi_ky" hop="can_toi_ky" />} />
                 <Route path="toi-gui" element={<DanhSachPage key="toi_gui" hop="toi_gui" />} />
                 <Route path="tat-ca" element={<DanhSachPage key="tat_ca" hop="tat_ca" />} />
                 <Route path="tao-moi" element={<TaoHoSoPage />} />
@@ -207,7 +239,7 @@ export default function SigningModule() {
                 <Route path="pin" element={<PinPage />} />
                 <Route path="quan-ly-quyen-ky" element={<QuanTriQuyenKyPage />} />
                 {/* Tab Thông báo đã bỏ: giữ đường dẫn cũ để liên kết lưu sẵn không rơi vào 404 */}
-                <Route path="thong-bao" element={<Navigate to="/approvals" replace />} />
+                <Route path="thong-bao" element={<Navigate to="/approvals/can-toi-ky" replace />} />
                 <Route path="tai-lieu" element={<Navigate to="/approvals/tat-ca?che_do=tep" replace />} />
                 <Route path=":id" element={<ChiTietPage />} />
                 <Route path="*" element={<KhongTimThay thongBao={t('chung.trangKhongTonTai')} />} />

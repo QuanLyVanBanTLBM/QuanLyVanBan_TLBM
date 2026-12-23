@@ -12,6 +12,8 @@
     "quanLyQuyenKy": "Quản lý quyền ký"
   },
   "chung": {
+    "goDeTim": "Gõ để tìm…",
+    "khongCoMuc": "Không có mục phù hợp.",
     "dangTai": "Đang tải…",
     "thuLai": "Thử lại",
     "huyBo": "Hủy bỏ",
@@ -35,7 +37,8 @@
     "chuaChonTep": "Chưa chọn tệp",
     "trangKhongTonTai": "Trang không tồn tại.",
     "veDanhSach": "Về danh sách hồ sơ",
-    "toiDaKyTu": "Tối đa {so} ký tự"
+    "toiDaKyTu": "Tối đa {so} ký tự",
+    "kyTu": "ký tự"
   },
   "trangThai": {
     "NHAP": "Nháp",
@@ -82,9 +85,8 @@
     "maHoSo": "Hồ sơ",
     "vanBanChuaDinhDanh": "Văn bản chưa có số hiệu hoặc trích yếu",
     "vanBan": "Văn bản trình ký",
-    "taiLieuDocLap": "PDF dự thảo chưa vào sổ",
     "quyTrinh": "Quy trình",
-    "ban": "Ban",
+    "ban": "Đơn vị phòng ban",
     "donViApDung": "Đơn vị áp dụng",
     "trangThai": "Trạng thái",
     "dangCho": "Đang chờ",
@@ -92,7 +94,9 @@
     "ngayGui": "Ngày gửi",
     "hanChot": "Hạn chót",
     "timKiem": "Tìm kiếm",
-    "goiYTim": "Số hiệu, trích yếu, số hồ sơ, quy trình…",
+    "goiYTim": "Số hiệu, trích yếu, số hồ sơ, người ký…",
+    "timTatCa": "Tìm kiếm tất cả hồ sơ",
+    "goiYTimTatCa": "Tìm tất cả: số hồ sơ, số hiệu, trích yếu, quy trình, đơn vị phòng ban, người trình, người ký, tên tệp…",
     "tatCa": "Tất cả",
     "tuNgay": "Từ ngày",
     "denNgay": "Đến ngày",
@@ -138,7 +142,7 @@
     "quayLaiHoSo": "Quay lại hồ sơ nháp",
     "hanChot": "Hạn chót (tùy chọn)",
     "ghiChu": "Ghi chú (tùy chọn)",
-    "tep": "PDF dự thảo chưa vào sổ (tối đa 20 MB)",
+    "tep": "Tệp PDF trình ký (tối đa 20 MB)",
     "taoNhap": "Lưu nháp và xem trước",
     "nguoiKyDuKien": "Người ký theo quy trình",
     "theoChucVu": "Theo chức danh — xác định khi gửi",
@@ -164,7 +168,7 @@
     "khongGioiHanNgay": "Không giới hạn thời gian",
     "chonQuyTrinhDeXemHan": "Tự động tính theo quy trình đã chọn",
     "goiYChonVanBanDi": "Chọn văn bản đi đã đăng ký rồi chọn một tệp PDF trên bản ghi đó. Số hiệu và trích yếu lấy từ văn bản đi.",
-    "goiYNhapKhac": "PDF tải lên là bản nháp, chưa có số văn bản; hệ thống tự cấp mã hồ sơ. Sau khi ký xong, mở hồ sơ và bấm “Chuyển sang văn bản đi dự thảo”: hệ thống tạo văn bản đi kèm PDF đã ký để kiểm tra và ban hành bằng tay.",
+    "goiYNhapKhac": "PDF tải lên là bản nháp, chưa có số văn bản; hệ thống tự cấp mã hồ sơ. Sau khi ký xong, mở hồ sơ và bấm “Chuyển sang văn bản đi”: hệ thống tạo văn bản đi dự thảo kèm PDF đã ký để kiểm tra và ban hành bằng tay.",
     "tepDinhKem": "Tệp PDF trên văn bản đi",
     "chonTepDinhKem": "— Chọn tệp PDF —",
     "khongCoTepPdf": "Văn bản đi này chưa có tệp PDF đính kèm.",
@@ -185,10 +189,10 @@
     "loiChuaChonTepDinhKem": "Vui lòng chọn tệp PDF đính kèm của văn bản đi.",
     "loiChuaNhapTrichYeu": "Vui lòng nhập trích yếu văn bản.",
     "loiChuaChonTep": "Vui lòng chọn tệp PDF văn bản.",
-    "loiChuaChonBan": "Vui lòng chọn Ban.",
-    "ban": "Ban",
-    "chonBan": "— Chọn Ban —",
-    "banGhiChu": "Chọn Ban trình hồ sơ.",
+    "loiChuaChonBan": "Vui lòng chọn đơn vị phòng ban.",
+    "ban": "Đơn vị phòng ban",
+    "chonBan": "— Chọn đơn vị phòng ban —",
+    "banGhiChu": "Chọn đơn vị phòng ban trình hồ sơ.",
     "loiChuaChonQuyTrinh": "Vui lòng chọn quy trình ký.",
     "loiThieuThongTinBatBuoc": "Vui lòng điền đầy đủ các thông tin bắt buộc trước khi lưu nháp.",
     "canhBaoTrichYeuCatNgan": "Đã tự động cắt ngắn trích yếu văn bản về tối đa {max} ký tự.",
@@ -230,11 +234,10 @@
     "lyDoTuChoi": "Lý do từ chối",
     "lyDoHuy": "Lý do hủy",
     "hoSoGoc": "Trình lại từ hồ sơ #{so}",
-    "taiLieuDocLap": "PDF dự thảo chưa vào sổ",
     "suaHoSo": "Sửa hồ sơ",
     "ghiChu": "Ghi chú",
     "dangKyVanBanDi": "Đăng ký văn bản đi",
-    "goiYLienKetVanBan": "Hoặc nếu văn bản đi đã được đăng ký sẵn kèm PDF đã ký, chọn văn bản đó để liên kết với hồ sơ.",
+    "goiYLienKetVanBan": "Nếu văn bản đi đã được đăng ký sẵn kèm PDF đã ký, chọn văn bản đó để liên kết với hồ sơ.",
     "moPhanVanBanDi": "Mở Văn bản đi để đăng ký văn bản đã ký",
     "timVanBanDi": "Tìm theo số hiệu hoặc trích yếu…",
     "chonVanBanDi": "— Chọn văn bản đi đã đăng ký —",
@@ -402,8 +405,8 @@
     "tatCaNhomQuyenDuocKy": "Chưa chọn người cụ thể — mọi người thuộc nhóm quyền “{ten}” đều được ký, một người ký là đủ.",
     "daChonTatCa": "Đã chọn tất cả người thuộc “{ten}” — ai trong số này cũng được ký, một người ký là đủ.",
     "tungNguoiPhaiKy": "Từng người được chọn đều phải ký. Để một người ký là đủ, dùng “Chọn tất cả”.",
-    "locBan": "Ban của cấp ký",
-    "moiBan": "Tất cả các Ban"
+    "locBan": "Đơn vị phòng ban của cấp ký",
+    "moiBan": "Tất cả đơn vị phòng ban"
   },
   "loi": {
     "pin_6_chu_so": "PIN phải gồm đúng 6 chữ số.",
@@ -511,7 +514,12 @@
     "otp_khong_hop_le": "Yêu cầu OTP không còn hiệu lực hoặc mã không đúng định dạng.",
     "otp_het_han": "Mã OTP đã hết hạn hoặc đã được sử dụng.",
     "otp_sai": "Mã OTP không đúng.",
-    "otp_sai_con_lai": "Mã OTP không đúng. Còn {so} lần thử."
+    "otp_sai_con_lai": "Mã OTP không đúng. Còn {so} lần thử.",
+    "ho_so_chua_hoan_tat": "Chỉ chuyển được sau khi hồ sơ hoàn tất ký duyệt.",
+    "ho_so_da_chuyen_don_vi": "Hồ sơ đã được chuyển sang đơn vị khác.",
+    "don_vi_nhan_trung": "Đơn vị nhận phải khác đơn vị của hồ sơ.",
+    "ho_so_chua_chuyen_don_vi": "Hồ sơ không có lượt chuyển đang hiệu lực.",
+    "don_vi_nhan_da_tiep_nhan": "Đơn vị nhận đã tiếp nhận hồ sơ."
   },
   "nhatKy": {
     "KHAC": "Hoạt động khác",
@@ -533,7 +541,10 @@
     "LOI_TAO_TEP_HOAN_TAT": "Lỗi tạo tệp hoàn tất",
     "TAO_LAI_TEP_HOAN_TAT": "Tạo lại tệp hoàn tất",
     "LIEN_KET_VAN_BAN_DI": "Liên kết văn bản đi đã đăng ký",
-    "CHUYEN_VAN_BAN_DI_DU_THAO": "Chuyển sang văn bản đi dự thảo"
+    "CHUYEN_VAN_BAN_DI_DU_THAO": "Chuyển sang văn bản đi dự thảo",
+    "CHUYEN_DON_VI": "Chuyển sang đơn vị phòng ban",
+    "THU_HOI_CHUYEN_DON_VI": "Thu hồi lượt chuyển đơn vị",
+    "TIEP_NHAN_CHUYEN_DON_VI": "Đơn vị nhận đã tiếp nhận"
   },
   "taiLieu": {
     "goiYTim": "Số hiệu, trích yếu, số hồ sơ, quy trình…",
@@ -568,7 +579,7 @@
     "han_chot": "Hạn chót",
     "ghi_chu": "Ghi chú",
     "quy_trinh": "Quy trình",
-    "don_vi": "Ban",
+    "don_vi": "Đơn vị phòng ban",
     "tai_lieu_tham_khao": "Tài liệu tham khảo",
     "van_ban_id": "Văn bản",
     "ly_do": "Lý do",
@@ -685,7 +696,12 @@
     "gui": "Gửi ý kiến",
     "rong": "Chưa có ý kiến trao đổi nào trong hồ sơ này.",
     "ban": "Bạn",
-    "luuYVinhVien": "Ý kiến sau khi gửi được lưu chung cho cả trang chi tiết và danh sách hồ sơ."
+    "luuYVinhVien": "Ý kiến sau khi gửi được lưu chung cho cả trang chi tiết và danh sách hồ sơ.",
+    "dinhKem": "Đính kèm tệp",
+    "ghiChuTep": "Tối đa 5 tệp mỗi ý kiến, mỗi tệp 20 MB.",
+    "boTep": "Bỏ tệp {ten}",
+    "taiTep": "Tải tệp {ten}",
+    "loiQuaSoTep": "Mỗi ý kiến đính kèm tối đa {so} tệp."
   },
   "thamKhao": {
     "tieuDe": "Tài liệu tham khảo / liên quan",
@@ -699,20 +715,20 @@
     "loiTepQuaLon": "Tệp “{ten}” vượt quá 20 MB."
   },
   "chuyenDuThao": {
-    "nut": "Chuyển sang văn bản đi dự thảo",
-    "tieuDe": "Chuyển sang văn bản đi dự thảo",
+    "nut": "Chuyển sang văn bản đi",
+    "tieuDe": "Chuyển sang văn bản đi",
     "moTa": "Hệ thống tự động đính kèm bản PDF đã ký hoàn tất và tạo bản ghi ở trạng thái dự thảo (chưa công bố) trong phân hệ Văn bản đi để kiểm tra và ban hành bằng tay.",
     "soHieu": "Số, ký hiệu dự thảo",
     "soHieuGhiChu": "Có thể cập nhật lại số chính thức trước khi ban hành bằng tay.",
     "trichYeu": "Trích yếu nội dung",
-    "noiBanHanh": "Nơi ban hành (Ban)",
+    "noiBanHanh": "Nơi ban hành (Đơn vị phòng ban)",
     "nguoiKy": "Người ký",
     "chucVu": "Chức vụ người ký",
     "ngayVanBan": "Ngày văn bản / dự kiến ban hành",
     "loaiVanBan": "Loại văn bản",
     "loaiVanBanGoiY": "Ví dụ: Quyết định, Tờ trình, Công văn…",
     "donViNhan": "Đơn vị nhận",
-    "donViNhanGoiY": "Tên các Ban/Đơn vị nhận (phân cách bằng dấu phẩy, tùy chọn)",
+    "donViNhanGoiY": "Tên các đơn vị phòng ban nhận (phân cách bằng dấu phẩy, tùy chọn)",
     "ghiChu": "Ghi chú",
     "xacNhan": "Tạo văn bản đi dự thảo",
     "loiThieuSoHieu": "Vui lòng nhập số, ký hiệu dự thảo.",
@@ -721,11 +737,11 @@
     "moVanBanDiDeBanHanh": "Mở Văn bản đi để ban hành"
   },
   "thongKeBan": {
-    "tieuDe": "Thống kê trình ký theo Ban, tháng, năm",
-    "moTa": "Tổng hợp số lượng và tiến độ xử lý hồ sơ trình ký trong phạm vi được xem theo từng Ban và thời gian.",
-    "ban": "Ban",
-    "tatCaBan": "Tất cả các Ban",
-    "chuaPhanBan": "Chưa gán Ban",
+    "tieuDe": "Thống kê trình ký theo đơn vị phòng ban, tháng, năm",
+    "moTa": "Tổng hợp số lượng và tiến độ xử lý hồ sơ trình ký trong phạm vi được xem theo từng đơn vị phòng ban và thời gian.",
+    "ban": "Đơn vị phòng ban",
+    "tatCaBan": "Tất cả đơn vị phòng ban",
+    "chuaPhanBan": "Chưa gán đơn vị phòng ban",
     "nam": "Năm",
     "thang": "Tháng",
     "caNam": "Cả năm",
@@ -743,11 +759,11 @@
     "tyLeHoanThanh": "Tỷ lệ hoàn thành",
     "bieuDoNam": "Biến động hồ sơ theo tháng — Năm {nam}",
     "goiYChonThang": "Bấm vào cột tháng để lọc nhanh theo tháng đó.",
-    "bangTheoBan": "Chi tiết theo từng Ban",
+    "bangTheoBan": "Chi tiết theo từng đơn vị phòng ban",
     "traLai": "Trả lại để sửa",
     "gomNhap": "Gồm {so} nháp",
-    "hienBanTrong": "Hiện thêm {so} Ban chưa có hồ sơ",
-    "anBanTrong": "Ẩn Ban chưa có hồ sơ",
+    "hienBanTrong": "Hiện thêm {so} đơn vị phòng ban chưa có hồ sơ",
+    "anBanTrong": "Ẩn đơn vị phòng ban chưa có hồ sơ",
     "rong": "Chưa có hồ sơ trình ký nào trong kỳ đã chọn."
   },
   "thanh": {
@@ -763,5 +779,36 @@
       "tra_sua": "Trả lại để sửa",
       "huy": "Đã dừng"
     }
+  },
+  "phoiHop": {
+    "tieuDe": "Các đơn vị phòng ban phối hợp",
+    "chon": "Chọn đơn vị phối hợp",
+    "dong": "Thu gọn",
+    "tim": "Tìm đơn vị phòng ban…",
+    "khongCo": "Không có đơn vị phòng ban phù hợp.",
+    "bo": "Bỏ {ten}",
+    "ghiChu": "Chọn được nhiều đơn vị. Người thuộc các đơn vị này xem được hồ sơ sau khi gửi trình ký."
+  },
+  "chuyenDonVi": {
+    "tieuDe": "Chuyển đơn vị phòng ban",
+    "nut": "Chuyển sang đơn vị phòng ban khác",
+    "goiY": "Hồ sơ đã ký xong có thể chuyển sang đơn vị phòng ban khác để xử lý tiếp.",
+    "moTaChuyen": "Đơn vị nhận xem được hồ sơ này và tạo phiên bản kế tiếp từ tệp đã ký. Đơn vị chuyển không xem được phiên bản của đơn vị nhận.",
+    "donViNhan": "Đơn vị phòng ban nhận",
+    "chonDonViNhan": "— Chọn đơn vị phòng ban nhận —",
+    "ghiChu": "Ghi chú chuyển",
+    "xacNhanChuyen": "Chuyển hồ sơ",
+    "daChuyen": "Đã chuyển đến {donVi} lúc {luc}.",
+    "choTiepNhan": "Đang chờ đơn vị nhận tiếp nhận.",
+    "daTiepNhan": "Đơn vị nhận đã tiếp nhận.",
+    "tiepNhan": "Tiếp nhận hồ sơ",
+    "moTaTiepNhan": "Chọn quy trình của đơn vị để tạo bản v{so} (nháp) từ tệp đã ký của đơn vị chuyển.",
+    "xacNhanTiepNhan": "Tiếp nhận và tạo v{so}",
+    "thuHoi": "Thu hồi lượt chuyển",
+    "xacNhanThuHoi": "Thu hồi hồ sơ đã chuyển đến {donVi}? Đơn vị này sẽ không còn xem được hồ sơ.",
+    "cacPhienBan": "Các phiên bản",
+    "dangXem": "đang xem",
+    "phienBan": "v{so}",
+    "phienBanGoiY": "Phiên bản {so} trong chuỗi chuyển đơn vị phòng ban"
   }
 }

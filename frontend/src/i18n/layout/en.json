@@ -57,6 +57,7 @@
     }
   },
   "notifications": {
+    "signingCommentBadge": "Comment",
     "newStaff": "Staff",
     "newStaffTitle": "Welcome our new colleague: {name}",
     "newStaffBadge": "New",

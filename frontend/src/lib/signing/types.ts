@@ -250,6 +250,12 @@ export interface HoSo {
   so_ngay_xu_ly?: number | null;
   don_vi?: number | null;
   ten_don_vi?: string | null;
+  /** Đơn vị phòng ban phối hợp, cùng xem được hồ sơ sau khi gửi (#901) */
+  don_vi_phoi_hop?: Array<{ id: number; ten: string }>;
+  /** Phiên bản trong chuỗi chuyển đơn vị: 1 là bản gốc, 2 trở đi là bản của đơn vị nhận */
+  so_ban_chuyen?: number;
+  /** Lượt chuyển đang hiệu lực; không kèm mã hồ sơ của đơn vị nhận */
+  chuyen_don_vi?: { ten_don_vi_nhan: string; ghi_chu: string; created_at: string; da_tiep_nhan: boolean } | null;
   trang_thai: TrangThaiHoSo;
   han_chot: string | null;
   ngay_gui: string | null;
@@ -273,6 +279,13 @@ export interface HoSo {
   so_binh_luan?: number;
 }
 
+export interface TepBinhLuan {
+  id: number;
+  ten_tep: string;
+  loai_noi_dung: string;
+  kich_thuoc: number;
+}
+
 export interface BinhLuanHoSo {
   id: number;
   trinh_ky: number;
@@ -280,6 +293,7 @@ export interface BinhLuanHoSo {
   ten_nguoi_gui: string;
   chuc_vu_nguoi_gui?: string | null;
   noi_dung: string;
+  tep_dinh_kem?: TepBinhLuan[];
   created_at: string;
 }
 
@@ -303,6 +317,10 @@ export interface TaiLieuThamKhao {
 }
 
 export interface HoSoChiTiet extends HoSo {
+  /** Các phiên bản trong chuỗi chuyển đơn vị mà người dùng xem được; rỗng khi chỉ có một */
+  chuoi_phien_ban?: Array<{ id: number; so_ban_chuyen: number; ten_don_vi: string | null; trang_thai: TrangThaiHoSo }>;
+  /** Thao tác theo đơn vị phòng ban mà người dùng làm được */
+  thao_tac?: { huy?: boolean; chuyen_don_vi?: boolean; thu_hoi_chuyen?: boolean; tiep_nhan?: boolean };
   luot_trinh: LuotTrinh[];
   lich_su: NhatKy[];
   tai_lieu_tham_khao?: TaiLieuThamKhao[];

@@ -5,11 +5,12 @@
  * Hộp rỗng và chưa lọc thì không hiện khối lọc.
  * Danh sách phân trang phía server (10 hồ sơ mỗi trang); đổi bộ lọc thì về trang 1 (mỗi hộp là một route riêng).
  */
-import { useCallback, useState, type MouseEvent } from 'react';
+import { useCallback, useMemo, useState, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import TaiLieuPage from './TaiLieuPage';
 import { Card } from '@components/common';
 import BoLocHoSo from '@components/signing/BoLocHoSo';
+import { NhanPhienBan } from '@components/signing/ChuyenDonViPanel';
 import ChiTietNhanh from '@components/signing/ChiTietNhanh';
 import { HoSoChatDialog } from '@components/signing/HoSoChatPanel';
 import ThanhTienTrinh from '@components/signing/ThanhTienTrinh';
@@ -52,8 +53,22 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
     setDangXem(h);
   };
 
-  const [loc, setLoc] = useState<BoLocHoSoState>({});
+  // "Hồ sơ được xem": từ khóa nằm trên URL (`?q=`) để dùng chung với ô "Tìm tất cả" ở đầu trang
+  const qUrl = hop === 'tat_ca' ? searchParams.get('q') ?? '' : null;
+  const [locRieng, setLoc] = useState<BoLocHoSoState>({});
+  const loc = useMemo<BoLocHoSoState>(() => (qUrl === null ? locRieng : { ...locRieng, q: qUrl || undefined }), [locRieng, qUrl]);
   const [trang, setTrang] = useState(1);
+  const [qTruoc, setQTruoc] = useState(qUrl);
+  if (qUrl !== qTruoc) {
+    setQTruoc(qUrl);
+    setTrang(1);
+  }
+  const doiQUrl = useCallback((q: string) => setSearchParams((cu) => {
+    const moi = new URLSearchParams(cu);
+    if (q) moi.set('q', q);
+    else moi.delete('q');
+    return moi;
+  }, { replace: true }), [setSearchParams]);
   // Số trên các thẻ theo cùng từ khóa, quy trình, đơn vị và khoảng ngày với danh sách (không theo thẻ đang chọn)
   const dem = useTai(() => signingApi.thongKe(hop, {
     q: loc.q, quy_trinh: loc.quy_trinh, don_vi_ap_dung: loc.don_vi_ap_dung, tu_ngay: loc.tu_ngay, den_ngay: loc.den_ngay,
@@ -69,12 +84,14 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
   const hopRong = dem.duLieu?.tat_ca === 0 && !coLoc;
   const capNhat = useCallback((thay_doi: BoLocHoSoState) => {
     setLoc((cu) => ({ ...cu, ...thay_doi }));
+    if (hop === 'tat_ca' && thay_doi.q !== undefined) doiQUrl(thay_doi.q);
     setTrang(1);
-  }, []);
+  }, [hop, doiQUrl]);
   const xoaHet = useCallback(() => {
     setLoc({});
+    if (hop === 'tat_ca') doiQUrl('');
     setTrang(1);
-  }, []);
+  }, [hop, doiQUrl]);
 
   return (
     <div className="space-y-4">
@@ -132,7 +149,7 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                   <Link to={`/approvals/${h.id}`} state={{ hop }} title={moTaVanBan(h.van_ban, t)} onClick={(e) => moNhanh(e, h, true)}
                     className="block font-semibold text-main group-hover:text-primary transition-colors break-words line-clamp-3">
                     {moTaVanBan(h.van_ban, t)}
-                    {h.van_ban_id == null && <span className="ml-2 rounded-full bg-info-subtle px-2 py-0.5 text-xs text-info">{t('danhSach.taiLieuDocLap')}</span>}
+                    {' '}<NhanPhienBan hoSo={h} />
                   </Link>
                   <div className="text-xs text-secondary font-medium dark:text-main/80 break-words">
                     {t('danhSach.maHoSo')} #{h.id} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
@@ -204,7 +221,7 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                       <Link to={`/approvals/${h.id}`} state={{ hop }} onClick={(e) => moNhanh(e, h, true)} className="font-semibold text-main group-hover:text-primary transition-colors flex items-center gap-1.5 text-base truncate" title={moTaVanBan(h.van_ban, t)}>
                         <i className="fa-solid fa-file-contract text-primary text-sm shrink-0" aria-hidden="true" />
                         <span className="truncate">{moTaVanBan(h.van_ban, t)}</span>
-                        {h.van_ban_id == null && <span className="shrink-0 rounded-full bg-info-subtle px-2 py-0.5 text-xs text-info font-medium">{t('danhSach.taiLieuDocLap')}</span>}
+                        <NhanPhienBan hoSo={h} />
                       </Link>
                       <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-secondary font-medium dark:text-main/75">
                         <span className="truncate" title={h.ten_quy_trinh}>

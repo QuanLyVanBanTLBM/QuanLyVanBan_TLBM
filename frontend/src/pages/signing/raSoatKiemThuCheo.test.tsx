@@ -21,6 +21,7 @@ import QuyTrinhPage from './QuyTrinhPage';
 import SigningModule from './SigningModule';
 import TaiLieuPage from './TaiLieuPage';
 import TaoHoSoPage from './TaoHoSoPage';
+import { chonMuc } from '../../test/chonMuc';
 
 vi.mock('@lib/signing/api', async () => {
   const actual = await vi.importActual<typeof import('@lib/signing/api')>('@lib/signing/api');
@@ -138,7 +139,7 @@ describe('Đường dẫn hồ sơ và trang không tồn tại', () => {
   it.each(['abc', '0', '-3', '1.5', '12abc', '99999999999'])('mã hồ sơ "%s" sai dạng: báo không tìm thấy, không gọi API', (ma) => {
     moChiTiet(ma);
     expect(screen.getByText('Không tìm thấy hoặc bạn không được xem hồ sơ này.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Về danh sách hồ sơ/ })).toHaveAttribute('href', '/approvals');
+    expect(screen.getByRole('link', { name: /Về danh sách hồ sơ/ })).toHaveAttribute('href', '/approvals/can-toi-ky');
     expect(screen.queryByRole('button', { name: /Thử lại/ })).not.toBeInTheDocument();
     expect(api.chiTiet).not.toHaveBeenCalled();
   });
@@ -186,15 +187,15 @@ describe('Kiểm tra tệp và hạn chót phía trình duyệt', () => {
     api.taoNhap.mockReturnValue(new Promise(() => undefined));
     boc(<TaoHoSoPage />);
     expect(await screen.findByLabelText(/Tải bản dự thảo/)).toBeChecked();
-    fireEvent.change(await screen.findByLabelText(/^Ban/), { target: { value: '1' } });
-    fireEvent.change(await screen.findByLabelText(/Quy trình ký/), { target: { value: '2' } });
+    await chonMuc(await screen.findByLabelText(/^Đơn vị phòng ban/), '1');
+    await chonMuc(await screen.findByLabelText(/Quy trình ký/), '2');
     fireEvent.change(screen.getByLabelText('Trích yếu'), { target: { value: 'Tờ trình thử' } });
     return screen.getByRole('button', { name: /Lưu nháp và xem trước/ });
   }
   const chonTep = (ten: string, kichThuoc: number, loai = 'application/pdf') => {
     const tep = new File(['x'], ten, { type: loai });
     Object.defineProperty(tep, 'size', { value: kichThuoc });
-    fireEvent.change(screen.getByLabelText(/PDF dự thảo chưa vào sổ/), { target: { files: [tep] } });
+    fireEvent.change(screen.getByLabelText(/Tệp PDF trình ký/), { target: { files: [tep] } });
   };
 
   it.each([
@@ -425,7 +426,7 @@ describe('Hạn chót, ghi chú và tìm kiếm tự áp dụng', () => {
     );
     expect(await screen.findByRole('link', { name: /Mở Văn bản đi để đăng ký văn bản đã ký/ }))
       .toHaveAttribute('href', '/documents/outgoing');
-    fireEvent.change(await screen.findByLabelText(/Chọn văn bản đi đã đăng ký/), { target: { value: '71' } });
+    await chonMuc(await screen.findByLabelText(/Chọn văn bản đi đã đăng ký/), '71');
     fireEvent.click(screen.getByRole('button', { name: 'Liên kết văn bản đi' }));
     const hop = await screen.findByRole('dialog', { name: 'Liên kết văn bản đi' });
     expect(within(hop).getByText(/06\/TTr — Kế hoạch đã ký/)).toBeInTheDocument();

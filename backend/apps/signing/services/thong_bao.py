@@ -8,7 +8,8 @@ Thông báo người trong luồng trình ký (bảng `signing_notification`, ki
   `gui_thong_bao_trinh_ky` gửi lại các bản ghi `CHO_GUI`/`THAT_BAI`.
 - Sự kiện: người ký được mở (`CAN_KY`); hồ sơ hoàn tất (`HOAN_THANH`), không đồng ý (`TU_CHOI`), trả lại để
   sửa (`YEU_CAU_SUA`), bị hủy (`HUY`: người ký đã được mở trên lượt hiện hành và người tạo khi quản trị hủy
-  thay); tin nhắn trao đổi khi trả sửa (`TIN_NHAN`); nhắc hạn (`NHAC_HAN`, `QUA_HAN`,
+  thay); tin nhắn trao đổi khi trả sửa (`TIN_NHAN`); trao đổi trên hồ sơ
+  (`BINH_LUAN`, chỉ kênh trong ứng dụng, hiện ở chuông thông báo); nhắc hạn (`NHAC_HAN`, `QUA_HAN`,
   lệnh `nhac_han_trinh_ky`). Người thực hiện thao tác không tự nhận thông báo của mình.
 """
 
@@ -26,9 +27,11 @@ from ..models import (
     SigningAuditLog,
     SigningChangeMessage,
     SigningChangeThread,
+    SigningComment,
     SigningNotification,
     SigningRequestStepSigner,
     SigningRightLock,
+    SigningTransfer,
 )
 from ..tich_hop.to_chuc import ten_hien_thi
 from . import quyen_ky
@@ -42,7 +45,9 @@ TEN_LOAI = {
     "TU_CHOI": "Không đồng ý ban hành",
     "YEU_CAU_SUA": "Trả lại để sửa",
     "HUY": "Hồ sơ đã hủy",
+    "CHUYEN_DON_VI": "Hồ sơ chuyển đến đơn vị phòng ban",
     "TIN_NHAN": "Tin nhắn trao đổi",
+    "BINH_LUAN": "Trao đổi mới trên hồ sơ",
     "NHAC_HAN": "Sắp đến hạn ký",
     "QUA_HAN": "Quá hạn ký",
     "KHOA_QUYEN_KY": "Quyền ký bị tạm khóa",
@@ -63,11 +68,14 @@ def _dua_email_vao_hang(tb_id):
     gui_email_thong_bao.delay(tb_id)
 
 
-def _tao(yeu_cau, nguoi_nhan, loai, khoa, buoc_ky=None):
+CA_HAI_KENH = (enums.KenhThongBao.IN_APP, enums.KenhThongBao.EMAIL)
+
+
+def _tao(yeu_cau, nguoi_nhan, loai, khoa, buoc_ky=None, cac_kenh=CA_HAI_KENH):
     """`yeu_cau` rỗng với thông báo thao tác quản trị trên tài khoản (không gắn hồ sơ trình ký)."""
     bay_gio = timezone.now()
     bi_khoa_quyen_ky = quyen_ky.khoa_dang_hieu_luc(nguoi_nhan, bay_gio) is not None
-    for kenh in (enums.KenhThongBao.IN_APP, enums.KenhThongBao.EMAIL):
+    for kenh in cac_kenh:
         if kenh == enums.KenhThongBao.EMAIL and (bi_khoa_quyen_ky or not getattr(nguoi_nhan, "email", "")):
             continue
         trong_ung_dung = kenh == enums.KenhThongBao.IN_APP
@@ -163,6 +171,19 @@ def tin_nhan(tin, nguoi_nhan):
         _tao(tin.yeu_cau_sua.luot_trinh.trinh_ky, nguoi_nhan, "TIN_NHAN", f"TIN_NHAN:{tin.pk}:{nguoi_nhan.pk}")
 
 
+def binh_luan(bl, nguoi_nhan):
+    """Trao đổi mới trên hồ sơ: chỉ báo trong ứng dụng, không gửi email để tránh một thư cho mỗi tin nhắn."""
+    for nguoi in nguoi_nhan:
+        _tao(bl.trinh_ky, nguoi, "BINH_LUAN", f"BINH_LUAN:{bl.pk}:{nguoi.pk}", cac_kenh=(enums.KenhThongBao.IN_APP,))
+
+
+def chuyen_don_vi(chuyen, nguoi_nhan):
+    """Hồ sơ được chuyển đến đơn vị phòng ban: báo người tiếp nhận của đơn vị (#901)."""
+    for nguoi in nguoi_nhan:
+        if nguoi.pk != chuyen.nguoi_chuyen_id:
+            _tao(chuyen.trinh_ky, nguoi, "CHUYEN_DON_VI", f"CHUYEN_DON_VI:{chuyen.pk}:{nguoi.pk}")
+
+
 NHAC_TRUOC_HAN = timedelta(hours=24)
 
 
@@ -214,6 +235,18 @@ def thao_tac(tb):
                    .select_related("nguoi_viet").order_by("-created_at", "-pk").first())
         return (ten_hien_thi(tin.nguoi_viet) if tin else ""), (tin.noi_dung if tin else "")
 
+    if tb.loai_thong_bao == "BINH_LUAN":
+        bl = (SigningComment.objects.filter(pk=int(tb.khoa_chong_gui_trung.split(":")[1]))
+              .select_related("nguoi_gui").prefetch_related("tep_dinh_kem_set").first())
+        if bl is None:
+            return "", ""
+        return ten_hien_thi(bl.nguoi_gui), bl.noi_dung or ", ".join(t.ten_tep for t in bl.tep_dinh_kem_set.all())
+
+    if tb.loai_thong_bao == "CHUYEN_DON_VI":
+        chuyen = SigningTransfer.objects.filter(
+            pk=int(tb.khoa_chong_gui_trung.split(":")[1])).select_related("nguoi_chuyen").first()
+        return (ten_hien_thi(chuyen.nguoi_chuyen), chuyen.ghi_chu) if chuyen else ("", "")
+
     hanh_dong = HANH_DONG_CUA_LOAI.get(tb.loai_thong_bao)
     if not hanh_dong:
         return "", ""
@@ -262,8 +295,8 @@ def noi_dung(tb):
     tieu_de = f"[Trình ký] {TEN_LOAI.get(tb.loai_thong_bao, tb.loai_thong_bao)}: {ten_van_ban}"
     nguoi_thao_tac, ly_do = thao_tac(tb)
     han = han_xu_ly(tb)
-    nhan_nguoi = "Người gửi" if tb.loai_thong_bao == "TIN_NHAN" else "Người thực hiện"
-    nhan_ly_do = "Nội dung" if tb.loai_thong_bao == "TIN_NHAN" else "Lý do"
+    nhan_nguoi = "Người gửi" if tb.loai_thong_bao in ("TIN_NHAN", "BINH_LUAN") else "Người thực hiện"
+    nhan_ly_do = {"TIN_NHAN": "Nội dung", "BINH_LUAN": "Nội dung", "CHUYEN_DON_VI": "Ghi chú"}.get(tb.loai_thong_bao, "Lý do")
     chi_tiet = (f"{nhan_nguoi}: {nguoi_thao_tac}.\n" if nguoi_thao_tac else "") + \
         (f"{nhan_ly_do}: {ly_do}\n" if ly_do else "") + \
         (f"Hạn xử lý: {dinh_dang_ngay(han)}.\n" if han else "")
@@ -327,8 +360,9 @@ def gui_lai_email_ton():
     return ok, len(ids) - ok
 
 
-def cua_toi(nguoi, gioi_han=50):
-    return (SigningNotification.objects.filter(nguoi_nhan=nguoi, kenh=enums.KenhThongBao.IN_APP)
+def cua_toi(nguoi, gioi_han=50, loai=""):
+    return (SigningNotification.objects.filter(nguoi_nhan=nguoi, kenh=enums.KenhThongBao.IN_APP,
+                                               **({"loai_thong_bao": loai} if loai else {}))
             .select_related("trinh_ky__quy_trinh", "trinh_ky__create_by", "nguoi_nhan", "buoc_ky__buoc_ky")
             .order_by("-created_at", "-pk")
             [:gioi_han])

@@ -68,6 +68,12 @@ def ma_van_ban_di_xem_duoc(nguoi_dung):
     return van_ban_xem_duoc(nguoi_dung, "DI").values("pk")
 
 
+def ma_van_ban_han_che_khong_xem_duoc(nguoi_dung):
+    """Truy vấn con mã văn bản đi HAN_CHE mà `nguoi_dung` không xem được: hồ sơ gắn các văn bản này không mở theo
+    đơn vị phòng ban hay chuỗi chuyển đơn vị."""
+    return VanBanDi.objects.filter(pham_vi=PhamVi.HAN_CHE).exclude(pk__in=ma_van_ban_di_xem_duoc(nguoi_dung)).values("pk")
+
+
 def mo_ta_van_ban(document_type, van_ban_id):
     """{"so_hieu", "trich_yeu"} của văn bản; rỗng khi không đọc được (văn bản đã xóa, lỗi CSDL)."""
     if document_type != enums.LoaiVanBan.VAN_BAN_DI:
