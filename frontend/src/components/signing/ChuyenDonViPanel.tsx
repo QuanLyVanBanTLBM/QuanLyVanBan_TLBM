@@ -11,6 +11,7 @@ import { useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSo, HoSoChiTiet } from '@lib/signing/types';
 import { HopThoai, LoiTai, ThongBao, TrangThaiBadge, TruongNhap } from './ChungUI';
+import OChonTim from '@components/signing/OChonTim';
 
 /** Nhãn phiên bản (v2, v3…) của hồ sơ nhận từ đơn vị khác, và v1 khi hồ sơ gốc đã được chuyển đi. */
 export function NhanPhienBan({ hoSo }: { hoSo: Pick<HoSo, 'so_ban_chuyen' | 'chuyen_don_vi'> }) {
@@ -51,12 +52,14 @@ function HopChuyen({ hoSo, onDong, onXong }: { hoSo: HoSoChiTiet; onDong: () => 
       <ThongBao loai="thong_tin">{t('chuyenDonVi.moTaChuyen')}</ThongBao>
       {dsDonVi.loi ? <LoiTai thongBao={loi(dsDonVi.loi)} onThuLai={dsDonVi.tai} /> : (
         <TruongNhap nhan={t('chuyenDonVi.donViNhan')} batBuoc>
-          <select className={LOP_O_NHAP} value={donVi} aria-label={t('chuyenDonVi.donViNhan')} onChange={(e) => setDonVi(e.target.value)}>
-            <option value="">{t('chuyenDonVi.chonDonViNhan')}</option>
-            {(dsDonVi.duLieu ?? []).filter((d) => d.id !== hoSo.don_vi).map((d) => (
-              <option key={d.id} value={d.id}>{d.ten}{d.ten_khoi ? ` (${d.ten_khoi})` : ''}</option>
-            ))}
-          </select>
+          <OChonTim
+            aria-label={t('chuyenDonVi.donViNhan')}
+            value={donVi}
+            nhanRong={t('chuyenDonVi.chonDonViNhan')}
+            muc={(dsDonVi.duLieu ?? []).filter((d) => d.id !== hoSo.don_vi)
+              .map((d) => ({ value: String(d.id), nhan: `${d.ten}${d.ten_khoi ? ` (${d.ten_khoi})` : ''}` }))}
+            onDoi={setDonVi}
+          />
         </TruongNhap>
       )}
       <TruongNhap nhan={t('chuyenDonVi.ghiChu')}>
@@ -100,10 +103,13 @@ function HopTiepNhan({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }
       <ThongBao loai="thong_tin">{t('chuyenDonVi.moTaTiepNhan', { so: soMoi })}</ThongBao>
       {quyTrinh.loi ? <LoiTai thongBao={loi(quyTrinh.loi)} onThuLai={quyTrinh.tai} /> : (
         <TruongNhap nhan={t('tao.quyTrinh')} batBuoc>
-          <select className={LOP_O_NHAP} value={chon} aria-label={t('tao.quyTrinh')} onChange={(e) => setChon(e.target.value)}>
-            <option value="">{t('tao.chonQuyTrinh')}</option>
-            {dungDuoc.map((p) => <option key={p.id} value={p.id}>{p.ten_quy_trinh} · {t(`phamVi.${p.pham_vi}`)}</option>)}
-          </select>
+          <OChonTim
+            aria-label={t('tao.quyTrinh')}
+            value={chon}
+            nhanRong={t('tao.chonQuyTrinh')}
+            muc={dungDuoc.map((p) => ({ value: String(p.id), nhan: `${p.ten_quy_trinh} · ${t(`phamVi.${p.pham_vi}`)}` }))}
+            onDoi={setChon}
+          />
         </TruongNhap>
       )}
       {quyTrinh.duLieu && dungDuoc.length === 0 && <ThongBao loai="canh_bao">{t('tao.khongCoQuyTrinh')}</ThongBao>}

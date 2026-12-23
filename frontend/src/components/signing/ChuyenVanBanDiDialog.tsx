@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { Button } from '@components/common';
 import { HopThoai, ThongBao, TruongNhap } from '@components/signing/ChungUI';
+import OChonTim from '@components/signing/OChonTim';
 import { signingApi } from '@lib/signing/api';
 import { GIOI_HAN, LOP_O_NHAP } from '@lib/signing/dinhDang';
 import { useTai } from '@lib/signing/hooks';
@@ -155,20 +156,16 @@ export default function ChuyenVanBanDiDialog({
       <div className="grid gap-3 sm:grid-cols-2">
         <TruongNhap nhan={t('chuyenDuThao.noiBanHanh')}>
           {dsBan.duLieu && dsBan.duLieu.length > 0 ? (
-            <select
+            <OChonTim
               aria-label={t('chuyenDuThao.noiBanHanh')}
-              className={LOP_O_NHAP}
               value={noiBanHanh}
-              onChange={(e) => setNoiBanHanh(e.target.value)}
-            >
-              <option value="">{t('tao.chonBan')}</option>
-              {noiBanHanh && !dsBan.duLieu.some((b) => b.ten === noiBanHanh) && (
-                <option value={noiBanHanh}>{noiBanHanh}</option>
-              )}
-              {dsBan.duLieu.map((b) => (
-                <option key={b.id} value={b.ten}>{b.ten}</option>
-              ))}
-            </select>
+              nhanRong={t('tao.chonBan')}
+              muc={[
+                ...(noiBanHanh && !dsBan.duLieu.some((b) => b.ten === noiBanHanh) ? [{ value: noiBanHanh, nhan: noiBanHanh }] : []),
+                ...dsBan.duLieu.map((b) => ({ value: b.ten, nhan: b.ten })),
+              ]}
+              onDoi={setNoiBanHanh}
+            />
           ) : (
             <input
               aria-label={t('chuyenDuThao.noiBanHanh')}

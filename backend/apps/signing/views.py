@@ -23,6 +23,7 @@ from .models import (
     SigningAttempt,
     SigningComment,
     SigningCommentFile,
+    SigningCoordinatingUnit,
     SigningNotification,
     SigningProcess,
     SigningReferenceFile,
@@ -222,7 +223,8 @@ class PinOtpHuyView(SigningAPIView):
         return Response({"da_huy": True})
 
 # ── Hồ sơ trình ký (Phase 7, #80; plan mục 3.3, 6.1, 7.2) ────────────────────
-# Xem: người tạo, người ký, người thuộc đơn vị phòng ban của hồ sơ, giám sát (view_signing_audit); xem
+# Xem: người tạo, người ký, người thuộc đơn vị phòng ban của hồ sơ, giám sát (view_signing_audit); Văn thư
+# (view_all_trinhky) xem thêm hồ sơ đã ký xong; xem
 # `trinh_ky_xem_duoc`. Tạo: add_trinhky.
 # Gửi, trình lại: send_trinhky + là người tạo. Hủy: người tạo, hoặc cancel_trinhky (bắt buộc lý do).
 # Thao tác đổi trạng thái bắt buộc header Idempotency-Key (plan mục 7.5).
@@ -329,7 +331,7 @@ def _doc_so_nguyen(gia_tri, ten):
 
 def _loc_ho_so(queryset, tham_so):
     """Lọc trạng thái, quy trình/đơn vị áp dụng (ID), từ khóa và ngày tạo. Từ khóa tìm trong văn bản, quy trình,
-    ghi chú, mã hồ sơ, đơn vị phòng ban, người trình, người ký và tên tệp tham khảo."""
+    ghi chú, mã hồ sơ, đơn vị phòng ban (chính và phối hợp), người trình, người ký và tên tệp tham khảo."""
     if tham_so.get("trang_thai"):
         queryset = queryset.filter(trang_thai=tham_so["trang_thai"].replace("\x00", ""))
     if tham_so.get("nhanh"):
@@ -352,6 +354,8 @@ def _loc_ho_so(queryset, tham_so):
         dieu_kien = Q(van_ban_id__in=id_van_ban_khop(tu_khoa)) | tim_kiem.khop_khong_dau(tu_khoa, *cot)
         dieu_kien |= Q(pk__in=tim_kiem.loc_khong_dau(
             SigningRequestStepSigner.objects.all(), tu_khoa, "ten_nguoi_ky").values("buoc_ky__luot_trinh__trinh_ky"))
+        dieu_kien |= Q(pk__in=tim_kiem.loc_khong_dau(
+            SigningCoordinatingUnit.objects.all(), tu_khoa, "don_vi__ten").values("trinh_ky"))
         dieu_kien |= Q(pk__in=tim_kiem.loc_khong_dau(
             SigningReferenceFile.objects.all(), tu_khoa, "ten_tep").values("trinh_ky"))
         ma_ho_so = tu_khoa.lstrip("#")
@@ -984,8 +988,12 @@ class ThongBaoView(SigningAPIView):
         if loai_loc and loai_loc not in thong_bao_service.TEN_LOAI:
             raise SigningError(code="tham_so_khong_hop_le", detail="loai_thong_bao không hợp lệ.",
                                fields={"loai_thong_bao": ["Giá trị không hợp lệ."]})
+        tu_khoa_goc = tu_khoa_tim_kiem(ts.get("q"))
+        trang = TrangHoSo()
         ket_qua = []
-        danh_sach = list(thong_bao_service.cua_toi(request.user, gioi_han=self.GIOI_HAN))
+        danh_sach = list(thong_bao_service.cua_toi(request.user, gioi_han=self.GIOI_HAN, loai=loai_loc))
+        if not tu_khoa_goc:  # chỉ dựng nội dung cho trang đang xem
+            danh_sach = trang.paginate_queryset(danh_sach, request, view=self)
         email_keys = [
             tb.khoa_chong_gui_trung[:-7] + ":EMAIL"
             for tb in danh_sach
@@ -1023,9 +1031,6 @@ class ThongBaoView(SigningAPIView):
                 "ly_do": ly_do or None,
                 "han_xu_ly": gio_dia_phuong(thong_bao_service.han_xu_ly(tb)),
             })
-        if loai_loc:
-            ket_qua = [tb for tb in ket_qua if tb["loai_thong_bao"] == loai_loc]
-        tu_khoa_goc = tu_khoa_tim_kiem(ts.get("q"))
         if tu_khoa_goc:
             tu_khoa = tim_kiem.bo_dau(tu_khoa_goc)
             ket_qua = [
@@ -1033,8 +1038,8 @@ class ThongBaoView(SigningAPIView):
                 if tu_khoa in tim_kiem.bo_dau(" ".join(filter(
                     None, (tb["van_ban"], tb["ten_quy_trinh"], tb["nguoi_thao_tac"], tb["ly_do"]))))
             ]
-        trang = TrangHoSo()
-        return trang.get_paginated_response(trang.paginate_queryset(ket_qua, request, view=self))
+            ket_qua = trang.paginate_queryset(ket_qua, request, view=self)
+        return trang.get_paginated_response(ket_qua)
 
 
 class DonViView(SigningAPIView):

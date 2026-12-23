@@ -1,7 +1,7 @@
 """
 Phạm vi xem hồ sơ theo đơn vị phòng ban (#901): người trong đơn vị xem được ở danh sách, chi tiết, tệp, tài liệu, thống kê
 nhưng không kéo theo quyền ký, hủy, từ chối; hồ sơ của văn bản hạn chế mà người dùng không xem được không bị lộ.
-Quyền `view_all_trinhky` không còn mở rộng phạm vi này.
+Quyền `view_all_trinhky` chỉ mở thêm hồ sơ đã ký xong (test_chuyen_don_vi).
 """
 
 from django.contrib.auth import get_user_model
@@ -39,8 +39,8 @@ class XemTatCaHoSoTests(KyBase):
         self.assertEqual(r.status_code, 200, r.data)
         return {x["id"] for x in r.data["results"]}
 
-    def test_view_all_permission_no_longer_widens_scope(self):
-        """#901: chỉ phòng ban và quy trình của hồ sơ mới xem được; `view_all_trinhky` không mở rộng phạm vi."""
+    def test_view_all_permission_does_not_open_unfinished_request(self):
+        """#901: chỉ phòng ban và quy trình của hồ sơ mới xem được hồ sơ chưa ký xong, kể cả khi có `view_all_trinhky`."""
         c = self.client_cua(self.van_thu)
         self.assertNotIn(self.pk, self.ids(self.van_thu))
         self.assertEqual(c.get(f"{BASE}/{self.pk}/").status_code, 404)

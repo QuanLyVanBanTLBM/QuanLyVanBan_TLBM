@@ -1,6 +1,9 @@
 """Đơn vị phòng ban phối hợp và chuyển hồ sơ giữa các đơn vị phòng ban (#901)."""
 
+import tempfile
+
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 
 from signing.models import (
     SigningAuditLog, SigningNotification, SigningReferenceFile, SigningRequest, SigningTransfer,
@@ -240,3 +243,33 @@ class ChuyenDonViTests(DonViBase):
         self.pk = v2
         self.assertEqual(self.hanh_dong(self.nguoi_b, "huy", ly_do="Tiếp nhận nhầm quy trình").status_code, 200)
         self.assertEqual(self.tiep_nhan(self.nguoi_b, self.v1).status_code, 201)
+
+    def test_registry_clerk_sees_only_completed_requests_of_other_units(self):
+        """Văn thư ngoài đơn vị mở và chuyển sang văn bản đi được hồ sơ đã ký xong, không xem hồ sơ đang ký."""
+        van_thu = self.nguoi_dung("van_thu", self.ban_c, "view_all_trinhky", "add_vanbandi", "view_vanbandi")
+        SigningRequest.objects.filter(pk=self.v1).update(
+            van_ban_id=None, document_type=None, trich_yeu_van_ban="Hồ sơ độc lập", so_hieu_van_ban="HS-1")
+        dang_ky = self.ho_so_da_gui()["id"]
+        self.assertEqual(self.chi_tiet(van_thu, self.v1).status_code, 200)
+        self.assertEqual(self.chi_tiet(van_thu, dang_ky).status_code, 404)
+        self.assertIn(self.v1, self.ids(van_thu))
+        self.assertNotIn(dang_ky, self.ids(van_thu))
+        self.assertFalse(any(self.chi_tiet(van_thu, self.v1).data["thao_tac"].values()))
+        with tempfile.TemporaryDirectory() as goc, override_settings(DOCUMENT_STORAGE_ROOT=goc):
+            r = self.goi(van_thu, self.v1, "chuyen-van-ban-di-du-thao", so_hieu="01/CV", trich_yeu="Hồ sơ độc lập")
+        self.assertEqual(r.status_code, 201, r.data)
+
+    def test_transferred_request_cannot_become_outgoing_document(self):
+        SigningRequest.objects.filter(pk=self.v1).update(
+            van_ban_id=None, document_type=None, trich_yeu_van_ban="Hồ sơ độc lập", so_hieu_van_ban="HS-1")
+        self.assertEqual(self.chuyen(self.tao, self.v1, self.ban_b).status_code, 201)
+        for duong_dan, body in (("chuyen-van-ban-di-du-thao", {"so_hieu": "01/CV", "trich_yeu": "x"}),
+                                ("lien-ket-van-ban-di", {"van_ban_id": 10})):
+            with self.subTest(duong_dan):
+                r = self.goi(self.tao, self.v1, duong_dan, **body)
+                self.assertEqual((r.status_code, r.data["code"]), (409, "ho_so_da_chuyen_don_vi"))
+        # Thu hồi lượt chuyển thì chuyển sang văn bản đi lại được
+        self.client_cua(self.tao).delete(f"{BASE}/{self.v1}/chuyen-don-vi/")
+        with tempfile.TemporaryDirectory() as goc, override_settings(DOCUMENT_STORAGE_ROOT=goc):
+            r = self.goi(self.tao, self.v1, "chuyen-van-ban-di-du-thao", so_hieu="01/CV", trich_yeu="x")
+        self.assertEqual(r.status_code, 201, r.data)

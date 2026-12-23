@@ -12,6 +12,8 @@
     "quanLyQuyenKy": "Signing access"
   },
   "chung": {
+    "goDeTim": "Type to search…",
+    "khongCoMuc": "No matching items.",
     "dangTai": "Loading…",
     "thuLai": "Retry",
     "huyBo": "Cancel",

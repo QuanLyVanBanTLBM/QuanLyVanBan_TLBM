@@ -9,6 +9,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card } from '@components/common';
 import ChonDonViPhoiHop from '@components/signing/ChonDonViPhoiHop';
 import { DangTai, HopThoai, LoiTai, OChonTep, ThongBao, TruongNhap } from '@components/signing/ChungUI';
+import OChonTim from '@components/signing/OChonTim';
 import ThanhTienTrinh from '@components/signing/ThanhTienTrinh';
 import XemPdf, { type KhungHienThi } from '@components/signing/XemPdf';
 import { docLoi, signingApi } from '@lib/signing/api';
@@ -304,35 +305,32 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
         </div>
         <div className="space-y-4 min-w-0">
           <TruongNhap nhan={t('tao.ban')} batBuoc ghiChu={t('tao.banGhiChu')} loi={loiBan}>
-            <select
-              className={LOP_O_NHAP}
+            <OChonTim
               value={banId}
-              onChange={(e) => {
+              nhanRong={t('tao.chonBan')}
+              muc={(dsBan.duLieu || []).map((b) => ({ value: String(b.id), nhan: `${b.ten}${b.ten_khoi ? ` (${b.ten_khoi})` : ''}` }))}
+              onDoi={(v) => {
                 setThongBao('');
                 setLoiBan('');
-                setBanId(e.target.value);
+                setBanId(v);
               }}
-            >
-              <option value="">{t('tao.chonBan')}</option>
-              {(dsBan.duLieu || []).map((b) => (
-                <option key={b.id} value={String(b.id)}>
-                  {b.ten}{b.ten_khoi ? ` (${b.ten_khoi})` : ''}
-                </option>
-              ))}
-            </select>
+            />
           </TruongNhap>
           <ChonDonViPhoiHop dsDonVi={dsBan.duLieu || []} donViChinh={banId} chon={phoiHop} onDoi={setPhoiHop} />
           <TruongNhap nhan={t('tao.quyTrinh')} batBuoc ghiChu={t('tao.quyTrinhGhiChu')} loi={loiQuyTrinh}>
-            <select className={LOP_O_NHAP} value={qtId} onChange={(e) => {
-              setThongBao('');
-              setLoiQuyTrinh('');
-              setQtId(e.target.value);
-            }}>
-              <option value="">{t('tao.chonQuyTrinh')}</option>
-              {dungDuoc.map((p) => (
-                <option key={p.id} value={p.id}>{p.ten_quy_trinh} · {t(`phamVi.${p.pham_vi}`)}{p.pham_vi === 'PHONG_BAN' ? ` · ${p.ten_don_vi_ap_dung || t('quyTrinh.donViChuaXacDinh')}` : ''}</option>
-              ))}
-            </select>
+            <OChonTim
+              value={qtId}
+              nhanRong={t('tao.chonQuyTrinh')}
+              muc={dungDuoc.map((p) => ({
+                value: String(p.id),
+                nhan: `${p.ten_quy_trinh} · ${t(`phamVi.${p.pham_vi}`)}${p.pham_vi === 'PHONG_BAN' ? ` · ${p.ten_don_vi_ap_dung || t('quyTrinh.donViChuaXacDinh')}` : ''}`,
+              }))}
+              onDoi={(v) => {
+                setThongBao('');
+                setLoiQuyTrinh('');
+                setQtId(v);
+              }}
+            />
           </TruongNhap>
           {quyTrinhChon && (
             <section className="rounded-lg border border-border-subtle p-3" aria-label={t('thanh.xemTruoc')}>
@@ -610,15 +608,16 @@ export function Buoc2({ hoSo, tep, quyTrinh, onQuyTrinhNgung }: {
               </div>
               {ungVien.filter((u) => u.cau_hinh === n.id).map((u) => (
                 <TruongNhap key={u.cau_hinh} nhan={t('tao.chonNguoiKy')}>
-                  <select className={LOP_O_NHAP} value={chonNguoiKy[n.id] || ''}
-                    onChange={(e) => setChonNguoiKy((c) => ({ ...c, [n.id]: Number(e.target.value) }))}>
-                    <option value="">—</option>
-                    {u.ung_vien.map((v) => (
-                      <option key={v.id} value={v.id} disabled={v.co_quyen_ky === false}>
-                        {v.co_quyen_ky === false ? `${v.ten} (${t('tao.khongCoQuyenKy')})` : v.ten}
-                      </option>
-                    ))}
-                  </select>
+                  <OChonTim
+                    value={chonNguoiKy[n.id] ? String(chonNguoiKy[n.id]) : ''}
+                    nhanRong="—"
+                    muc={u.ung_vien.map((v) => ({
+                      value: String(v.id),
+                      nhan: v.co_quyen_ky === false ? `${v.ten} (${t('tao.khongCoQuyenKy')})` : v.ten,
+                      khongChonDuoc: v.co_quyen_ky === false,
+                    }))}
+                    onDoi={(v) => setChonNguoiKy((c) => ({ ...c, [n.id]: Number(v) }))}
+                  />
                 </TruongNhap>
               ))}
             </li>

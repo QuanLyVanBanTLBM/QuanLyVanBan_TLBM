@@ -11,6 +11,7 @@ import { signingApi } from '@lib/signing/api';
 import { SigningContext } from '@lib/signing/hooks';
 import type { HoSoChiTiet, LuotTrinh, NguoiDungHienTai, QuyTrinh } from '@lib/signing/types';
 import TaoHoSoPage, { Buoc2 } from './TaoHoSoPage';
+import { chonMuc } from '../../test/chonMuc';
 
 vi.mock('@lib/signing/api', async () => {
   const actual = await vi.importActual<typeof import('@lib/signing/api')>('@lib/signing/api');
@@ -95,8 +96,8 @@ describe('TaoHoSoPage', () => {
     expect(api.taoNhap).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole('button', { name: /15\/TTr/ }));
     fireEvent.change(await screen.findByLabelText('Tệp PDF trên văn bản đi'), { target: { value: '99' } });
-    fireEvent.change(screen.getByLabelText(/^Đơn vị phòng ban/), { target: { value: '1' } });
-    fireEvent.change(screen.getByLabelText(/Quy trình ký/), { target: { value: '2' } });
+    await chonMuc(screen.getByLabelText(/^Đơn vị phòng ban/), '1');
+    await chonMuc(screen.getByLabelText(/Quy trình ký/), '2');
     fireEvent.click(luu);
     await waitFor(() => expect(api.taoNhap).toHaveBeenCalledTimes(1));
     const form = api.taoNhap.mock.calls[0][0] as FormData;
@@ -118,7 +119,7 @@ describe('TaoHoSoPage văn bản trình ký', () => {
     expect(await screen.findByText('Văn bản trình ký')).toBeInTheDocument();
     expect(screen.getByLabelText(/Tải bản dự thảo/)).toBeChecked();
     expect(screen.queryByRole('button', { name: /15\/TTr/ })).not.toBeInTheDocument();
-    fireEvent.change(await screen.findByLabelText(/Quy trình ký/), { target: { value: '2' } });
+    await chonMuc(await screen.findByLabelText(/Quy trình ký/), '2');
     expect(await screen.findByText('5 ngày (tính từ lúc tạo hồ sơ)')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Tệp PDF trình ký/), {
       target: { files: [new File(['%PDF-1.4'], 'to-trinh.pdf', { type: 'application/pdf' })] },
@@ -129,7 +130,7 @@ describe('TaoHoSoPage văn bản trình ký', () => {
     expect(screen.getByText('Vui lòng chọn đơn vị phòng ban.')).toBeInTheDocument();
     expect(api.taoNhap).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('Trích yếu'), { target: { value: 'Tờ trình đào tạo' } });
-    fireEvent.change(screen.getByLabelText(/^Đơn vị phòng ban/), { target: { value: '1' } });
+    await chonMuc(screen.getByLabelText(/^Đơn vị phòng ban/), '1');
     fireEvent.click(luu);
     await waitFor(() => expect(api.taoNhap).toHaveBeenCalledTimes(1));
     const form = api.taoNhap.mock.calls[0][0] as FormData;

@@ -174,4 +174,22 @@ describe('NotificationStreams Component (Approvals Tab Replacement)', () => {
     expect(await screen.findByText('Chào mừng nhân sự mới: Nguyễn Văn An')).toBeInTheDocument();
     expect(screen.getByText('Chuyên viên - Phòng Pháp chế')).toBeInTheDocument();
   });
+
+  it('hiện trao đổi mới của hồ sơ trình ký trong tab Chờ Duyệt', async () => {
+    mockedApiClient.mockImplementation((async (url: string) => (url.includes('/signing/thong-bao/')
+      ? { results: [{ id: 3, trinh_ky: 12, van_ban: 'Tờ trình mua sắm', nguoi_thao_tac: 'Lê Trình', ly_do: 'Nhờ xem', created_at: '2026-12-23T08:00:00+07:00' }] }
+      : {})) as never);
+    render(
+      <MemoryRouter>
+        <NotificationStreams />
+      </MemoryRouter>
+    );
+    expect(await screen.findByLabelText('Có thông báo mới')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /thông báo/i }));
+    fireEvent.click(screen.getByText('Chờ Duyệt'));
+    expect(await screen.findByText('Tờ trình mua sắm')).toBeInTheDocument();
+    expect(screen.getByText('Lê Trình: Nhờ xem')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Tờ trình mua sắm'));
+    await waitFor(() => expect(localStorage.getItem('tlbm_read_notifications')).toContain('comment-12-3'));
+  });
 });

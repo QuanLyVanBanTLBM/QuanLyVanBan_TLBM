@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@components/common';
 import ChonDonViPhoiHop from '@components/signing/ChonDonViPhoiHop';
 import { HopThoai, OChonTep, ThongBao, TruongNhap } from '@components/signing/ChungUI';
+import OChonTim from '@components/signing/OChonTim';
 import { signingApi } from '@lib/signing/api';
 import { GIOI_HAN, kiemTraTepPdf, LOP_O_NHAP } from '@lib/signing/dinhDang';
 import { useTai } from '@lib/signing/hooks';
@@ -118,21 +119,15 @@ export default function SuaNhapDialog({ hoSo, onDong, onXong }: {
       )}
       {coDanhSachBan && (
         <TruongNhap nhan={t('tao.ban')} batBuoc loi={loiBan}>
-          <select
-            className={LOP_O_NHAP}
+          <OChonTim
             value={banId}
-            onChange={(e) => {
-              setBanId(e.target.value);
-              setLoiBan(e.target.value ? '' : t('tao.loiChuaChonBan'));
+            nhanRong={t('tao.chonBan')}
+            muc={dsBan.duLieu!.map((b) => ({ value: String(b.id), nhan: `${b.ten}${b.ten_khoi ? ` (${b.ten_khoi})` : ''}` }))}
+            onDoi={(v) => {
+              setBanId(v);
+              setLoiBan(v ? '' : t('tao.loiChuaChonBan'));
             }}
-          >
-            <option value="">{t('tao.chonBan')}</option>
-            {dsBan.duLieu!.map((b) => (
-              <option key={b.id} value={String(b.id)}>
-                {b.ten}{b.ten_khoi ? ` (${b.ten_khoi})` : ''}
-              </option>
-            ))}
-          </select>
+          />
         </TruongNhap>
       )}
       {coDanhSachBan && <ChonDonViPhoiHop dsDonVi={dsBan.duLieu!} donViChinh={banId} chon={phoiHop} onDoi={setPhoiHop} />}

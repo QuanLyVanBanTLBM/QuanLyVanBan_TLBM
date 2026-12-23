@@ -64,9 +64,9 @@ export function coQuyen(toi: NguoiDungHienTai | null, ma: string): boolean {
   return Boolean(toi?.quyen?.[ma]);
 }
 
-/** Hồ sơ đã ký xong, chưa gắn văn bản đi; cùng điều kiện quyền với API `chuyen-van-ban-di-du-thao/`. */
+/** Hồ sơ đã ký xong, chưa gắn văn bản đi và không đang chuyển sang đơn vị khác; cùng điều kiện quyền với API `chuyen-van-ban-di-du-thao/`. */
 export function coTheChuyenVanBanDi(hoSo: HoSo, toi: NguoiDungHienTai | null): boolean {
-  return hoSo.trang_thai === 'HOAN_THANH' && hoSo.van_ban_id == null
+  return hoSo.trang_thai === 'HOAN_THANH' && hoSo.van_ban_id == null && !hoSo.chuyen_don_vi
     && Boolean(toi && (toi.id === hoSo.create_by || toi.la_quan_tri || coQuyen(toi, 'add_vanbandi')));
 }
 

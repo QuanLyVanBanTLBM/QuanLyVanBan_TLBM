@@ -57,6 +57,7 @@
     }
   },
   "notifications": {
+    "signingCommentBadge": "Trao đổi",
     "newStaff": "Nhân sự",
     "newStaffTitle": "Chào mừng nhân sự mới: {name}",
     "newStaffBadge": "Mới",

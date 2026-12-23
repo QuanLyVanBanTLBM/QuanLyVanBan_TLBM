@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from signing import enums
-from signing.models import SigningComment, SigningCommentFile
+from signing.models import SigningComment, SigningCommentFile, SigningCoordinatingUnit, SigningNotification
 from signing.services import process as process_service
 from signing.services import trinh_ky as trinh_ky_service
 
@@ -109,3 +109,38 @@ class TraoDoiTepTimKiemTests(TestCase):
                 self.assertEqual(self._client(self.nguoi_ngoai).get(GOC, {"hop": "tat_ca", "q": q}).json()["count"], 0)
         r = self._client(self.nguoi_ky).get(GOC, {"hop": "tat_ca", "q": "không khớp gì"})
         self.assertEqual(r.json()["count"], 0)
+
+    def test_tim_tat_ca_theo_don_vi_phoi_hop(self):
+        SigningCoordinatingUnit.objects.create(trinh_ky=self.ho_so, don_vi=tao_don_vi("Ban Bồi thường"))
+        r = self._client(self.nguoi_ky).get(GOC, {"hop": "tat_ca", "q": "boi thuong"})
+        self.assertEqual([h["id"] for h in r.json()["results"]], [self.ho_so.pk])
+
+    def _nguoi_duoc_bao(self):
+        return set(SigningNotification.objects.filter(loai_thong_bao="BINH_LUAN").values_list("nguoi_nhan_id", "kenh"))
+
+    def test_trao_doi_bao_nguoi_lien_quan_trong_ung_dung(self):
+        dong_nghiep = self._user("dong_nghiep", "Đồng Nghiệp", self.nguoi_ky.chuc_vu)
+        cap_quyen(dong_nghiep, "view_trinhky")
+        User.objects.filter(pk=self.nguoi_ky.pk).update(email="a@example.com")
+        self.assertEqual(self._client(self.nguoi_trinh).post(self.url, {"noi_dung": "Nhờ xem"}).status_code, 201)
+        # Người gửi, người chỉ cùng đơn vị và người ngoài không được báo; không gửi email
+        self.assertEqual(self._nguoi_duoc_bao(), {(self.nguoi_ky.pk, "IN_APP")})
+        r = self._client(self.nguoi_ky).get("/api/v1/signing/thong-bao/", {"loai_thong_bao": "BINH_LUAN"}).json()
+        self.assertEqual(r["count"], 1)
+        self.assertEqual((r["results"][0]["trinh_ky"], r["results"][0]["nguoi_thao_tac"], r["results"][0]["ly_do"]),
+                         (self.ho_so.pk, "Lê Thị Trình", "Nhờ xem"))
+
+        # Đã tham gia trao đổi thì được báo tin sau, kể cả tin chỉ có tệp
+        self._client(dong_nghiep).post(self.url, {"noi_dung": "Đã rõ"})
+        SigningNotification.objects.all().delete()
+        self._client(self.nguoi_ky).post(self.url, {"tep": [tep()]}, format="multipart")
+        self.assertEqual(self._nguoi_duoc_bao(), {(self.nguoi_trinh.pk, "IN_APP"), (dong_nghiep.pk, "IN_APP")})
+        r = self._client(dong_nghiep).get("/api/v1/signing/thong-bao/", {"loai_thong_bao": "BINH_LUAN"}).json()
+        self.assertEqual(r["results"][0]["ly_do"], "bao-gia.xlsx")
+
+    def test_khong_bao_nguoi_het_quyen_xem(self):
+        self._client(self.nguoi_trinh).post(self.url, {"noi_dung": "1"})
+        SigningComment.objects.create(trinh_ky=self.ho_so, nguoi_gui=self.nguoi_ngoai, noi_dung="cũ")
+        SigningNotification.objects.all().delete()
+        self._client(self.nguoi_trinh).post(self.url, {"noi_dung": "2"})
+        self.assertEqual(self._nguoi_duoc_bao(), {(self.nguoi_ky.pk, "IN_APP")})

@@ -7,6 +7,7 @@ import ChonDonViPhoiHop from '@components/signing/ChonDonViPhoiHop';
 import ChuyenDonViPanel, { NhanPhienBan } from '@components/signing/ChuyenDonViPanel';
 import { signingApi } from '@lib/signing/api';
 import type { HoSoChiTiet } from '@lib/signing/types';
+import { chonMuc } from '../../test/chonMuc';
 
 const DON_VI = [{ id: 1, ten: 'Phòng A' }, { id: 2, ten: 'Phòng Bảo tồn' }, { id: 3, ten: 'Phòng C' }];
 const HO_SO = { id: 7, don_vi: 1, so_ban_chuyen: 1, chuyen_don_vi: null, chuoi_phien_ban: [], thao_tac: {} } as unknown as HoSoChiTiet;
@@ -63,9 +64,10 @@ describe('ChuyenDonViPanel', () => {
     const goi = vi.spyOn(signingApi, 'chuyenDonVi').mockResolvedValue(moi);
     const onXong = dung({ thao_tac: { chuyen_don_vi: true } });
     fireEvent.click(screen.getByRole('button', { name: 'Chuyển sang đơn vị phòng ban khác' }));
+    fireEvent.click(await screen.findByLabelText('Đơn vị phòng ban nhận'));
     await screen.findByRole('option', { name: 'Phòng C' });
     expect(screen.queryByRole('option', { name: 'Phòng A' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Đơn vị phòng ban nhận'), { target: { value: '3' } });
+    await chonMuc(screen.getByLabelText('Đơn vị phòng ban nhận'), '3');
     fireEvent.change(screen.getByLabelText('Ghi chú chuyển'), { target: { value: ' xử lý tiếp ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Chuyển hồ sơ' }));
     await waitFor(() => expect(onXong).toHaveBeenCalledWith(moi));
@@ -77,8 +79,7 @@ describe('ChuyenDonViPanel', () => {
     const goi = vi.spyOn(signingApi, 'tiepNhanChuyenDonVi').mockResolvedValue({ ...HO_SO, id: 9 });
     dung({ chuyen_don_vi: CHUYEN, thao_tac: { tiep_nhan: true } });
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp nhận hồ sơ' }));
-    await screen.findByRole('option', { name: /QT chung/ });
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: '5' } });
+    await chonMuc(await screen.findByRole('combobox'), '5');
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp nhận và tạo v2' }));
     await waitFor(() => expect(screen.getByTestId('vi-tri').textContent).toBe('/approvals/tao-moi?ho_so=9'));
     expect(goi).toHaveBeenCalledWith(7, 5);

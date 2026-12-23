@@ -24,6 +24,7 @@ import ChiTietPage from './ChiTietPage';
 import DanhSachPage from './DanhSachPage';
 import QuyTrinhPage from './QuyTrinhPage';
 import ThongKeBanPage from './ThongKeBanPage';
+import { chonMuc } from '../../test/chonMuc';
 
 vi.mock('@components/signing/XemPdf', () => ({
   default: () => <div data-testid="xem-pdf-mock" />,
@@ -143,8 +144,7 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
     fireEvent.change(screen.getByLabelText(/Hạn xử lý \(ngày\)/), { target: { value: '5' } });
 
     const chonChucVu = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    await waitFor(() => expect(within(chonChucVu).getByRole('option', { name: 'Trưởng phòng' })).toBeInTheDocument());
-    fireEvent.change(chonChucVu, { target: { value: 'Trưởng phòng' } });
+    await chonMuc(chonChucVu, 'Trưởng phòng');
 
     // Không chọn người cụ thể vẫn cho phép lưu (mọi người thuộc chức vụ đều được ký)
     expect(screen.getByText(/mọi người thuộc chức vụ “Trưởng phòng” đều được ký/)).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
     // Chuyển sang Theo nhóm quyền và lưu không chọn người cụ thể
     fireEvent.click(screen.getByRole('button', { name: 'Theo nhóm quyền' }));
     const chonNhom = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    fireEvent.change(chonNhom, { target: { value: '11' } });
+    await chonMuc(chonNhom, '11');
     expect(await screen.findByText(/mọi người thuộc nhóm quyền “Ban Giám đốc” đều được ký/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
@@ -197,10 +197,9 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
     fireEvent.change(screen.getByLabelText(/Mã tra cứu/), { target: { value: 'QT-BAN' } });
     fireEvent.change(screen.getByLabelText(/Tên quy trình/), { target: { value: 'Quy trình theo Ban' } });
     const chonChucVu = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    await waitFor(() => expect(within(chonChucVu).getByRole('option', { name: 'Trưởng phòng' })).toBeInTheDocument());
     // Chưa chọn chức vụ thì không có nút Chọn tất cả (tránh chọn cả danh bạ)
     expect(screen.queryByRole('button', { name: /^Chọn tất cả/ })).not.toBeInTheDocument();
-    fireEvent.change(chonChucVu, { target: { value: 'Trưởng phòng' } });
+    await chonMuc(chonChucVu, 'Trưởng phòng');
 
     // Chọn hai người cụ thể: nhắc rằng từng người đều phải ký
     const oTim = screen.getByRole('textbox', { name: 'Thêm người ký' });
@@ -210,7 +209,7 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Hoàng Đức Nam/ }));
     expect(screen.getByText(/Từng người được chọn đều phải ký/)).toBeInTheDocument();
 
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Đơn vị phòng ban của cấp ký 1' }), { target: { value: '2' } });
+    await chonMuc(await screen.findByRole('combobox', { name: 'Đơn vị phòng ban của cấp ký 1' }), '2');
     fireEvent.click(await screen.findByRole('button', { name: 'Chọn tất cả (1)' }));
     expect(screen.getByText(/Đã chọn tất cả người thuộc “Trưởng phòng · Ban Nhân sự”/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
@@ -713,9 +712,9 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
     boc(<SuaNhapDialog hoSo={hoSoNhap} onDong={() => undefined} onXong={() => undefined} />);
 
     const oBan = await screen.findByLabelText(/^Đơn vị phòng ban/);
-    await waitFor(() => expect(oBan).toHaveValue('1'));
+    await waitFor(() => expect((oBan as HTMLInputElement).value).not.toBe(''));
 
-    fireEvent.change(oBan, { target: { value: '' } });
+    await chonMuc(oBan, '');
     expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
     expect(screen.getByText(/Vui lòng chọn đơn vị phòng ban/)).toBeInTheDocument();
   });

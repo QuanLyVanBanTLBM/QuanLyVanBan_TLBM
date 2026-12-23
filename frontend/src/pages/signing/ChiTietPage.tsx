@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button, Card } from '@components/common';
 import { DangTai, HopThoai, KhongTimThay, LoiTai, ThongBao, TrangThaiHoSo } from '@components/signing/ChungUI';
+import OChonTim from '@components/signing/OChonTim';
 import HanhDong from '@components/signing/HanhDong';
 import KetQuaPanel from '@components/signing/KetQuaPanel';
 import ChuyenDonViPanel, { NhanPhienBan } from '@components/signing/ChuyenDonViPanel';
@@ -302,14 +303,13 @@ function ChiTietHoSo({ id }: { id: number }) {
               {vanBanDi.dangTai ? <DangTai /> : vanBanDi.loi ? (
                 <LoiTai thongBao={loi(vanBanDi.loi)} onThuLai={vanBanDi.tai} />
               ) : (
-                <select className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm text-main"
-                  aria-label={t('chiTiet.chonVanBanDi')} value={vanBanDinhLienKet}
-                  onChange={(e) => setVanBanDinhLienKet(e.target.value)}>
-                  <option value="">{t('chiTiet.chonVanBanDi')}</option>
-                  {(vanBanDi.duLieu || []).map((vb) => (
-                    <option key={vb.id} value={vb.id}>{moTaVanBan(vb, t)}</option>
-                  ))}
-                </select>
+                <OChonTim
+                  aria-label={t('chiTiet.chonVanBanDi')}
+                  value={vanBanDinhLienKet}
+                  nhanRong={t('chiTiet.chonVanBanDi')}
+                  muc={(vanBanDi.duLieu || []).map((vb) => ({ value: String(vb.id), nhan: moTaVanBan(vb, t) }))}
+                  onDoi={setVanBanDinhLienKet}
+                />
               )}
               {vanBanDi.duLieu?.length === 0 && !vanBanDi.dangTai && !vanBanDi.loi && (
                 <p className="text-xs text-muted">{t('chiTiet.khongCoVanBanDi')}</p>

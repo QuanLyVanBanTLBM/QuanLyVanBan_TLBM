@@ -24,7 +24,7 @@ from ..models import (
     SigningAttempt, SigningAuditLog, SigningCoordinatingUnit, SigningProcess, SigningReferenceFile, SigningRequest,
     SigningRequestStep, SigningRequestStepSigner, SigningTransfer,
 )
-from ..permissions import HUY_TRINH_KY, KY_TRINH_KY, XEM_NHAT_KY, co_quyen
+from ..permissions import HUY_TRINH_KY, KY_TRINH_KY, XEM_NHAT_KY, XEM_TAT_CA, co_quyen
 from ..storage import StorageError, get_storage, xoa_tep_sau_commit
 from ..tich_hop import to_chuc
 from ..tich_hop.van_ban import (
@@ -318,7 +318,9 @@ def trinh_ky_xem_duoc(nguoi):
     - Chuyển đơn vị: người xem được phiên bản sau, hoặc thuộc đơn vị đang được chuyển đến, xem được các phiên bản
       trước. Không có chiều ngược lại: đơn vị chuyển đi không xem được phiên bản của đơn vị nhận.
     - Ngoại lệ giám sát: người có quyền xem nhật ký trình ký (`view_signing_audit`: quản trị, Ban Giám đốc, kiểm toán).
-    `view_all_trinhky` không còn mở rộng phạm vi xem. Hồ sơ gắn văn bản hạn chế không mở theo đơn vị hay chuỗi.
+    - Văn thư (`view_all_trinhky`): thêm mọi hồ sơ đã ký xong, để chuyển sang văn bản đi; hồ sơ chưa ký xong của đơn vị
+      khác vẫn không xem được.
+    Hồ sơ gắn văn bản hạn chế không mở theo đơn vị, chuỗi hay `view_all_trinhky`.
     """
     queryset = SigningRequest.objects.select_related("quy_trinh", "create_by", "don_vi")
     if co_quyen(nguoi, XEM_NHAT_KY):
@@ -336,7 +338,10 @@ def trinh_ky_xem_duoc(nguoi):
     chuyen_den = SigningTransfer.objects.filter(don_vi_nhan_id__in=ids_don_vi, thu_hoi_luc__isnull=True).alias(
         goc=Coalesce("trinh_ky__chuoi_goc_id", "trinh_ky_id")).filter(
         goc=OuterRef("goc"), trinh_ky__so_ban_chuyen__gte=OuterRef("so_ban_chuyen"))
-    return queryset.alias(goc=goc).filter(truc_tiep | (da_gui & (Exists(ban_sau) | Exists(chuyen_den))))
+    dieu_kien = truc_tiep | (da_gui & (Exists(ban_sau) | Exists(chuyen_den)))
+    if co_quyen(nguoi, XEM_TAT_CA):
+        dieu_kien |= da_gui & Q(trang_thai=enums.TrangThaiYeuCau.HOAN_THANH)
+    return queryset.alias(goc=goc).filter(dieu_kien)
 
 
 def dang_cho_toi_ky(nguoi):
@@ -513,6 +518,13 @@ def tao_nhap(nguoi_tao, *, quy_trinh, tep=None, tep_dinh_kem_id=None, document_t
     return yeu_cau
 
 
+def _chan_da_chuyen_don_vi(yeu_cau):
+    """Hồ sơ đang chuyển sang đơn vị khác thì phiên bản sau mới vào sổ văn bản đi, tránh một hồ sơ thành hai văn bản."""
+    if SigningTransfer.objects.filter(trinh_ky=yeu_cau, thu_hoi_luc__isnull=True).exists():
+        raise ConflictError(code="ho_so_da_chuyen_don_vi",
+                            detail="Hồ sơ đã chuyển sang đơn vị khác; văn bản đi được tạo từ phiên bản của đơn vị nhận.")
+
+
 @transaction.atomic
 def lien_ket_van_ban_di(yeu_cau, nguoi, *, van_ban_id, dia_chi_ip=None):
     """Liên kết một PDF đã hoàn tất duyệt nội bộ với bản ghi văn bản đi đã đăng ký."""
@@ -522,6 +534,7 @@ def lien_ket_van_ban_di(yeu_cau, nguoi, *, van_ban_id, dia_chi_ip=None):
         raise ConflictError(code="ho_so_chua_hoan_tat", detail="Chỉ liên kết sau khi hồ sơ hoàn tất duyệt nội bộ.")
     if yeu_cau.van_ban_id is not None:
         raise ConflictError(code="ho_so_da_lien_ket_van_ban", detail="Hồ sơ đã gắn với văn bản đi.")
+    _chan_da_chuyen_don_vi(yeu_cau)
     luot = luot_hien_hanh(yeu_cau)
     if (luot is None or luot.trang_thai != enums.TrangThaiLuotTrinh.HOAN_THANH
             or luot.trang_thai_tep_hoan_tat != enums.TrangThaiTepHoanTat.THANH_CONG
@@ -562,6 +575,7 @@ def chuyen_van_ban_di_du_thao(yeu_cau, nguoi, *, dia_chi_ip=None, **thong_tin):
         raise ConflictError(code="ho_so_chua_hoan_tat", detail="Chỉ chuyển sau khi hồ sơ hoàn tất ký duyệt.")
     if yeu_cau.van_ban_id is not None:
         raise ConflictError(code="ho_so_da_lien_ket_van_ban", detail="Hồ sơ đã được chuyển hoặc gắn với văn bản đi.")
+    _chan_da_chuyen_don_vi(yeu_cau)
     luot = luot_hien_hanh(yeu_cau)
     if (
         luot is not None

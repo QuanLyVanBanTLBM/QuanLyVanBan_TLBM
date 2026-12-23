@@ -31,6 +31,7 @@ import DanhSachPage from './DanhSachPage';
 import QuyTrinhPage from './QuyTrinhPage';
 import SigningModule from './SigningModule';
 import TaiLieuPage from './TaiLieuPage';
+import { chonMuc } from '../../test/chonMuc';
 
 vi.mock('@lib/signing/api', async () => {
   const actual = await vi.importActual<typeof import('@lib/signing/api')>('@lib/signing/api');
@@ -235,8 +236,8 @@ describe('DanhSachPage', () => {
     await screen.findByText('Bạn chưa gửi trình hồ sơ nào.');
     fireEvent.click(screen.getByRole('button', { name: /Lọc thêm/ }));
     const donVi = await screen.findByLabelText('Đơn vị áp dụng');
-    expect(within(donVi).getByRole('option', { name: 'Phòng Kế hoạch (Khối Kỹ thuật)' })).toBeInTheDocument();
-    fireEvent.change(donVi, { target: { value: '4' } });
+    await chonMuc(donVi, '4');
+    expect(donVi).toHaveValue('Phòng Kế hoạch (Khối Kỹ thuật)');
     await waitFor(() => expect(api.danhSach).toHaveBeenLastCalledWith('toi_gui', { don_vi_ap_dung: '4' }, 1));
     expect(api.thongKe).toHaveBeenLastCalledWith('toi_gui', {
       q: undefined, quy_trinh: undefined, don_vi_ap_dung: '4', tu_ngay: undefined, den_ngay: undefined,
@@ -429,8 +430,7 @@ describe('QuyTrinhPage', () => {
     expect(await screen.findByText(/Phòng ban · Phòng Kế hoạch/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Tạo quy trình/ }));
     const chon = await screen.findByRole('combobox', { name: /Đơn vị áp dụng/ });
-    await waitFor(() => expect(within(chon).getByRole('option', { name: 'Phòng Kế hoạch' })).toBeInTheDocument());
-    expect((chon as HTMLSelectElement).value).toBe('4');
+    await waitFor(() => expect(chon).toHaveValue('Phòng Kế hoạch'));
     expect(api.donVi).toHaveBeenCalledTimes(1);
   });
 
@@ -442,7 +442,8 @@ describe('QuyTrinhPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Tạo quy trình/ }));
     const o = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
     expect(o).toBeInTheDocument();
-    await waitFor(() => expect(within(o).getByRole('option', { name: 'Trưởng phòng' })).toBeInTheDocument());
+    await chonMuc(o, 'Trưởng phòng');
+    expect(o).toHaveValue('Trưởng phòng');
   });
 
   it('xem chi tiết quy trình; chỉ nháp có Sửa; chưa có hồ sơ thì Xóa được (phải xác nhận), có hồ sơ thì Xóa bị khóa', async () => {
@@ -744,8 +745,7 @@ describe('QuyTrinhPage chọn người ký từ phân hệ CBNV', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Phạm Thu Hà/ }));
     expect(api.danhBaCanBo).toHaveBeenCalledTimes(1);
     const chonCapKy = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    await waitFor(() => expect(within(chonCapKy).getByRole('option', { name: 'Giám đốc' })).toBeInTheDocument());
-    fireEvent.change(chonCapKy, { target: { value: 'Giám đốc' } });
+    await chonMuc(chonCapKy, 'Giám đốc');
 
     fireEvent.click(screen.getByRole('button', { name: /Lưu/ }));
     await waitFor(() => expect(api.taoQuyTrinh).toHaveBeenCalledTimes(1));
@@ -960,8 +960,7 @@ describe('Chọn cấp ký từ danh mục chức danh CBNV (#297)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Sửa quy trình/ }));
 
     const chonCapKy = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    expect(await within(chonCapKy).findByRole('option', { name: 'Chuyên gia bảo hiểm (Ngoài danh mục)' })).toBeInTheDocument();
-    expect((chonCapKy as HTMLSelectElement).value).toBe('Chuyên gia bảo hiểm');
+    await waitFor(() => expect(chonCapKy).toHaveValue('Chuyên gia bảo hiểm (Ngoài danh mục)'));
 
     // Lưu lại không làm mất tên cấp ký ngoài danh mục
     fireEvent.click(screen.getByRole('button', { name: /Lưu/ }));
@@ -998,8 +997,7 @@ describe('Chọn cấp ký từ danh mục chức danh CBNV (#297)', () => {
 
     // Chọn chức danh cho cấp ký
     const chonCapKy = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    await waitFor(() => expect(within(chonCapKy).getByRole('option', { name: 'Trưởng phòng' })).toBeInTheDocument());
-    fireEvent.change(chonCapKy, { target: { value: 'Trưởng phòng' } });
+    await chonMuc(chonCapKy, 'Trưởng phòng');
 
     // Người ký hiện có không bị mất
     expect(screen.getByText('Lê Văn Minh')).toBeInTheDocument();
