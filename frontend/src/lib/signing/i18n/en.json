@@ -512,7 +512,12 @@
     "otp_khong_hop_le": "The OTP request is no longer valid or the code format is invalid.",
     "otp_het_han": "The OTP has expired or has already been used.",
     "otp_sai": "The OTP is incorrect.",
-    "otp_sai_con_lai": "The OTP is incorrect. {so} attempts remain."
+    "otp_sai_con_lai": "The OTP is incorrect. {so} attempts remain.",
+    "ho_so_chua_hoan_tat": "The request can only be transferred after it is fully signed.",
+    "ho_so_da_chuyen_don_vi": "The request has already been transferred.",
+    "don_vi_nhan_trung": "The receiving department must differ from the request's department.",
+    "ho_so_chua_chuyen_don_vi": "The request has no active transfer.",
+    "don_vi_nhan_da_tiep_nhan": "The receiving department has already accepted the request."
   },
   "nhatKy": {
     "KHAC": "Other activity",
@@ -534,7 +539,10 @@
     "LOI_TAO_TEP_HOAN_TAT": "Final file generation failed",
     "TAO_LAI_TEP_HOAN_TAT": "Final file regenerated",
     "LIEN_KET_VAN_BAN_DI": "Outgoing document linked",
-    "CHUYEN_VAN_BAN_DI_DU_THAO": "Converted to draft outgoing document"
+    "CHUYEN_VAN_BAN_DI_DU_THAO": "Converted to draft outgoing document",
+    "CHUYEN_DON_VI": "Transferred to department",
+    "THU_HOI_CHUYEN_DON_VI": "Department transfer recalled",
+    "TIEP_NHAN_CHUYEN_DON_VI": "Accepted by receiving department"
   },
   "taiLieu": {
     "goiYTim": "Number, summary, request number, process…",
@@ -769,5 +777,36 @@
       "tra_sua": "Returned for changes",
       "huy": "Stopped"
     }
+  },
+  "phoiHop": {
+    "tieuDe": "Coordinating departments",
+    "chon": "Select coordinating departments",
+    "dong": "Collapse",
+    "tim": "Search departments…",
+    "khongCo": "No matching department.",
+    "bo": "Remove {ten}",
+    "ghiChu": "You can choose several. People in these departments can view the request once it is submitted."
+  },
+  "chuyenDonVi": {
+    "tieuDe": "Department transfer",
+    "nut": "Transfer to another department",
+    "goiY": "A fully signed request can be transferred to another department for further processing.",
+    "moTaChuyen": "The receiving department can view this request and create the next version from the signed file. The sending department cannot view the receiving department's version.",
+    "donViNhan": "Receiving department",
+    "chonDonViNhan": "— Select receiving department —",
+    "ghiChu": "Transfer note",
+    "xacNhanChuyen": "Transfer request",
+    "daChuyen": "Transferred to {donVi} at {luc}.",
+    "choTiepNhan": "Waiting for the receiving department to accept.",
+    "daTiepNhan": "Accepted by the receiving department.",
+    "tiepNhan": "Accept request",
+    "moTaTiepNhan": "Choose your department's process to create v{so} (draft) from the sender's signed file.",
+    "xacNhanTiepNhan": "Accept and create v{so}",
+    "thuHoi": "Recall transfer",
+    "xacNhanThuHoi": "Recall the request sent to {donVi}? That department will no longer be able to view it.",
+    "cacPhienBan": "Versions",
+    "dangXem": "viewing",
+    "phienBan": "v{so}",
+    "phienBanGoiY": "Version {so} in the department transfer chain"
   }
 }

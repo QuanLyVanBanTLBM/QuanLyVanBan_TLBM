@@ -100,7 +100,7 @@ export default function HanhDong({ hoSo, luot, maBamTepDangXem, onXong }: Props)
   const capDangKy = luot?.cap_ky.find((c) => c.trang_thai === 'DANG_KY');
   const daKyTrongCapMo = luot?.trang_thai === 'CHO_KY'
     && capDangKy?.nguoi_ky.some((n) => n.nguoi_ky === toi?.id && n.trang_thai === 'DA_KY');
-  const huyDuoc = ['NHAP', 'CHO_KY'].includes(hoSo.trang_thai) && (laNguoiTao || coQuyen(toi, 'cancel_trinhky'));
+  const huyDuoc = ['NHAP', 'CHO_KY'].includes(hoSo.trang_thai) && (hoSo.thao_tac?.huy ?? (laNguoiTao || coQuyen(toi, 'cancel_trinhky')));
   const maBamKhop = !luot || maBamTepDangXem === luot.ma_bam_tai_lieu;
   const dong = () => {
     if (dangGuiOtp) return;

@@ -1,6 +1,7 @@
 """
-Quyền `view_all_trinhky`: xem toàn bộ hồ sơ trình ký (danh sách, chi tiết, tải tệp, tệp tài liệu, thống kê) nhưng không
-kéo theo quyền ký, hủy, từ chối hay đọc trao đổi; hồ sơ của văn bản hạn chế mà người dùng không xem được không bị lộ.
+Phạm vi xem hồ sơ theo đơn vị phòng ban (#901): người trong đơn vị xem được ở danh sách, chi tiết, tệp, tài liệu, thống kê
+nhưng không kéo theo quyền ký, hủy, từ chối; hồ sơ của văn bản hạn chế mà người dùng không xem được không bị lộ.
+Quyền `view_all_trinhky` không còn mở rộng phạm vi này.
 """
 
 from django.contrib.auth import get_user_model
@@ -27,12 +28,29 @@ class XemTatCaHoSoTests(KyBase):
         self.chuyen_vien = User.objects.create_user("chuyen_vien_khac")
         cap_quyen(self.chuyen_vien, "view_trinhky", "view_vanbandi")
 
+    def vao_ban(self, user):
+        """Đưa người dùng vào đơn vị phòng ban của hồ sơ."""
+        SigningRequest.objects.filter(pk=self.pk).update(don_vi=self.don_vi)
+        User.objects.filter(pk=user.pk).update(don_vi=self.don_vi)
+        user.refresh_from_db()
+
     def ids(self, user, **tham_so):
         r = self.client_cua(user).get(f"{BASE}/", {"hop": "tat_ca", **tham_so})
         self.assertEqual(r.status_code, 200, r.data)
         return {x["id"] for x in r.data["results"]}
 
-    def test_holder_sees_other_users_requests_everywhere(self):
+    def test_view_all_permission_no_longer_widens_scope(self):
+        """#901: chỉ phòng ban và quy trình của hồ sơ mới xem được; `view_all_trinhky` không mở rộng phạm vi."""
+        c = self.client_cua(self.van_thu)
+        self.assertNotIn(self.pk, self.ids(self.van_thu))
+        self.assertEqual(c.get(f"{BASE}/{self.pk}/").status_code, 404)
+        self.assertEqual(c.get(f"{BASE}/{self.pk}/tep/").status_code, 404)
+        self.assertEqual(c.get(f"{BASE}/{self.pk}/binh-luan/").status_code, 404)
+        self.assertEqual(c.get(f"{GOC}/tai-lieu/").data["count"], 0)
+        self.assertEqual(c.get(f"{BASE}/thong-ke/", {"hop": "tat_ca"}).data["tat_ca"], 0)
+
+    def test_department_member_sees_request_everywhere(self):
+        self.vao_ban(self.van_thu)
         c = self.client_cua(self.van_thu)
         self.assertIn(self.pk, self.ids(self.van_thu))
         self.assertEqual(c.get(f"{BASE}/{self.pk}/").status_code, 200)
@@ -44,7 +62,6 @@ class XemTatCaHoSoTests(KyBase):
         self.assertEqual(tep.status_code, 200, tep.data)
         self.assertIn(self.pk, {x["trinh_ky"] for x in tep.data["results"]})
         dem = c.get(f"{BASE}/thong-ke/", {"hop": "tat_ca"})
-        self.assertEqual(dem.status_code, 200, dem.data)
         self.assertEqual(dem.data["tat_ca"], len(self.ids(self.van_thu)))
         self.assertEqual(c.get(f"{BASE}/", {"hop": "tat_ca", "q": "10/QD"}).data["count"], 1)
 
@@ -55,7 +72,8 @@ class XemTatCaHoSoTests(KyBase):
         self.assertEqual(c.get(f"{BASE}/thong-ke/", {"hop": "tat_ca"}).data["tat_ca"], 0)
         self.assertEqual(c.get(f"{GOC}/tai-lieu/").data["count"], 0)
 
-    def test_permission_does_not_grant_actions_or_discussion(self):
+    def test_department_membership_does_not_grant_actions(self):
+        self.vao_ban(self.van_thu)
         self.assertEqual(self.hanh_dong(self.van_thu, "huy", ly_do="Không có quyền hủy").status_code, 403)
         for hanh_dong in ("ky", "tu-choi", "thu-hoi"):
             r = self.hanh_dong(self.van_thu, hanh_dong, ly_do="Không phải người ký")
@@ -67,6 +85,7 @@ class XemTatCaHoSoTests(KyBase):
         self.van_ban = VanBanDi.objects.create(
             id=11, so_hieu="11/QD", trich_yeu="Văn bản hạn chế", nguoi_tao=self.tao, pham_vi=PhamVi.HAN_CHE)
         SigningRequest.objects.filter(pk=self.pk).update(van_ban_id=11)
+        self.vao_ban(self.van_thu)
         self.assertNotIn(self.pk, self.ids(self.van_thu))
         c = self.client_cua(self.van_thu)
         self.assertEqual(c.get(f"{BASE}/{self.pk}/").status_code, 404)
@@ -77,10 +96,12 @@ class XemTatCaHoSoTests(KyBase):
         self.assertIn(self.pk, self.ids(self.van_thu))
         self.assertEqual(c.get(f"{BASE}/{self.pk}/").status_code, 200)
 
-    def test_draft_request_without_document_visible_to_holder(self):
+    def test_draft_visible_only_to_creator(self):
+        self.vao_ban(self.van_thu)
         r = self.tao_nhap(van_ban_id=None)
         self.assertEqual(r.status_code, 201, r.data)
-        self.assertIn(r.data["id"], self.ids(self.van_thu))
+        self.assertNotIn(r.data["id"], self.ids(self.van_thu))
+        self.assertIn(r.data["id"], self.ids(self.tao))
 
     def test_current_user_permissions_expose_new_code(self):
         r = self.client_cua(self.van_thu).get(f"{GOC}/toi/")

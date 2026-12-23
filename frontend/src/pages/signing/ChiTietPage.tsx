@@ -9,6 +9,7 @@ import { Button, Card } from '@components/common';
 import { DangTai, HopThoai, KhongTimThay, LoiTai, ThongBao, TrangThaiHoSo } from '@components/signing/ChungUI';
 import HanhDong from '@components/signing/HanhDong';
 import KetQuaPanel from '@components/signing/KetQuaPanel';
+import ChuyenDonViPanel, { NhanPhienBan } from '@components/signing/ChuyenDonViPanel';
 import ChuyenVanBanDiDialog from '@components/signing/ChuyenVanBanDiDialog';
 import SuaNhapDialog from '@components/signing/SuaNhapDialog';
 import ThayNguoiKyDialog from '@components/signing/ThayNguoiKyDialog';
@@ -210,6 +211,7 @@ function ChiTietHoSo({ id }: { id: number }) {
         <Card className="p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-bold text-main">{t('danhSach.maHoSo')} #{hoSo.id}</h2>
+            <NhanPhienBan hoSo={hoSo} />
             <TrangThaiHoSo hoSo={hoSo} />
           </div>
           <div className="text-base font-semibold text-main break-words">{moTaVanBan(hoSo.van_ban, t)}</div>
@@ -272,6 +274,9 @@ function ChiTietHoSo({ id }: { id: number }) {
           </DongThongTin>
           <DongThongTin nhan={t('danhSach.quyTrinh')}>{hoSo.ten_quy_trinh}</DongThongTin>
           {hoSo.ten_don_vi && <DongThongTin nhan={t('danhSach.ban')}>{hoSo.ten_don_vi}</DongThongTin>}
+          {!!hoSo.don_vi_phoi_hop?.length && (
+            <DongThongTin nhan={t('phoiHop.tieuDe')}>{hoSo.don_vi_phoi_hop.map((d) => d.ten).join(', ')}</DongThongTin>
+          )}
           <DongThongTin nhan={t('danhSach.nguoiTao')}>{hoSo.ten_nguoi_tao}</DongThongTin>
           <DongThongTin nhan={t('danhSach.ngayGui')}>{dinhDangNgay(hoSo.ngay_gui, lang)}</DongThongTin>
           <DongThongTin nhan={t('danhSach.hanChot')}>{dinhDangNgay(hoSo.han_chot, lang)}</DongThongTin>
@@ -320,6 +325,7 @@ function ChiTietHoSo({ id }: { id: number }) {
             </Link>
           )}
         </Card>
+        <ChuyenDonViPanel hoSo={hoSo} onXong={capNhat} />
         {hoSo.trang_thai === 'HOAN_THANH' && luot && <KetQuaPanel hoSo={hoSo} luot={luot} onTaiLai={capNhat} />}
         <TaiLieuPanel
           hoSo={hoSo}

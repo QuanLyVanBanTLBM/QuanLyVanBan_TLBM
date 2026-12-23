@@ -10,6 +10,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import TaiLieuPage from './TaiLieuPage';
 import { Card } from '@components/common';
 import BoLocHoSo from '@components/signing/BoLocHoSo';
+import { NhanPhienBan } from '@components/signing/ChuyenDonViPanel';
 import ChiTietNhanh from '@components/signing/ChiTietNhanh';
 import { HoSoChatDialog } from '@components/signing/HoSoChatPanel';
 import ThanhTienTrinh from '@components/signing/ThanhTienTrinh';
@@ -148,6 +149,7 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                   <Link to={`/approvals/${h.id}`} state={{ hop }} title={moTaVanBan(h.van_ban, t)} onClick={(e) => moNhanh(e, h, true)}
                     className="block font-semibold text-main group-hover:text-primary transition-colors break-words line-clamp-3">
                     {moTaVanBan(h.van_ban, t)}
+                    {' '}<NhanPhienBan hoSo={h} />
                   </Link>
                   <div className="text-xs text-secondary font-medium dark:text-main/80 break-words">
                     {t('danhSach.maHoSo')} #{h.id} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
@@ -219,6 +221,7 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                       <Link to={`/approvals/${h.id}`} state={{ hop }} onClick={(e) => moNhanh(e, h, true)} className="font-semibold text-main group-hover:text-primary transition-colors flex items-center gap-1.5 text-base truncate" title={moTaVanBan(h.van_ban, t)}>
                         <i className="fa-solid fa-file-contract text-primary text-sm shrink-0" aria-hidden="true" />
                         <span className="truncate">{moTaVanBan(h.van_ban, t)}</span>
+                        <NhanPhienBan hoSo={h} />
                       </Link>
                       <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-secondary font-medium dark:text-main/75">
                         <span className="truncate" title={h.ten_quy_trinh}>

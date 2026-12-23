@@ -39,18 +39,19 @@ from .permissions import (
     XEM_TRINH_KY, co_quyen, yeu_cau_quyen,
 )
 from .serializers import (
-    BatLaiQuyenKySerializer, BinhLuanHoSoSerializer, BinhLuanInputSerializer, CauHinhOtpKySerializer, ChuyenVanBanDiDuThaoSerializer,
-    GiaiQuyetSerializer,
+    BatLaiQuyenKySerializer, BinhLuanHoSoSerializer, BinhLuanInputSerializer, CauHinhOtpKySerializer, ChuyenDonViSerializer,
+    ChuyenVanBanDiDuThaoSerializer, DON_VI_NAP_TRUOC, GiaiQuyetSerializer,
     GuiTrinhKySerializer, HuyTrinhKySerializer,
     KhoaQuyenKySerializer, KySerializer, LienKetVanBanDiSerializer, PinOtpHuySerializer, PinOtpYeuCauSerializer,
     PinOtpXacNhanSerializer, QuyTrinhInputSerializer, QuyTrinhSerializer, TaiLieuThamKhaoSerializer,
-    TIEN_TRINH_NAP_TRUOC, TrinhKyChiTietSerializer,
+    TIEN_TRINH_NAP_TRUOC, TiepNhanChuyenDonViSerializer, TrinhKyChiTietSerializer,
     TrinhKySerializer, TrinhKySuaSerializer, ThayNguoiKySerializer, TrinhKyTaoSerializer, TrinhLaiSerializer,
     TinNhanInputSerializer, TinNhanSerializer, TuChoiSerializer, YeuCauOtpKySerializer, YeuCauSuaSerializer,
     YeuCauSuaThreadSerializer,
 )
 from .services import bang_chung as bang_chung_service
 from .services import binh_luan as binh_luan_service
+from .services import chuyen_don_vi as chuyen_don_vi_service
 from .services import hanh_dong_ky as hanh_dong_service
 from .services import otp_ky
 from .services import pin as pin_service
@@ -221,7 +222,8 @@ class PinOtpHuyView(SigningAPIView):
         return Response({"da_huy": True})
 
 # ── Hồ sơ trình ký (Phase 7, #80; plan mục 3.3, 6.1, 7.2) ────────────────────
-# Xem: người tạo, người ký của hồ sơ, kiểm toán (view_signing_audit), xem tất cả (view_all_trinhky; chỉ xem). Tạo: add_trinhky.
+# Xem: người tạo, người ký, người thuộc đơn vị phòng ban của hồ sơ, giám sát (view_signing_audit); xem
+# `trinh_ky_xem_duoc`. Tạo: add_trinhky.
 # Gửi, trình lại: send_trinhky + là người tạo. Hủy: người tạo, hoặc cancel_trinhky (bắt buộc lý do).
 # Thao tác đổi trạng thái bắt buộc header Idempotency-Key (plan mục 7.5).
 
@@ -381,7 +383,7 @@ class TrinhKyListCreateView(SigningAPIView):
         queryset = _loc_ho_so(_ho_so_theo_hop(request), request.query_params)
         queryset = (
             queryset.select_related("quy_trinh", "create_by", "don_vi")
-            .prefetch_related(TIEN_TRINH_NAP_TRUOC)
+            .prefetch_related(TIEN_TRINH_NAP_TRUOC, *DON_VI_NAP_TRUOC)
             .order_by("-created_at", "-pk")
         )
         trang = TrangHoSo()
@@ -448,6 +450,35 @@ class TrinhKyChuyenVanBanDiDuThaoView(SigningAPIView):
             ho_so, request.user, dia_chi_ip=_ip(request), **data.validated_data,
         )
         return Response(_du_lieu_chi_tiet_trinh_ky(ho_so, request), status=status.HTTP_201_CREATED)
+
+
+class ChuyenDonViView(SigningAPIView):
+    """
+    /trinh-ky/<pk>/chuyen-don-vi/ (#901). POST {don_vi_nhan, ghi_chu}: chuyển hồ sơ đã ký xong sang đơn vị phòng ban khác.
+    DELETE: thu hồi lượt chuyển khi đơn vị nhận chưa tiếp nhận.
+    """
+
+    def post(self, request, pk):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        data = ChuyenDonViSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        ho_so = chuyen_don_vi_service.chuyen(ho_so, request.user, dia_chi_ip=_ip(request), **data.validated_data)
+        return Response(_du_lieu_chi_tiet_trinh_ky(ho_so, request), status=status.HTTP_201_CREATED)
+
+    def delete(self, request, pk):
+        ho_so = chuyen_don_vi_service.thu_hoi(_ho_so_xem_duoc(request, pk), request.user, dia_chi_ip=_ip(request))
+        return Response(_du_lieu_chi_tiet_trinh_ky(ho_so, request))
+
+
+class TiepNhanChuyenDonViView(SigningAPIView):
+    """POST /trinh-ky/<pk>/tiep-nhan/ {quy_trinh}: đơn vị nhận tạo hồ sơ nháp phiên bản kế tiếp; trả hồ sơ mới."""
+
+    def post(self, request, pk):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        data = TiepNhanChuyenDonViSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        moi = chuyen_don_vi_service.tiep_nhan(ho_so, request.user, dia_chi_ip=_ip(request), **data.validated_data)
+        return Response(_du_lieu_chi_tiet_trinh_ky(moi, request), status=status.HTTP_201_CREATED)
 
 
 class BinhLuanHoSoView(SigningAPIView):

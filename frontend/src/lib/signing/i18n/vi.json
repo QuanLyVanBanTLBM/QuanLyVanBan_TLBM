@@ -512,7 +512,12 @@
     "otp_khong_hop_le": "Yêu cầu OTP không còn hiệu lực hoặc mã không đúng định dạng.",
     "otp_het_han": "Mã OTP đã hết hạn hoặc đã được sử dụng.",
     "otp_sai": "Mã OTP không đúng.",
-    "otp_sai_con_lai": "Mã OTP không đúng. Còn {so} lần thử."
+    "otp_sai_con_lai": "Mã OTP không đúng. Còn {so} lần thử.",
+    "ho_so_chua_hoan_tat": "Chỉ chuyển được sau khi hồ sơ hoàn tất ký duyệt.",
+    "ho_so_da_chuyen_don_vi": "Hồ sơ đã được chuyển sang đơn vị khác.",
+    "don_vi_nhan_trung": "Đơn vị nhận phải khác đơn vị của hồ sơ.",
+    "ho_so_chua_chuyen_don_vi": "Hồ sơ không có lượt chuyển đang hiệu lực.",
+    "don_vi_nhan_da_tiep_nhan": "Đơn vị nhận đã tiếp nhận hồ sơ."
   },
   "nhatKy": {
     "KHAC": "Hoạt động khác",
@@ -534,7 +539,10 @@
     "LOI_TAO_TEP_HOAN_TAT": "Lỗi tạo tệp hoàn tất",
     "TAO_LAI_TEP_HOAN_TAT": "Tạo lại tệp hoàn tất",
     "LIEN_KET_VAN_BAN_DI": "Liên kết văn bản đi đã đăng ký",
-    "CHUYEN_VAN_BAN_DI_DU_THAO": "Chuyển sang văn bản đi dự thảo"
+    "CHUYEN_VAN_BAN_DI_DU_THAO": "Chuyển sang văn bản đi dự thảo",
+    "CHUYEN_DON_VI": "Chuyển sang đơn vị phòng ban",
+    "THU_HOI_CHUYEN_DON_VI": "Thu hồi lượt chuyển đơn vị",
+    "TIEP_NHAN_CHUYEN_DON_VI": "Đơn vị nhận đã tiếp nhận"
   },
   "taiLieu": {
     "goiYTim": "Số hiệu, trích yếu, số hồ sơ, quy trình…",
@@ -769,5 +777,36 @@
       "tra_sua": "Trả lại để sửa",
       "huy": "Đã dừng"
     }
+  },
+  "phoiHop": {
+    "tieuDe": "Các đơn vị phòng ban phối hợp",
+    "chon": "Chọn đơn vị phối hợp",
+    "dong": "Thu gọn",
+    "tim": "Tìm đơn vị phòng ban…",
+    "khongCo": "Không có đơn vị phòng ban phù hợp.",
+    "bo": "Bỏ {ten}",
+    "ghiChu": "Chọn được nhiều đơn vị. Người thuộc các đơn vị này xem được hồ sơ sau khi gửi trình ký."
+  },
+  "chuyenDonVi": {
+    "tieuDe": "Chuyển đơn vị phòng ban",
+    "nut": "Chuyển sang đơn vị phòng ban khác",
+    "goiY": "Hồ sơ đã ký xong có thể chuyển sang đơn vị phòng ban khác để xử lý tiếp.",
+    "moTaChuyen": "Đơn vị nhận xem được hồ sơ này và tạo phiên bản kế tiếp từ tệp đã ký. Đơn vị chuyển không xem được phiên bản của đơn vị nhận.",
+    "donViNhan": "Đơn vị phòng ban nhận",
+    "chonDonViNhan": "— Chọn đơn vị phòng ban nhận —",
+    "ghiChu": "Ghi chú chuyển",
+    "xacNhanChuyen": "Chuyển hồ sơ",
+    "daChuyen": "Đã chuyển đến {donVi} lúc {luc}.",
+    "choTiepNhan": "Đang chờ đơn vị nhận tiếp nhận.",
+    "daTiepNhan": "Đơn vị nhận đã tiếp nhận.",
+    "tiepNhan": "Tiếp nhận hồ sơ",
+    "moTaTiepNhan": "Chọn quy trình của đơn vị để tạo bản v{so} (nháp) từ tệp đã ký của đơn vị chuyển.",
+    "xacNhanTiepNhan": "Tiếp nhận và tạo v{so}",
+    "thuHoi": "Thu hồi lượt chuyển",
+    "xacNhanThuHoi": "Thu hồi hồ sơ đã chuyển đến {donVi}? Đơn vị này sẽ không còn xem được hồ sơ.",
+    "cacPhienBan": "Các phiên bản",
+    "dangXem": "đang xem",
+    "phienBan": "v{so}",
+    "phienBanGoiY": "Phiên bản {so} trong chuỗi chuyển đơn vị phòng ban"
   }
 }

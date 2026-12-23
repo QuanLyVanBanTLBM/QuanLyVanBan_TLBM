@@ -78,6 +78,9 @@ export default function ChiTietNhanh({
         <Dong nhan={t('danhSach.trangThai')}><TrangThaiHoSo hoSo={hoSo} /></Dong>
         <Dong nhan={t('danhSach.quyTrinh')}>{hoSo.ten_quy_trinh}</Dong>
         {hoSo.ten_don_vi && <Dong nhan={t('danhSach.ban')}>{hoSo.ten_don_vi}</Dong>}
+        {!!hoSo.don_vi_phoi_hop?.length && (
+          <Dong nhan={t('phoiHop.tieuDe')}>{hoSo.don_vi_phoi_hop.map((d) => d.ten).join(', ')}</Dong>
+        )}
         <Dong nhan={t('danhSach.nguoiTao')}>{hoSo.ten_nguoi_tao}</Dong>
         <Dong nhan={t('danhSach.ngayGui')}>{dinhDangNgay(hoSo.ngay_gui, lang)}</Dong>
         <Dong nhan={t('danhSach.hanChot')}>{dinhDangNgay(hoSo.han_chot, lang)}</Dong>
