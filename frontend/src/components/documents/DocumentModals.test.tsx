@@ -76,6 +76,26 @@ describe('DocumentDetailModal', () => {
     });
   });
 
+  it('văn bản đi dự thảo hiện nhãn và chỉ hướng dẫn ban hành cho người sửa được', async () => {
+    const draft = {
+      id: 7, loai: 'DI', so_hieu: 'DT-7', trich_yeu: 'Bản đã ký', pham_vi: 'NOI_BO', hieu_luc: 'CON_HIEU_LUC',
+      hien_thi: false, can_edit: true, attachments: [],
+    };
+    const get = apiClient.get as unknown as ReturnType<typeof vi.fn>;
+    get.mockResolvedValueOnce(draft);
+    const { unmount } = render(<DocumentDetailModal isOpen={true} onClose={vi.fn()} documentId={7} loai="DI" />);
+    expect(await screen.findByText('VĂN BẢN ĐI DỰ THẢO, CHƯA BAN HÀNH')).toBeInTheDocument();
+    expect(screen.getByText('Dự thảo')).toBeInTheDocument();
+    expect(screen.queryByText('Còn hiệu lực')).not.toBeInTheDocument();
+    expect(screen.getByText(/Để ban hành:/)).toBeInTheDocument();
+    unmount();
+
+    get.mockResolvedValueOnce({ ...draft, can_edit: false });
+    render(<DocumentDetailModal isOpen={true} onClose={vi.fn()} documentId={7} loai="DI" />);
+    expect(await screen.findByText('Dự thảo')).toBeInTheDocument();
+    expect(screen.queryByText(/Để ban hành:/)).not.toBeInTheDocument();
+  });
+
   it('gọi apiClientBlob và mở tab mới khi bấm nút Xem tệp đính kèm', async () => {
     const mockDetail = {
       id: 1,

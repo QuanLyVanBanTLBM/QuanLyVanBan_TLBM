@@ -36,6 +36,7 @@ export interface NguoiDungHienTai {
   /** Quyền ký đang bị quản trị viên khóa (null: không bị khóa); không kèm lý do nội bộ. */
   khoa_quyen_ky?: { khoa_den: string | null } | null;
   da_dat_pin?: boolean;
+  ky_bang_otp?: boolean;
 }
 
 export type ThoiHanKhoaQuyenKy = '1_gio' | '8_gio' | '24_gio' | 'den_khi_bat_lai';
@@ -124,7 +125,7 @@ export interface ChuKyTomTat {
   ghi_chu_ky: string;
   ky_tre_han: boolean;
   so_giay_tre: number | null;
-  phuong_thuc: 'PIN';
+  phuong_thuc: 'PIN' | 'OTP';
   co_anh_chu_ky: boolean;
 }
 
@@ -351,6 +352,8 @@ export interface ThongKeBanTongQuan {
   nhap: number;
   cho_ky: number;
   qua_han: number;
+  /** Lượt hiện hành đang trả lại để sửa: không tính vào chờ ký hay quá hạn. */
+  tra_lai: number;
   hoan_thanh: number;
   tu_choi: number;
   huy: number;
@@ -363,12 +366,14 @@ export interface ThongKeTheoThangMuc {
   hoan_thanh: number;
   cho_ky: number;
   qua_han: number;
+  tra_lai: number;
   tu_choi_huy: number;
 }
 
 export interface ThongKeTheoBanMuc extends ThongKeBanTongQuan {
   don_vi_id: number | null;
   ten_don_vi: string;
+  ten_khoi: string | null;
 }
 
 export interface ThongKeBanKetQua {

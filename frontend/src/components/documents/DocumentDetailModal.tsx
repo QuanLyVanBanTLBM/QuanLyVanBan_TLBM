@@ -4,6 +4,7 @@ import { DocumentDetail } from '@app-types/document';
 import { Button } from '@components/common/Button';
 import { formatDateTime, formatDate, formatFileSize } from '@lib/dateUtils';
 import { getAbsoluteFileUrl } from '@lib/fileUtils';
+import { isOutboundDraft } from '@lib/outboundDraft';
 import apiClient, { apiClientBlob, downloadBlob } from '@lib/apiClient';
 import { resolveDocumentApiUrl } from '@lib/routes';
 import { useTranslation } from '@i18n/translate';
@@ -267,6 +268,21 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
 
           {document && !isLoading && (
             <>
+              {isOutboundDraft(document) && (
+                <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3.5 flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-400 flex items-center justify-center text-sm shrink-0 mt-0.5">
+                    <i className="fa-solid fa-pen-ruler" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-1 min-w-0 text-xs text-main">
+                    <h4 className="font-bold text-amber-700 dark:text-amber-400 m-0">
+                      {t('documents_ui.detailModal.draftBannerTitle')}
+                    </h4>
+                    <p className="m-0">{t('documents_ui.detailModal.draftBannerText')}</p>
+                    {document.can_edit && <p className="m-0">{t('documents_ui.detailModal.draftBannerHowTo')}</p>}
+                  </div>
+                </div>
+              )}
+
               {/* Banner liên kết thay thế 2 chiều */}
               {(((document.thay_the_cho && document.thay_the_cho.length > 0) || document.link_thay_the) && (document.hieu_luc === 'CON_HIEU_LUC' || document.hieu_luc === 'CON_HIEU_LUC_1_PHAN')) && (
                 <div className="bg-primary/10 border border-primary/20 rounded-xl p-3.5 flex items-start gap-3">
@@ -438,7 +454,12 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
 
                   <div className="flex justify-between items-center text-xs py-1 border-b border-border-subtle/50">
                     <span className="text-secondary">{t('documents_ui.detailModal.validityStatus') || 'Trạng thái hiệu lực:'}</span>
-                    {document.hieu_luc === 'CON_HIEU_LUC' ? (
+                    {isOutboundDraft(document) && (document.hieu_luc === 'CON_HIEU_LUC' || document.hieu_luc === 'CON_HIEU_LUC_1_PHAN') ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-white dark:bg-surface-elevated text-amber-700 dark:text-amber-400 border border-amber-500/30 shadow-2xs">
+                        <i className="fa-solid fa-pen-ruler text-[10px]" aria-hidden="true" />
+                        {t('documents_ui.detailModal.statusDraft')}
+                      </span>
+                    ) : document.hieu_luc === 'CON_HIEU_LUC' ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-white dark:bg-surface-elevated text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shadow-2xs">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                         {t('documents_ui.detailModal.statusActive') || 'Còn hiệu lực'}

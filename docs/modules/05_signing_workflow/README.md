@@ -24,7 +24,7 @@ Tài liệu liên quan (không chép lại ở đây):
 | Tạo hồ sơ nháp (chọn PDF đính kèm trên văn bản đi hoặc tải PDF dự thảo chưa vào sổ; quy trình, hạn chót), sửa nháp | Xong |
 | Trình ký: khóa tệp và mã băm, chọn người ký theo chức vụ, đặt vị trí ký | Xong |
 | Ký tuần tự theo cấp, song song trong cấp | Xong |
-| Xác nhận ký bằng PIN; tạo/khôi phục PIN qua OTP SMS mặc định hoặc email tùy chọn; quản trị viên khóa/mở quyền ký tạm thời | Đang triển khai #596 |
+| Xác nhận ký bằng PIN hoặc OTP SMS theo cấu hình từng tài khoản; tạo/khôi phục PIN qua OTP SMS hoặc email; quản trị viên khóa/mở quyền ký tạm thời | #596, #881 |
 | Không đồng ý ban hành (kết thúc); trình lại thành hồ sơ mới | Xong |
 | Trả lại để sửa → trao đổi → gửi bản sửa → lượt trình mới | Xong |
 | Hủy (người tạo; quản trị hủy thay có lý do); thu hồi chữ ký khi cấp còn mở | Xong |
@@ -97,6 +97,7 @@ frontend/src/
 | `quy-trinh/`, `quy-trinh/{id}/`, `quy-trinh/{id}/{kich-hoat,ngung,nhan-ban}/` | Quy trình mẫu |
 | `trinh-ky/` (GET `?hop=can_toi_ky\|toi_gui\|tat_ca&page=&page_size=`, POST multipart) | Danh sách (phân trang), tạo nháp |
 | `trinh-ky/{id}/` (GET, PATCH) | Chi tiết; sửa nháp; chuyển sang phiên bản mới hơn cùng mã nếu phiên bản gắn hiện tại đã ngừng |
+| `trinh-ky/{id}/chuyen-van-ban-di-du-thao/` (POST) | Tạo văn bản đi dự thảo kèm PDF đã ký từ hồ sơ đã hoàn tất duyệt |
 | `trinh-ky/{id}/lien-ket-van-ban-di/` (POST) | Người tạo liên kết hồ sơ đã hoàn tất duyệt với văn bản đi đã đăng ký |
 | `trinh-ky/{id}/{gui,huy,trinh-lai}/` | Gửi, hủy, trình lại |
 | `trinh-ky/{id}/{ky,tu-choi,thu-hoi,yeu-cau-sua}/` | Hành động người ký |
@@ -122,10 +123,13 @@ Thao tác đổi trạng thái bắt buộc header `Idempotency-Key`. Lỗi tr�
   phải số văn bản chính thức. Server kiểm nội dung PDF, dung lượng tối đa 20 MB, rồi sao chép vào kho Trình ký riêng và tính
   SHA-256. Hồ sơ trả `van_ban` (`so_hieu`, `trich_yeu`) theo đúng nguồn; sửa nháp nhập tay được đổi số hiệu/trích yếu
   (hồ sơ gắn văn bản đi: 400 `van_ban_da_gan`).
-- Sau khi hồ sơ nguồn dự thảo hoàn tất duyệt nội bộ và tệp hoàn tất tạo thành công, người tạo đăng ký tệp hoàn tất qua
-  phân hệ Văn bản đi rồi gọi `POST trinh-ky/{id}/lien-ket-van-ban-di/` với `van_ban_id`. API chỉ cho liên kết một lần,
-  kiểm người tạo, quyền xem văn bản đi, phạm vi không hạn chế, trạng thái hồ sơ và tệp hoàn tất; ghi nhật ký. Trình ký
-  không tự tạo bản ghi, cấp số văn bản hoặc chuyển tệp sang kho Văn bản đi. Sau liên kết, số hiệu và trích yếu lấy từ
+- Sau khi hồ sơ nguồn dự thảo hoàn tất duyệt nội bộ, người tạo hồ sơ, quản trị viên hoặc người có `add_vanbandi` gọi
+  `POST trinh-ky/{id}/chuyen-van-ban-di-du-thao/`: tạo bản ghi Văn bản đi `hien_thi = false` kèm PDF đã ký và liên kết với
+  hồ sơ. Danh sách Văn bản đi hiện nhãn "Dự thảo"; chỉ người tạo bản ghi, quản trị viên và người có `view_vanbandi` kèm
+  `add_vanbandi` hoặc `change_vanbandi` thấy. Ban hành bằng tay: sửa bản ghi (cần là người tạo bản ghi, quản trị viên hoặc
+  có `change_vanbandi`), kiểm tra số ký hiệu và ngày ban hành, tích "Hiển thị trên hệ thống" rồi lưu.
+- Cách còn lại: đăng ký tệp hoàn tất qua phân hệ Văn bản đi rồi người tạo hồ sơ gọi `POST trinh-ky/{id}/lien-ket-van-ban-di/` với `van_ban_id`. API chỉ cho liên kết một lần,
+  kiểm người tạo, quyền xem văn bản đi, phạm vi không hạn chế, trạng thái hồ sơ và tệp hoàn tất; ghi nhật ký. Sau liên kết, số hiệu và trích yếu lấy từ
   bản ghi Văn bản đi.
 - Bộ lọc ngày `tu_ngay`/`den_ngay` (YYYY-MM-DD) của danh sách hồ sơ, `tai-lieu/` và `thong-ke/`: ngày không có trong
   lịch (tháng 13, 30/02) hoặc `tu_ngay` > `den_ngay` trả 400 `tham_so_khong_hop_le`. Từ khóa `q` bỏ ký tự NUL, cắt

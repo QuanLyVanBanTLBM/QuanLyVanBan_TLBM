@@ -196,7 +196,8 @@ export const TwoFactorSecurityCard: React.FC = () => {
   };
 
   return (
-    <div className="bg-surface border border-border-subtle rounded-2xl p-6 shadow-xs space-y-4">
+    <>
+      <div className="bg-surface border border-border-subtle rounded-2xl p-6 shadow-xs space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-border-subtle">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-primary-subtle text-primary flex items-center justify-center text-sm">
@@ -287,11 +288,12 @@ export const TwoFactorSecurityCard: React.FC = () => {
           )}
         </div>
       </div>
+      </div>
 
       {/* Modal Wizard Thiết lập / Mã dự phòng / Tắt 2FA */}
       {modalMode !== 'none' && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
@@ -555,7 +557,7 @@ export const TwoFactorSecurityCard: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };
 
