@@ -449,7 +449,8 @@ class TrinhKySerializer(serializers.ModelSerializer):
                   "so_ban_chuyen", "chuyen_don_vi", "trang_thai", "han_chot", "ngay_gui", "ngay_hoan_thanh",
                   "ngay_tu_choi", "ly_do_tu_choi", "ngay_huy", "ly_do_huy", "ghi_chu", "ho_so_goc",
                   "phien_ban_van_ban", "ma_bam_tai_lieu", "create_by", "ten_nguoi_tao", "created_at", "update_at",
-                  "dang_cho", "tien_trinh", "trang_thai_luot", "qua_han", "qua_han_cap", "han_xu_ly_cap", "so_binh_luan"]
+                  "dang_cho", "tien_trinh", "trang_thai_luot", "qua_han", "qua_han_cap", "han_xu_ly_cap", "so_binh_luan",
+                  "xem_trao_doi"]
         read_only_fields = fields
 
     trang_thai_luot = serializers.SerializerMethodField()
@@ -457,12 +458,26 @@ class TrinhKySerializer(serializers.ModelSerializer):
     qua_han_cap = serializers.SerializerMethodField()
     han_xu_ly_cap = serializers.SerializerMethodField()
     so_binh_luan = serializers.SerializerMethodField()
+    xem_trao_doi = serializers.SerializerMethodField()
+
+    def get_xem_trao_doi(self, obj):
+        """Người dùng hiện tại xem được trao đổi nội bộ của hồ sơ, không chỉ nội dung văn bản."""
+        ids = self.context.get("ids_xem_trao_doi")
+        if ids is not None:
+            return obj.pk in ids
+        request = self.context.get("request")
+        if request is None:
+            return True
+        nho = self.context.setdefault("xem_trao_doi_da_tinh", {})
+        if obj.pk not in nho:
+            nho[obj.pk] = trinh_ky_service.trao_doi_xem_duoc(request.user).filter(pk=obj.pk).exists()
+        return nho[obj.pk]
 
     def get_so_binh_luan(self, obj):
         dem_map = self.context.get("so_binh_luan_map")
         if dem_map is not None:
             return dem_map.get(obj.pk, 0)
-        return obj.binh_luan_set.count()
+        return obj.binh_luan_set.count() if self.get_xem_trao_doi(obj) else 0
 
     def get_ten_don_vi(self, obj):
         if obj.don_vi_id and obj.don_vi:
@@ -560,6 +575,10 @@ class TaiLieuThamKhaoSerializer(serializers.ModelSerializer):
         return to_chuc.ten_hien_thi(obj.nguoi_tai_len)
 
 
+# Nhật ký có `chi_tiet` là ý kiến nội bộ của người xử lý (ghi chú khi ký, yêu cầu sửa, lý do thay người ký)
+NHAT_KY_CO_Y_KIEN = ("KY", "YEU_CAU_SUA", "THAY_NGUOI_KY")
+
+
 class TrinhKyChiTietSerializer(TrinhKySerializer):
     luot_trinh = serializers.SerializerMethodField()
     lich_su = serializers.SerializerMethodField()
@@ -600,11 +619,23 @@ class TrinhKyChiTietSerializer(TrinhKySerializer):
         request = context.get("request")
         if request is not None:
             context["nguoi_ky_thay_duoc"] = thay_nguoi_ky_service.ids_thay_duoc(obj, request.user)
-        return LuotTrinhSerializer(luot, many=True, context=context).data
+        ket_qua = LuotTrinhSerializer(luot, many=True, context=context).data
+        if not self.get_xem_trao_doi(obj):
+            for muc in ket_qua:
+                muc["yeu_cau_sua"], muc["ly_do"] = [], ""
+                for nguoi in (n for cap in muc["cap_ky"] for n in cap["nguoi_ky"]):
+                    if nguoi["chu_ky"]:
+                        nguoi["chu_ky"]["ghi_chu_ky"] = ""
+        return ket_qua
 
     def get_lich_su(self, obj):
-        return NhatKyTrinhKySerializer(SigningAuditLog.objects.filter(trinh_ky=obj).select_related("nguoi_thuc_hien")
-                                       .order_by("id"), many=True).data
+        ket_qua = NhatKyTrinhKySerializer(SigningAuditLog.objects.filter(trinh_ky=obj).select_related("nguoi_thuc_hien")
+                                          .order_by("id"), many=True).data
+        if not self.get_xem_trao_doi(obj):
+            for muc in ket_qua:
+                if muc["hanh_dong"] in NHAT_KY_CO_Y_KIEN:
+                    muc["chi_tiet"] = ""
+        return ket_qua
 
 
 # ── Hành động người ký (Phase 8, #80) ────────────────────────────────────────

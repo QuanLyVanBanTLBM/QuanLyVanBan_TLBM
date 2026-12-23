@@ -6,8 +6,9 @@ from django.contrib.auth import get_user_model
 from django.test import override_settings
 
 from signing.models import (
-    SigningAuditLog, SigningNotification, SigningReferenceFile, SigningRequest, SigningTransfer,
+    SigningAttempt, SigningAuditLog, SigningChangeThread, SigningComment, SigningCommentFile, SigningNotification, SigningReferenceFile, SigningRequest, SigningTransfer,
 )
+from signing.services import thong_bao
 from signing.services.trinh_ky import luot_hien_hanh
 
 from .helpers import cap_quyen, tao_don_vi
@@ -273,3 +274,53 @@ class ChuyenDonViTests(DonViBase):
         with tempfile.TemporaryDirectory() as goc, override_settings(DOCUMENT_STORAGE_ROOT=goc):
             r = self.goi(self.tao, self.v1, "chuyen-van-ban-di-du-thao", so_hieu="01/CV", trich_yeu="x")
         self.assertEqual(r.status_code, 201, r.data)
+
+    def test_receiver_sees_document_but_not_internal_discussion(self):
+        """Đơn vị nhận xem nội dung văn bản của đơn vị chuyển, không xem trao đổi, tệp, yêu cầu sửa, ghi chú ký, thông báo."""
+        bi_mat = "ý kiến nội bộ phòng A"
+        cap_quyen(self.nguoi_b, "view_all_trinhky")
+        bl = SigningComment.objects.create(trinh_ky_id=self.v1, nguoi_gui=self.tao, noi_dung=bi_mat)
+        tep = SigningCommentFile.objects.create(binh_luan=bl, ten_tep="noi-bo.pdf", vi_tri_luu_tep="x/noi-bo.pdf",
+                                                loai_noi_dung="application/pdf", kich_thuoc=1, ma_bam="0" * 64)
+        luot = luot_hien_hanh(SigningRequest.objects.get(pk=self.v1))
+        SigningChangeThread.objects.create(luot_trinh=luot, nguoi_yeu_cau=self.ky1, tieu_de=bi_mat, ly_do=bi_mat,
+                                           trang_thai="DA_GIAI_QUYET")
+        SigningAttempt.objects.filter(pk=luot.pk).update(ly_do=bi_mat)
+        SigningAuditLog.objects.create(trinh_ky_id=self.v1, luot_trinh=luot, nguoi_thuc_hien=self.ky1, hanh_dong="YEU_CAU_SUA",
+                                       loai_doi_tuong="signing_request", ma_doi_tuong=self.v1, chi_tiet=bi_mat)
+        self.chuyen_va_nhan(self.tao, self.v1, self.ban_b, self.nguoi_b)
+        thong_bao.binh_luan(bl, [self.nguoi_b, self.nguoi_a])
+        goc = f"{BASE}/{self.v1}/"
+
+        c = self.client_cua(self.nguoi_b)
+        xem = c.get(goc)
+        self.assertEqual((xem.status_code, xem.data["xem_trao_doi"], xem.data["so_binh_luan"]), (200, False, 0))
+        self.assertNotIn(bi_mat, str(xem.data))
+        self.assertEqual(c.get(f"{goc}tep/").status_code, 200)
+        self.assertEqual(c.get(f"{goc}binh-luan/").status_code, 403)
+        self.assertEqual(c.post(f"{goc}binh-luan/", {"noi_dung": "x"}).status_code, 403)
+        self.assertEqual(c.get(f"{goc}binh-luan/tep/{tep.pk}/").status_code, 403)
+        self.assertNotIn("ghi_chu_ky", str(c.get(f"{goc}bang-chung/").data["noi_dung_chuan_hoa"]))
+        dong = next(x for x in c.get(f"{BASE}/", {"hop": "tat_ca"}).data["results"] if x["id"] == self.v1)
+        self.assertEqual((dong["xem_trao_doi"], dong["so_binh_luan"]), (False, 0))
+        self.assertFalse(thong_bao.cua_toi(self.nguoi_b, loai="BINH_LUAN").exists())
+
+        c = self.client_cua(self.nguoi_a)
+        xem = c.get(goc)
+        self.assertEqual((xem.data["xem_trao_doi"], xem.data["so_binh_luan"]), (True, 1))
+        self.assertIn(bi_mat, str(xem.data))
+        self.assertEqual(len(c.get(f"{goc}binh-luan/").data), 1)
+        self.assertIn("ghi_chu_ky", str(c.get(f"{goc}bang-chung/").data["noi_dung_chuan_hoa"]))
+        self.assertTrue(thong_bao.cua_toi(self.nguoi_a, loai="BINH_LUAN").exists())
+
+    def test_sender_registry_clerk_does_not_see_completed_next_version(self):
+        van_thu = {ban: self.nguoi_dung(f"van_thu_{i}", ban, "view_all_trinhky")
+                   for i, ban in enumerate((self.ban_a, self.ban_b, self.ban_c))}
+        v2 = self.chuyen_va_nhan(self.tao, self.v1, self.ban_b, self.nguoi_b)["id"]
+        self.gui_ho_so(self.nguoi_b, v2)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.ky_xong(v2)
+        chuoi = {self.v1, v2}
+        self.assertEqual(self.chi_tiet(van_thu[self.ban_a], v2).status_code, 404)
+        self.assertEqual({b: self.ids(u) & chuoi for b, u in van_thu.items()},
+                         {self.ban_a: {self.v1}, self.ban_b: chuoi, self.ban_c: chuoi})

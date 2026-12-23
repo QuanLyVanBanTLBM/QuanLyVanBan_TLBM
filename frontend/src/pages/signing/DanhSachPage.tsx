@@ -156,21 +156,23 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5">
                     <TrangThaiHoSo hoSo={h} />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDangChat(h);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-secondary hover:border-primary hover:text-primary transition-colors cursor-pointer"
-                    >
-                      <i className="fa-regular fa-comments text-primary" aria-hidden="true" />
-                      <span>
-                        {h.so_binh_luan
-                          ? t('chatHoSo.moChatCoSo', { so: h.so_binh_luan })
-                          : t('chatHoSo.moChat')}
-                      </span>
-                    </button>
+                    {h.xem_trao_doi !== false && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDangChat(h);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-secondary hover:border-primary hover:text-primary transition-colors cursor-pointer"
+                      >
+                        <i className="fa-regular fa-comments text-primary" aria-hidden="true" />
+                        <span>
+                          {h.so_binh_luan
+                            ? t('chatHoSo.moChatCoSo', { so: h.so_binh_luan })
+                            : t('chatHoSo.moChat')}
+                        </span>
+                      </button>
+                    )}
                   </div>
                   <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1.5 text-xs text-secondary font-medium pt-2 mt-2 border-t border-border-subtle">
                     <dt>{t('danhSach.dangCho')}</dt>
@@ -227,21 +229,23 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                         <span className="truncate" title={h.ten_quy_trinh}>
                           {t('danhSach.maHoSo')} #{h.id} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
                         </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDangChat(h);
-                          }}
-                          className="shrink-0 inline-flex items-center gap-1 rounded-full border border-border-subtle bg-surface px-2 py-0.5 text-xs font-semibold text-secondary hover:border-primary hover:text-primary transition-colors cursor-pointer"
-                        >
-                          <i className="fa-regular fa-comments text-primary" aria-hidden="true" />
-                          <span>
-                            {h.so_binh_luan
-                              ? t('chatHoSo.moChatCoSo', { so: h.so_binh_luan })
-                              : t('chatHoSo.moChat')}
-                          </span>
-                        </button>
+                        {h.xem_trao_doi !== false && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDangChat(h);
+                            }}
+                            className="shrink-0 inline-flex items-center gap-1 rounded-full border border-border-subtle bg-surface px-2 py-0.5 text-xs font-semibold text-secondary hover:border-primary hover:text-primary transition-colors cursor-pointer"
+                          >
+                            <i className="fa-regular fa-comments text-primary" aria-hidden="true" />
+                            <span>
+                              {h.so_binh_luan
+                                ? t('chatHoSo.moChatCoSo', { so: h.so_binh_luan })
+                                : t('chatHoSo.moChat')}
+                            </span>
+                          </button>
+                        )}
                       </div>
                     </td>
                     <td className="px-2 py-2.5 text-center"><TrangThaiHoSo hoSo={h} /></td>
@@ -298,7 +302,7 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
           hoSo={dangXem}
           hop={hop}
           onDong={() => setDangXem(null)}
-          onMoChat={() => {
+          onMoChat={dangXem.xem_trao_doi === false ? undefined : () => {
             const h = dangXem;
             setDangXem(null);
             setDangChat(h);

@@ -19,6 +19,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core import mail
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
@@ -361,8 +362,12 @@ def gui_lai_email_ton():
 
 
 def cua_toi(nguoi, gioi_han=50, loai=""):
+    """Thông báo trong ứng dụng của `nguoi`; bỏ thông báo trao đổi của hồ sơ mà họ không còn xem được trao đổi."""
+    from .trinh_ky import trao_doi_xem_duoc  # trinh_ky nhập thong_bao
+
     return (SigningNotification.objects.filter(nguoi_nhan=nguoi, kenh=enums.KenhThongBao.IN_APP,
                                                **({"loai_thong_bao": loai} if loai else {}))
+            .exclude(Q(loai_thong_bao="BINH_LUAN") & ~Q(trinh_ky__in=trao_doi_xem_duoc(nguoi).values("pk")))
             .select_related("trinh_ky__quy_trinh", "trinh_ky__create_by", "nguoi_nhan", "buoc_ky__buoc_ky")
             .order_by("-created_at", "-pk")
             [:gioi_han])

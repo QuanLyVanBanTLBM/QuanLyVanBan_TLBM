@@ -81,9 +81,11 @@ thống kê; ngoài phạm vi trả 404.
 - **Đơn vị phòng ban**: người thuộc (chính hoặc kiêm nhiệm) đơn vị chính hoặc đơn vị phối hợp của hồ sơ, từ khi hồ sơ được
   gửi. Hồ sơ chưa gán đơn vị thì lấy đơn vị áp dụng của quy trình. Bản nháp chỉ người tạo xem.
 - **Chuyển đơn vị**: đơn vị nhận xem được bản của các đơn vị trước; đơn vị chuyển không xem được bản của đơn vị nhận.
+  Đơn vị nhận chỉ xem nội dung văn bản của bản trước, không xem trao đổi nội bộ (`trao_doi_xem_duoc`): tin nhắn, tệp và
+  thông báo trao đổi, yêu cầu sửa, ghi chú khi ký, lý do thay người ký. API trao đổi trả 403, hồ sơ có `xem_trao_doi: false`.
 - **Giám sát**: người có `view_signing_audit` xem mọi hồ sơ.
 - **Văn thư**: người có `view_all_trinhky` xem thêm hồ sơ đã ký xong của mọi đơn vị để chuyển sang văn bản đi; hồ sơ chưa
-  ký xong của đơn vị khác vẫn ngoài phạm vi.
+  ký xong của đơn vị khác vẫn ngoài phạm vi. Văn thư ở phía chuyển đi không xem được bản của đơn vị nhận dù đã ký xong.
 - Hồ sơ gắn văn bản hạn chế không mở theo đơn vị hay chuỗi chuyển nếu người dùng không xem được văn bản đó.
 
 Đơn vị phối hợp chỉ xem và trao đổi: `cancel_trinhky` chỉ hủy thay được khi là người ký, thuộc đơn vị chính hoặc có quyền
@@ -93,7 +95,7 @@ Hồ sơ đang có lượt chuyển đơn vị chưa thu hồi thì không chuy�
 (`ho_so_da_chuyen_don_vi`); văn bản đi tạo từ phiên bản của đơn vị nhận.
 
 Trao đổi mới trên hồ sơ (`BINH_LUAN`) báo cho người tạo, người ký đã được mở ở lượt hiện hành và người từng trao đổi, nếu còn
-xem được hồ sơ. Thông báo hiện ở tab Chờ Duyệt của chuông, không gửi email.
+xem được trao đổi. Thông báo hiện ở tab Chờ Duyệt của chuông, không gửi email.
 
 ## 3. Cấu trúc thư mục chính
 
