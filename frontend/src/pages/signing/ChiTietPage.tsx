@@ -340,7 +340,7 @@ function ChiTietHoSo({ id }: { id: number }) {
           </Card>
         )}
         {/* Trao đổi đặt dưới tiến trình ký: nhiều ý kiến không đẩy phần ký xuống dưới */}
-        <HoSoChatPanel hoSoId={hoSo.id} />
+        {hoSo.xem_trao_doi !== false && <HoSoChatPanel hoSoId={hoSo.id} />}
         {hoSo.luot_trinh.slice(1).map((l) => (
           <details key={l.id} className="rounded-xl border border-border-subtle bg-surface p-4">
             <summary className="cursor-pointer text-sm font-bold text-secondary">

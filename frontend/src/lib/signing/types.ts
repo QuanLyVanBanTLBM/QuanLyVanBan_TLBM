@@ -277,6 +277,8 @@ export interface HoSo {
   qua_han_cap?: boolean;
   han_xu_ly_cap?: string | null;
   so_binh_luan?: number;
+  /** false: chỉ xem được nội dung văn bản (hồ sơ của đơn vị chuyển đến), không xem được trao đổi nội bộ */
+  xem_trao_doi?: boolean;
 }
 
 export interface TepBinhLuan {

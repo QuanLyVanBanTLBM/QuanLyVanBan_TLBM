@@ -309,6 +309,34 @@ def _thuoc_don_vi(ids_don_vi):
     )
 
 
+def _goc_chuoi():
+    return Coalesce("chuoi_goc_id", "pk")
+
+
+def _da_gui(nguoi):
+    """Hồ sơ đã gửi và không gắn văn bản hạn chế mà `nguoi` không xem được."""
+    return ~Q(trang_thai=enums.TrangThaiYeuCau.NHAP) & (
+        Q(van_ban_id__isnull=True) | ~Q(van_ban_id__in=ma_van_ban_han_che_khong_xem_duoc(nguoi)))
+
+
+def _truc_tiep(nguoi, ids_don_vi):
+    """`nguoi` thuộc quy trình (người tạo, người ký) hoặc đơn vị phòng ban của chính hồ sơ."""
+    trong_quy_trinh = Q(create_by=nguoi) | Q(pk__in=SigningRequestStepSigner.objects.filter(
+        nguoi_ky=nguoi).values("buoc_ky__luot_trinh__trinh_ky_id"))
+    return trong_quy_trinh | (_da_gui(nguoi) & _thuoc_don_vi(ids_don_vi))
+
+
+def _ben_nhan(truc_tiep, ids_don_vi):
+    """`nguoi` ở phía nhận của chuỗi chuyển đơn vị: xem trực tiếp được một phiên bản sau, hoặc thuộc đơn vị đang được
+    chuyển đến. Dùng trên queryset đã gắn `goc` (`_goc_chuoi`)."""
+    ban_sau = SigningRequest.objects.filter(truc_tiep, chuyen_tu__isnull=False).alias(goc=_goc_chuoi()).filter(
+        goc=OuterRef("goc"), so_ban_chuyen__gt=OuterRef("so_ban_chuyen"))
+    chuyen_den = SigningTransfer.objects.filter(don_vi_nhan_id__in=ids_don_vi, thu_hoi_luc__isnull=True).alias(
+        goc=Coalesce("trinh_ky__chuoi_goc_id", "trinh_ky_id")).filter(
+        goc=OuterRef("goc"), trinh_ky__so_ban_chuyen__gte=OuterRef("so_ban_chuyen"))
+    return Exists(ban_sau) | Exists(chuyen_den)
+
+
 def trinh_ky_xem_duoc(nguoi):
     """
     Phạm vi xem hồ sơ (#901): chỉ người thuộc đơn vị phòng ban hoặc quy trình của hồ sơ.
@@ -319,29 +347,36 @@ def trinh_ky_xem_duoc(nguoi):
       trước. Không có chiều ngược lại: đơn vị chuyển đi không xem được phiên bản của đơn vị nhận.
     - Ngoại lệ giám sát: người có quyền xem nhật ký trình ký (`view_signing_audit`: quản trị, Ban Giám đốc, kiểm toán).
     - Văn thư (`view_all_trinhky`): thêm mọi hồ sơ đã ký xong, để chuyển sang văn bản đi; hồ sơ chưa ký xong của đơn vị
-      khác vẫn không xem được.
+      khác vẫn không xem được. Văn thư ở phía chuyển đi (xem trực tiếp được phiên bản trước) không xem được phiên bản của
+      đơn vị nhận dù đã ký xong.
     Hồ sơ gắn văn bản hạn chế không mở theo đơn vị, chuỗi hay `view_all_trinhky`.
     """
     queryset = SigningRequest.objects.select_related("quy_trinh", "create_by", "don_vi")
     if co_quyen(nguoi, XEM_NHAT_KY):
         return queryset
-    trong_quy_trinh = Q(create_by=nguoi) | Q(pk__in=SigningRequestStepSigner.objects.filter(
-        nguoi_ky=nguoi).values("buoc_ky__luot_trinh__trinh_ky_id"))
-    da_gui = ~Q(trang_thai=enums.TrangThaiYeuCau.NHAP) & (
-        Q(van_ban_id__isnull=True) | ~Q(van_ban_id__in=ma_van_ban_han_che_khong_xem_duoc(nguoi)))
+    da_gui = _da_gui(nguoi)
     ids_don_vi = to_chuc.ids_don_vi_cua(nguoi)
-    truc_tiep = trong_quy_trinh | (da_gui & _thuoc_don_vi(ids_don_vi))
-
-    goc = Coalesce("chuoi_goc_id", "pk")
-    ban_sau = SigningRequest.objects.filter(truc_tiep, chuyen_tu__isnull=False).alias(goc=goc).filter(
-        goc=OuterRef("goc"), so_ban_chuyen__gt=OuterRef("so_ban_chuyen"))
-    chuyen_den = SigningTransfer.objects.filter(don_vi_nhan_id__in=ids_don_vi, thu_hoi_luc__isnull=True).alias(
-        goc=Coalesce("trinh_ky__chuoi_goc_id", "trinh_ky_id")).filter(
-        goc=OuterRef("goc"), trinh_ky__so_ban_chuyen__gte=OuterRef("so_ban_chuyen"))
-    dieu_kien = truc_tiep | (da_gui & (Exists(ban_sau) | Exists(chuyen_den)))
+    truc_tiep = _truc_tiep(nguoi, ids_don_vi)
+    dieu_kien = truc_tiep | (da_gui & _ben_nhan(truc_tiep, ids_don_vi))
     if co_quyen(nguoi, XEM_TAT_CA):
-        dieu_kien |= da_gui & Q(trang_thai=enums.TrangThaiYeuCau.HOAN_THANH)
-    return queryset.alias(goc=goc).filter(dieu_kien)
+        ban_truoc = SigningRequest.objects.filter(truc_tiep).alias(goc=_goc_chuoi()).filter(
+            goc=OuterRef("goc"), so_ban_chuyen__lt=OuterRef("so_ban_chuyen"))
+        dieu_kien |= da_gui & Q(trang_thai=enums.TrangThaiYeuCau.HOAN_THANH) & ~Exists(ban_truoc)
+    return queryset.alias(goc=_goc_chuoi()).filter(dieu_kien)
+
+
+def trao_doi_xem_duoc(nguoi):
+    """
+    Hồ sơ mà `nguoi` xem được cả trao đổi nội bộ: tin nhắn và tệp trao đổi, yêu cầu sửa, ghi chú khi ký. Như
+    `trinh_ky_xem_duoc`, trừ phiên bản của đơn vị trước với người chỉ ở phía nhận chuyển đơn vị: họ chỉ xem nội dung
+    văn bản. Người thuộc chính phiên bản đó (kiêm nhiệm, người ký) hoặc có quyền giám sát vẫn xem được.
+    """
+    queryset = trinh_ky_xem_duoc(nguoi)
+    if co_quyen(nguoi, XEM_NHAT_KY):
+        return queryset
+    ids_don_vi = to_chuc.ids_don_vi_cua(nguoi)
+    truc_tiep = _truc_tiep(nguoi, ids_don_vi)
+    return queryset.filter(truc_tiep | ~_ben_nhan(truc_tiep, ids_don_vi))
 
 
 def dang_cho_toi_ky(nguoi):

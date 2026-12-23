@@ -245,6 +245,15 @@ def _ho_so_xem_duoc(request, pk):
     return get_object_or_404(trinh_ky_service.trinh_ky_xem_duoc(request.user), pk=pk)
 
 
+def _ho_so_xem_trao_doi(request, pk):
+    """Hồ sơ người dùng xem được cả trao đổi nội bộ; chỉ xem được nội dung văn bản thì trả 403."""
+    ho_so = _ho_so_xem_duoc(request, pk)
+    if not trinh_ky_service.trao_doi_xem_duoc(request.user).filter(pk=ho_so.pk).exists():
+        raise SigningError(code="khong_co_quyen", detail="Trao đổi nội bộ chỉ dành cho đơn vị và người xử lý hồ sơ.",
+                           status_code=status.HTTP_403_FORBIDDEN)
+    return ho_so
+
+
 # Bộ lọc trạng thái của danh sách (#275 mục 5): bốn nhóm loại trừ nhau. Hồ sơ nháp, không đồng ý, đã hủy không có
 # thẻ riêng, vẫn hiện ở "Tất cả".
 NHANH = ("cho_ky", "qua_han", "hoan_thanh", "tra_lai")
@@ -392,14 +401,16 @@ class TrinhKyListCreateView(SigningAPIView):
         )
         trang = TrangHoSo()
         ho_so = trang.paginate_queryset(queryset, request, view=self)
+        xem_trao_doi = set(trinh_ky_service.trao_doi_xem_duoc(request.user).filter(
+            pk__in=[h.pk for h in ho_so]).values_list("pk", flat=True)) if ho_so else set()
         dem_map = dict(
-            SigningComment.objects.filter(trinh_ky_id__in=[h.pk for h in ho_so])
+            SigningComment.objects.filter(trinh_ky_id__in=xem_trao_doi)
             .values("trinh_ky_id")
             .annotate(c=Count("id"))
             .values_list("trinh_ky_id", "c")
         ) if ho_so else {}
         return trang.get_paginated_response(
-            TrinhKySerializer(ho_so, many=True, context={"so_binh_luan_map": dem_map}).data
+            TrinhKySerializer(ho_so, many=True, context={"so_binh_luan_map": dem_map, "ids_xem_trao_doi": xem_trao_doi}).data
         )
 
     def post(self, request):
@@ -491,7 +502,7 @@ class BinhLuanHoSoView(SigningAPIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get(self, request, pk):
-        ho_so = _ho_so_xem_duoc(request, pk)
+        ho_so = _ho_so_xem_trao_doi(request, pk)
         User = get_user_model()
         lien_quan = [f"nguoi_gui__{f}" for f in ("chuc_vu",) if any(x.name == f for x in User._meta.get_fields())]
         ds = (SigningComment.objects.filter(trinh_ky=ho_so).select_related("nguoi_gui", *lien_quan)
@@ -499,7 +510,7 @@ class BinhLuanHoSoView(SigningAPIView):
         return Response(BinhLuanHoSoSerializer(ds, many=True).data)
 
     def post(self, request, pk):
-        ho_so = _ho_so_xem_duoc(request, pk)
+        ho_so = _ho_so_xem_trao_doi(request, pk)
         data = BinhLuanInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         bl = binh_luan_service.gui_binh_luan(
@@ -527,10 +538,10 @@ def _tra_tep_dinh_kem(ban_ghi):
 
 
 class TepBinhLuanView(SigningAPIView):
-    """GET /trinh-ky/<pk>/binh-luan/tep/<tep_id>/: tải tệp đính kèm trong trao đổi (người xem được hồ sơ)."""
+    """GET /trinh-ky/<pk>/binh-luan/tep/<tep_id>/: tải tệp đính kèm trong trao đổi (người xem được trao đổi)."""
 
     def get(self, request, pk, tep_id):
-        ho_so = _ho_so_xem_duoc(request, pk)
+        ho_so = _ho_so_xem_trao_doi(request, pk)
         return _tra_tep_dinh_kem(get_object_or_404(SigningCommentFile, binh_luan__trinh_ky=ho_so, pk=tep_id))
 
 
@@ -787,10 +798,13 @@ class BangChungView(SigningAPIView):
         manifest = bang_chung_service.bang_chung_cua(trinh_ky_service.luot_hien_hanh(ho_so))
         if manifest is None:
             raise ConflictError(code="chua_co_bang_chung", detail="Hồ sơ chưa hoàn tất duyệt, chưa có bằng chứng.")
+        noi_dung = manifest.noi_dung_chuan_hoa
+        if not trinh_ky_service.trao_doi_xem_duoc(request.user).filter(pk=ho_so.pk).exists():
+            noi_dung = bang_chung_service.bo_ghi_chu_ky(noi_dung)
         return Response({
             "luot_trinh": manifest.luot_trinh_id, "phien_ban_bang_chung": manifest.phien_ban_bang_chung,
             "ma_bam_bang_chung": manifest.ma_bam_bang_chung, "thoi_diem_chot": manifest.thoi_diem_chot,
-            "noi_dung_chuan_hoa": manifest.noi_dung_chuan_hoa, "xac_minh": bang_chung_service.xac_minh(manifest),
+            "noi_dung_chuan_hoa": noi_dung, "xac_minh": bang_chung_service.xac_minh(manifest),
         })
 
 

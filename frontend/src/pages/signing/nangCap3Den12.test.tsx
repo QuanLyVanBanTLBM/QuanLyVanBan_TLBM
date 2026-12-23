@@ -352,6 +352,32 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
     ],
   };
 
+  it('người chỉ xem nội dung văn bản không thấy trao đổi ở chi tiết và danh sách', async () => {
+    const chiXem: HoSoChiTiet = { ...hoSoMau, xem_trao_doi: false };
+    api.chiTiet.mockResolvedValue(chiXem);
+    for (const taiTep of [api.tepGoc, api.tepCuaLuot, api.tepDaKy, api.tepHoanTat, api.anhChuKy]) {
+      taiTep.mockResolvedValue(new Blob(['x']));
+    }
+    api.timVanBanDi.mockResolvedValue([]);
+    api.danhSach.mockResolvedValue({ count: 1, next: null, previous: null, results: [chiXem] });
+    api.thongKe.mockResolvedValue({ tat_ca: 1, cho_ky: 0, qua_han: 0, hoan_thanh: 1, tra_lai: 0 });
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/approvals/50']}>
+        <SigningContext.Provider value={{ toi: QUAN_TRI, taiLaiToi: () => undefined }}>
+          <Routes><Route path="/approvals/:id" element={<ChiTietPage />} /></Routes>
+        </SigningContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Trình gấp')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Nội dung ý kiến')).not.toBeInTheDocument();
+    expect(api.binhLuan).not.toHaveBeenCalled();
+    unmount();
+
+    boc(<DanhSachPage hop="tat_ca" />);
+    expect((await screen.findAllByText(/Hồ sơ #50/)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Trao đổi/ })).not.toBeInTheDocument();
+  });
+
   it('chat hồ sơ mở được từ cả trang chi tiết và danh sách với cùng một nội dung API', async () => {
     const tinBanDau = [
       {
