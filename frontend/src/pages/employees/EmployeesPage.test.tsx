@@ -135,6 +135,14 @@ describe('EmployeesPage Component (Issue #24)', () => {
           { id: 3, name: 'Trưởng phòng', display_order: 3, is_public: true, note: '' },
         ];
       }
+      if (endpoint.includes('/accounts/new-staff/greetings/')) {
+        return {
+          results: [
+            { key: '1', label: 'Ngôi nhà chung', title: 'Chào mừng đồng nghiệp mới', text: 'Ngôi nhà chung mang tên Bảo Long' },
+            { key: '2', label: 'Người đồng nghiệp tài giỏi', title: 'Chào đón nhân tài mới', text: 'Một người đồng nghiệp tài giỏi' },
+          ],
+        };
+      }
       if (endpoint.includes('/accounts/groups/')) {
         return [
           { id: 1, name: 'Lãnh đạo đơn vị' },
@@ -628,6 +636,7 @@ describe('EmployeesPage Component (Issue #24)', () => {
     expect(screen.getByRole('textbox', { name: 'Email nhận thư giới thiệu' })).toBeDisabled();
     expect(container.querySelector('#new_staff_photo')).toBeDisabled();
     expect(container.querySelector('#new_staff_salutation')).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Mẫu lời chào' })).toBeDisabled();
     submit();
 
     await waitFor(() => expect(mockedApiClient.post).toHaveBeenCalledTimes(1));
@@ -655,6 +664,28 @@ describe('EmployeesPage Component (Issue #24)', () => {
     expect(form.get('recipients')).toBe('tsc@baolong.vn; phapche@baolong.vn');
     expect(form.get('salutation')).toBe('ONG');
     expect((form.get('photo') as File).name).toBe('an.png');
+  });
+
+  it('lets the sender read and pick a greeting, and keeps the choice when sending again', async () => {
+    mockedApiClient.post
+      .mockResolvedValueOnce({ id: 9 })
+      .mockRejectedValueOnce(new apiClientModule.ApiError(502, { detail: 'employees.messages.newStaffSendFailed' }))
+      .mockResolvedValueOnce({ recipients: 2 });
+    const { container, submit } = await openFilledCreateForm();
+    fillIntro(container);
+
+    await screen.findByRole('option', { name: '1. Ngôi nhà chung' });
+    const greeting = screen.getByRole('combobox', { name: 'Mẫu lời chào' });
+    expect(greeting).toHaveValue('1');
+    expect(greeting).toHaveAccessibleDescription(/Chào mừng đồng nghiệp mới\s*Ngôi nhà chung mang tên Bảo Long/);
+    fireEvent.change(greeting, { target: { value: '2' } });
+    expect(greeting).toHaveAccessibleDescription(/Chào đón nhân tài mới\s*Một người đồng nghiệp tài giỏi/);
+    submit();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Gửi lại' }));
+    await waitFor(() => expect(mockedApiClient.post).toHaveBeenCalledTimes(3));
+    const forms = mockedApiClient.post.mock.calls.slice(1).map((call) => call[1] as unknown as FormData);
+    expect(forms.map((form) => form.get('greeting'))).toEqual(['2', '2']);
   });
 
   it('keeps the form open when delivery fails and sends again without creating twice', async () => {

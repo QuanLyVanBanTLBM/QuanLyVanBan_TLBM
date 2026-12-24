@@ -10,7 +10,18 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from .models import Employee, NewStaffAnnouncement
-from .new_staff import NewStaffError, load_card, load_photo, parse_recipients, render_photo, send_announcement
+from .new_staff import (
+    DEFAULT_GREETING,
+    GREETINGS,
+    NewStaffError,
+    list_greetings,
+    load_card,
+    load_photo,
+    parse_recipients,
+    render_photo,
+    save_card_photo,
+    send_announcement,
+)
 
 NOTIFICATION_DAYS = 7
 NOTIFICATION_LIMIT = 50
@@ -30,6 +41,9 @@ def announce_employee(employee, data, files, actor):
         salutation = str(data.get("salutation", "")).strip().upper()
         if salutation not in NewStaffAnnouncement.Salutation.values:
             raise NewStaffError("employees.messages.newStaffSalutationRequired")
+        greeting = str(data.get("greeting") or DEFAULT_GREETING).strip()
+        if greeting not in GREETINGS:
+            raise NewStaffError("employees.messages.newStaffGreetingInvalid")
         if employee.trang_thai != Employee.Status.LAM_VIEC or not employee.is_active:
             raise NewStaffError("employees.messages.newStaffNotWorking")
         photo = render_photo(load_photo(files.get("photo")))
@@ -48,7 +62,7 @@ def announce_employee(employee, data, files, actor):
 
         record.email_nhan = "; ".join(recipients)
         record.danh_xung = salutation
-        sent = send_announcement(recipients, employee, salutation, photo)
+        sent = send_announcement(recipients, employee, salutation, photo, greeting)
         record.trang_thai = (
             NewStaffAnnouncement.Status.DA_GUI if sent else NewStaffAnnouncement.Status.LOI
         )
@@ -57,6 +71,7 @@ def announce_employee(employee, data, files, actor):
 
     if not sent:
         return _error("employees.messages.newStaffSendFailed", status.HTTP_502_BAD_GATEWAY)
+    save_card_photo(employee.pk, photo)
     return Response({"detail": "employees.messages.newStaffSent", "recipients": len(recipients)})
 
 
@@ -86,6 +101,13 @@ def new_staff_view(request):
             for record in records
         ]
     })
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def new_staff_greetings_view(request):
+    """Các mẫu lời chào của thư giới thiệu để người gửi chọn."""
+    return Response({"results": list_greetings()})
 
 
 @api_view(["POST"])

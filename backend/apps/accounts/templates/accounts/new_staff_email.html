@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="x-apple-disable-message-reformatting">
-  <title>Chào mừng nhân sự mới</title>
+  <title>{{ title }}</title>
   {# Kích thước trong style nội tuyến dùng pt: Outlook trên màn hình phóng to (125% trở lên) co px của bảng và chữ nhưng giữ nguyên ảnh. #}
   <style>
     @media (max-width: 480px) {
@@ -34,7 +34,7 @@
                 </tr>
                 <tr>
                   <td class="side" valign="top" bgcolor="{{ email_theme.header }}" style="width:303pt;box-sizing:border-box;height:78pt;padding:0 12pt 13.5pt 24pt;background-color:{{ email_theme.header }};">
-                    <div class="title" style="font-family:'Times New Roman',Times,serif;font-size:20.25pt;font-weight:bold;line-height:1.2;color:#ffffff;">Chào mừng nhân sự mới</div>
+                    <div class="title" style="font-family:'Times New Roman',Times,serif;font-size:20.25pt;font-weight:bold;line-height:1.2;color:#ffffff;">{{ title }}</div>
                     <div class="name" style="padding-top:6pt;font-family:'Times New Roman',Times,serif;font-size:18pt;font-style:italic;line-height:1.25;color:{{ email_theme.accent }};">{{ display_name }}</div>
                   </td>
                   {# Ô ảnh trải 3 hàng. Màn rộng: ảnh sát đáy, phần hở phía trên cùng màu tiêu đề. Điện thoại: ảnh sát đỉnh, phần hở phía dưới màu trắng. Outlook áp lề dưới cho cả hàng nên hàng này không đặt lề dưới. #}

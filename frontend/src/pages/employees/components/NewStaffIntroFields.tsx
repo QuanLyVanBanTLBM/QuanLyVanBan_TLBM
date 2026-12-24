@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from '@i18n/translate';
 import { Unit } from '@app-types/organization';
-import { NewStaffIntro, Salutation, splitRecipients, toggleRecipient } from '../newStaffIntro';
+import { apiClient } from '@lib/apiClient';
+import { NewStaffGreeting, NewStaffIntro, Salutation, splitRecipients, toggleRecipient } from '../newStaffIntro';
 
 interface IntroProps {
   value: NewStaffIntro;
@@ -9,7 +10,7 @@ interface IntroProps {
   disabled: boolean;
 }
 
-/** Ảnh chân dung và danh xưng dùng trong thư giới thiệu. */
+/** Ảnh chân dung, danh xưng và mẫu lời chào dùng trong thư giới thiệu. */
 export const NewStaffPhotoFields: React.FC<IntroProps> = ({ value, onChange, disabled }) => {
   const { t } = useTranslation();
   const preview = useMemo(
@@ -22,6 +23,22 @@ export const NewStaffPhotoFields: React.FC<IntroProps> = ({ value, onChange, dis
     },
     [preview],
   );
+
+  const [greetings, setGreetings] = useState<NewStaffGreeting[]>([]);
+  useEffect(() => {
+    if (disabled || greetings.length > 0) return undefined;
+    let isActive = true;
+    apiClient<{ results?: NewStaffGreeting[] }>('/api/accounts/new-staff/greetings/')
+      .then((data) => {
+        if (isActive) setGreetings(data?.results ?? []);
+      })
+      // Không tải được danh sách thì vẫn gửi được: máy chủ dùng mẫu đầu tiên.
+      .catch(() => undefined);
+    return () => {
+      isActive = false;
+    };
+  }, [disabled, greetings.length]);
+  const selectedGreeting = greetings.find((item) => item.key === value.greeting) ?? greetings[0];
 
   return (
     <div
@@ -63,6 +80,30 @@ export const NewStaffPhotoFields: React.FC<IntroProps> = ({ value, onChange, dis
           <option value="ONG">{t('employees.newStaff.mr')}</option>
           <option value="BA">{t('employees.newStaff.mrs')}</option>
         </select>
+      </div>
+      <div className="basis-full min-w-0">
+        <label htmlFor="new_staff_greeting" className="block text-xs font-semibold text-secondary mb-1">
+          {t('employees.newStaff.greeting')}
+        </label>
+        <select
+          id="new_staff_greeting"
+          value={selectedGreeting?.key ?? ''}
+          disabled={disabled || greetings.length === 0}
+          aria-describedby="new_staff_greeting_text"
+          onChange={(event) => onChange({ ...value, greeting: event.target.value })}
+          className="w-full px-3 py-2 text-sm bg-surface border border-border rounded-lg text-main disabled:cursor-not-allowed"
+        >
+          {greetings.length === 0 && <option value="">{t('employees.newStaff.greetingDefault')}</option>}
+          {greetings.map((item) => (
+            <option key={item.key} value={item.key}>
+              {item.key}. {item.label}
+            </option>
+          ))}
+        </select>
+        <p id="new_staff_greeting_text" className="mt-1 text-xs text-muted">
+          {selectedGreeting && <strong className="block text-secondary">{selectedGreeting.title}</strong>}
+          {selectedGreeting?.text}
+        </p>
       </div>
     </div>
   );

@@ -67,6 +67,12 @@
       if (typeof value === 'string') field.textContent = value;
     }
 
+    const photo = document.querySelector('[data-card-photo]');
+    if (photo && typeof card.photo === 'string' && card.photo.startsWith('data:image/jpeg;base64,')) {
+      photo.src = card.photo;
+      photo.hidden = false;
+    }
+
     for (const optional of document.querySelectorAll('[data-card-optional]')) {
       const value = card[optional.dataset.cardOptional];
       const isEmpty = typeof value !== 'string' || !value.trim();

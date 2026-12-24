@@ -76,7 +76,7 @@ describe('public birthday card layouts', () => {
   it('shows the welcome card through its own API and announcement', async () => {
     const html = readFileSync(resolve(cardDirectory, 'new-staff.html'), 'utf8');
     expect(html).toContain('data-birthday-card="02"');
-    expect(html).not.toMatch(/sinh nhật/i);
+    expect(html).not.toMatch(/sinh nhật|Ông\/Bà|Trân trọng/i);
 
     const page = new DOMParser().parseFromString(html, 'text/html');
     const script = page.querySelector<HTMLScriptElement>('script[src^="/birthday-cards/personalize.js"]')!;
@@ -84,7 +84,12 @@ describe('public birthday card layouts', () => {
     window.history.replaceState(null, '', '/birthday-cards/new-staff.html#token=test-token');
     const request = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ card: { display_name: 'Bà Đỗ Minh Hoa', job_title: '' } }),
+      json: async () => ({
+        card: {
+          display_name: 'Bà Đỗ Minh Hoa', job_title: '', title: 'Chào đón nhân tài mới',
+          photo: 'data:image/jpeg;base64,AAAA',
+        },
+      }),
     });
     vi.stubGlobal('fetch', request);
     vi.stubGlobal('confetti', vi.fn());
@@ -98,8 +103,13 @@ describe('public birthday card layouts', () => {
 
     expect(request).toHaveBeenCalledWith('/api/accounts/new-staff/card/', expect.anything());
     await waitFor(() => expect(document.querySelector('.plaque-name')).toHaveTextContent('Bà Đỗ Minh Hoa'));
+    expect(document.querySelector('h1')).toHaveTextContent('Chào đón nhân tài mới');
+    expect(document.querySelector('#celebrateBtn')).toHaveTextContent('Chào đón nhân tài mới');
+    const portrait = document.querySelector<HTMLImageElement>('[data-card-photo]')!;
+    expect(portrait.hidden).toBe(false);
+    expect(portrait.getAttribute('src')).toBe('data:image/jpeg;base64,AAAA');
     document.querySelector<HTMLButtonElement>('#celebrateBtn')?.click();
-    expect(document.querySelector('[role="status"]')).toHaveTextContent('Chào mừng nhân sự mới');
+    expect(document.querySelector('[role="status"]')).toHaveTextContent('Chào mừng bạn');
     window.dispatchEvent(new Event('pagehide'));
   });
 

@@ -1,11 +1,15 @@
 """
 Giới thiệu nhân sự mới (#872): gửi thư chào mừng kèm ảnh chân dung tới các hộp thư nhóm.
 
-Thư dùng cùng khung với thư chúc mừng sinh nhật. Ảnh chân dung chỉ xử lý trong bộ nhớ, không lưu trên máy chủ.
+Thư dùng cùng khung với thư chúc mừng sinh nhật. Ảnh gốc không lưu; bản thu nhỏ giữ trong thư mục riêng tư
+30 ngày để hiện trên thiệp 3D.
 """
+import base64
 import io
 import logging
+import time
 from email.utils import make_msgid
+from pathlib import Path
 
 from django.conf import settings
 from django.core import signing
@@ -37,7 +41,52 @@ CARD_PAGE = "new-staff"
 CARD_TOKEN_SALT = "accounts.new-staff-card"
 CARD_TOKEN_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
 CONSOLE_BACKEND = "django.core.mail.backends.console.EmailBackend"
-SALUTATION_LABELS = {"ONG": "Ông", "BA": "Bà"}
+# Mã lưu trong bảng là ONG/BA theo DDL; trong thư và thiệp dùng cách gọi thân mật.
+SALUTATION_LABELS = {"ONG": "anh", "BA": "chị"}
+
+# Mẫu lời chào để người gửi chọn: (tên mẫu, tiêu đề thư và thiệp, câu chào).
+# Trường thay thế: {name} (kèm danh xưng), {title} (danh xưng), {position}, {department}.
+GREETINGS = {
+    "1": (
+        "Ngôi nhà chung",
+        "Chào mừng đồng nghiệp mới",
+        "Chào đón {name} đến với ngôi nhà chung mang tên Bảo Long. Từ nay {title} là {position} tại {department}. "
+        "Chúc {title} nhiều niềm vui trong công việc.",
+    ),
+    "2": (
+        "Đồng nghiệp tài giỏi",
+        "Chào đón nhân sự mới",
+        "Bảo Long vừa có thêm một đồng nghiệp tài giỏi: {name}, {position} tại {department}. "
+        "Rất mong được làm việc cùng {title}.",
+    ),
+    "3": (
+        "Thêm một thành viên",
+        "Chào mừng thành viên mới",
+        "Đội ngũ Bảo Long vừa có thêm {name}, {position} tại {department}. Rất vui vì có {title} trong đội.",
+    ),
+    "4": (
+        "Bạn đồng hành",
+        "Chào bạn đồng hành mới",
+        "Bảo Long có thêm một người bạn đồng hành: {name}, {position} tại {department}. "
+        "Chúc {title} luôn tự tin và gắn bó lâu dài.",
+    ),
+    "5": (
+        "Gia đình Bảo Long",
+        "Gia đình có thành viên mới",
+        "Gia đình Bảo Long vừa đón {name}, {position} tại {department}. Mong {title} sớm thấy thân quen như ở nhà.",
+    ),
+    "6": (
+        "Khởi đầu mới",
+        "Chào mừng gương mặt mới",
+        "Chào mừng {name} đến với vị trí {position} tại {department}. Chúc {title} khởi đầu thuận lợi.",
+    ),
+    "7": (
+        "Sẵn sàng hỗ trợ",
+        "Xin chào đồng nghiệp mới",
+        "Xin chào {name}, {position} tại {department}. Cần gì {title} cứ hỏi, mọi người luôn sẵn sàng hỗ trợ.",
+    ),
+}
+DEFAULT_GREETING = "1"
 
 
 class NewStaffError(Exception):
@@ -101,18 +150,53 @@ def render_photo(photo):
     return output.getvalue()
 
 
+def _card_photo_dir():
+    # nginx chặn /media/; ảnh chỉ đọc được qua token ký của thiệp.
+    return Path(settings.MEDIA_ROOT) / ".private" / "new-staff"
+
+
+def save_card_photo(employee_id, photo):
+    """Giữ ảnh thu nhỏ cho thiệp và xóa ảnh đã quá hạn. Lỗi đĩa chỉ làm thiệp thiếu ảnh, không ảnh hưởng thư đã gửi."""
+    try:
+        directory = _card_photo_dir()
+        directory.mkdir(parents=True, exist_ok=True)
+        expired_before = time.time() - CARD_TOKEN_MAX_AGE_SECONDS
+        for path in directory.glob("*.jpg"):
+            if path.stat().st_mtime < expired_before:
+                path.unlink(missing_ok=True)
+        path = directory / f"{employee_id}.jpg"
+        path.write_bytes(photo)
+        # User deploy phải đọc được để sao lưu media trước mỗi lần deploy, giống file import CBNV.
+        path.chmod(0o644)
+        directory.chmod(0o755)
+    except OSError:
+        logger.exception("Không lưu được ảnh cho thiệp chào mừng.")
+
+
+def _card_photo_data_uri(employee_id):
+    try:
+        content = (_card_photo_dir() / f"{employee_id}.jpg").read_bytes()
+    except OSError:
+        return ""
+    return "data:image/jpeg;base64," + base64.b64encode(content).decode("ascii")
+
+
 def load_card(token):
     """Kiểm token 30 ngày rồi lấy từ DB dữ liệu tối thiểu của thiệp chào mừng."""
     payload = signing.loads(token, salt=CARD_TOKEN_SALT, max_age=CARD_TOKEN_MAX_AGE_SECONDS)
+    if not isinstance(payload, dict) or payload.get("greeting") not in GREETINGS:
+        raise signing.BadSignature("Invalid new staff card payload")
     record = (
         NewStaffAnnouncement.objects.select_related("employee__chuc_vu", "employee__don_vi")
-        .filter(employee_id=payload, employee__is_active=True, employee__trang_thai=Employee.Status.LAM_VIEC)
+        .filter(employee_id=payload.get("employee_id"), employee__is_active=True, employee__trang_thai=Employee.Status.LAM_VIEC)
         .first()
     )
     if record is None:
         raise signing.BadSignature("New staff card recipient is no longer available")
-    context = build_context(record.employee, record.danh_xung)
+    context = build_context(record.employee, record.danh_xung, payload["greeting"])
     return {
+        "title": context["title"],
+        "photo": _card_photo_data_uri(record.employee_id),
         "display_name": context["display_name"],
         "salutation": SALUTATION_LABELS[record.danh_xung],
         "position": context["position"],
@@ -123,35 +207,41 @@ def load_card(token):
     }
 
 
-def build_context(employee, salutation):
+def build_context(employee, salutation, greeting=DEFAULT_GREETING):
     """Dữ liệu dùng chung cho bản HTML, bản chữ của thư và thiệp."""
     title = SALUTATION_LABELS[salutation]
-    display_name = f"{title} {employee.ho_ten}"
+    _, heading, text = GREETINGS[greeting]
     position, department = employee.chuc_vu.name, employee.don_vi.ten
     brand_name = settings.BRAND_NAME
-    organization_name = settings.ORGANIZATION_NAME
     message = "\n\n".join([
-        "Kính gửi Quý Lãnh đạo và toàn thể cán bộ nhân viên,",
-        f"{organization_name} trân trọng giới thiệu thành viên mới: {display_name}, "
-        f"đảm nhiệm vị trí {position} tại {department}.",
-        f"Ban Lãnh đạo cùng toàn thể cán bộ nhân viên nhiệt liệt chào mừng và chúc mừng {display_name}. "
-        f"Chúc {title} luôn dồi dào sức khỏe, sớm hòa nhập với môi trường làm việc mới, phát huy tốt năng lực "
-        f"và gặt hái nhiều thành công cùng tập thể {brand_name}.",
-        f"Kính mong các đơn vị và đồng nghiệp chào đón, phối hợp và hỗ trợ {title} trong công việc.",
+        "Cả nhà Bảo Long thân mến,",
+        text.format(name=f"{title} {employee.ho_ten}", title=title, position=position, department=department),
+        f"Mọi người giúp {title} làm quen trong những ngày đầu nhé.",
     ])
     return {
-        "display_name": display_name,
+        "title": heading,
+        "display_name": employee.ho_ten,
         "position": position,
         "department": department,
         "chuc_danh": (employee.chuc_danh or "").strip(),
         "brand_name": brand_name,
-        "organization_name": organization_name,
+        "organization_name": settings.ORGANIZATION_NAME,
         "message": message,
     }
 
 
+def list_greetings():
+    """Mẫu lời chào cho ô chọn trên biểu mẫu; chỗ thay thế hiện dạng [Họ tên] để người gửi đọc trước."""
+    sample = {"name": "anh/chị [Họ tên]", "title": "anh/chị", "position": "[Chức vụ]", "department": "[Đơn vị]"}
+    return [
+        {"key": key, "label": label, "title": heading, "text": text.format(**sample)}
+        for key, (label, heading, text) in GREETINGS.items()
+    ]
+
+
 def render_text(context):
     lines = [
+        context["title"],
         context["display_name"],
         f"Chức vụ: {context['position']}",
         f"Đơn vị: {context['department']}",
@@ -184,17 +274,19 @@ def _is_mail_configured():
     return settings.DEBUG or mailers.get("default", {}).get("BACKEND") != CONSOLE_BACKEND
 
 
-def send_announcement(recipients, employee, salutation, photo):
+def send_announcement(recipients, employee, salutation, photo, greeting=DEFAULT_GREETING):
     """Gửi một thư tới toàn bộ địa chỉ nhóm. Trả về True khi máy chủ thư nhận."""
     if not _is_mail_configured():
         logger.error("Chưa cấu hình EMAIL_HOST, không gửi được thư giới thiệu nhân sự mới.")
         return False
     try:
-        card_url = build_card_url(CARD_PAGE, signing.dumps(employee.pk, salt=CARD_TOKEN_SALT))
+        card_url = build_card_url(CARD_PAGE, signing.dumps(
+            {"employee_id": employee.pk, "greeting": greeting}, salt=CARD_TOKEN_SALT,
+        ))
     except ImproperlyConfigured as exc:
         logger.error("Không tạo được liên kết thiệp chào mừng: %s", exc)
         return False
-    context = {**build_context(employee, salutation), "card_url": card_url}
+    context = {**build_context(employee, salutation, greeting), "card_url": card_url}
     cid = make_msgid(domain="qlvb")
     email = _PhotoEmail(
         subject=EMAIL_SUBJECT,

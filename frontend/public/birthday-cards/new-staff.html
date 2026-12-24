@@ -68,6 +68,20 @@
       box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4), inset 0 0 18px rgba(248, 227, 180, 0.35);
       cursor: pointer;
     }
+    .portrait {
+      display: block;
+      width: 132px;
+      height: 132px;
+      margin: 0 auto 14px;
+      object-fit: cover;
+      object-position: 50% 15%;
+      border: 3px solid #d4af37;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+    }
+    .portrait[hidden] { display: none; }
+    .portrait:not([hidden]) + .welcome-gem { display: none; }
     .banner-org {
       font-family: 'Montserrat', sans-serif;
       font-size: 11px;
@@ -178,11 +192,12 @@
 <body>
   <canvas id="emeraldWebGL"></canvas>
 
-  <div class="emerald-card" id="cardRoot" data-birthday-card="02" data-celebration-message="Chào mừng nhân sự mới! Chúc nhiều thành công.">
+  <div class="emerald-card" id="cardRoot" data-birthday-card="02" data-celebration-message="Chào mừng bạn đến với Bảo Long.">
     <div class="banner">
+      <img class="portrait" data-card-photo alt="Ảnh chân dung nhân sự mới" hidden>
       <div class="welcome-gem" id="gemHolder" title="Bấm để chào mừng">🎉</div>
       <div class="banner-org" data-card-field="organization_name">BẢO LONG INSURANCE</div>
-      <h1>Chào Mừng Nhân Sự Mới</h1>
+      <h1 data-card-field="title">Chào mừng đồng nghiệp mới</h1>
       <p>Chào đón thành viên mới của <strong data-card-field="brand_name">Bảo Long Insurance</strong></p>
     </div>
 
@@ -195,25 +210,25 @@
     </div>
 
     <div class="body-wrap">
-      <p>Thân gửi <strong data-card-field="display_name">—</strong>,</p>
+      <p>Chào <span data-card-field="salutation">bạn</span> <strong data-card-field="display_name">—</strong>,</p>
       <p>
-        Ban Lãnh đạo cùng toàn thể cán bộ nhân viên <strong data-card-field="organization_name">Bảo Long Insurance</strong> nhiệt liệt chào mừng và chúc mừng <span data-card-field="salutation">Ông/Bà</span> chính thức trở thành thành viên của đại gia đình chúng ta.
+        Cả nhà <strong data-card-field="brand_name">Bảo Long Insurance</strong> rất vui được chào đón <span data-card-field="salutation">bạn</span>.
       </p>
       <div class="quote-emerald">
-        “Sự có mặt của <span data-card-field="salutation">Ông/Bà</span> trên cương vị <strong data-card-field="position">—</strong> sẽ góp thêm sức mạnh cho tập thể <strong data-card-field="department">—</strong>.”
+        Rất mong được làm việc cùng <span data-card-field="salutation">bạn</span> tại <strong data-card-field="department">—</strong>.
       </div>
       <p>
-        Chúc <span data-card-field="salutation">Ông/Bà</span> luôn dồi dào sức khỏe, sớm hòa nhập với môi trường làm việc mới, phát huy tốt năng lực và gặt hái nhiều thành công!
+        Chúc <span data-card-field="salutation">bạn</span> luôn khỏe, sớm quen việc và có nhiều niềm vui trong công việc.
       </p>
 
       <div class="btn-row">
-        <button class="emerald-btn" id="celebrateBtn">🎉 Chào mừng thành viên mới</button>
+        <button class="emerald-btn" id="celebrateBtn">🎉 <span data-card-field="title">Chào mừng đồng nghiệp mới</span></button>
       </div>
 
       <div class="footer-sig">
         <div>
-          <small style="color:#64748b; display:block;">Trân trọng và thân mến,</small>
-          <strong>Ban Lãnh đạo <span data-card-field="organization_name">Bảo Long Insurance</span></strong>
+          <small style="color:#64748b; display:block;">Thân mến,</small>
+          <strong>Ban Lãnh đạo và tập thể <span data-card-field="brand_name">Bảo Long Insurance</span></strong>
         </div>
         <div style="font-size:20px; color:#d4af37;">✦ ❖ ✦</div>
       </div>

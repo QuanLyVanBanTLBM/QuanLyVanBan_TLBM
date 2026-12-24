@@ -1,9 +1,14 @@
 """Giới thiệu nhân sự mới (#872): gửi thư chào mừng một lần và thông báo trên chuông trong 7 ngày."""
+import base64
 import io
+import os
 import re
 import struct
+import tempfile
+import time
 import zlib
 from datetime import timedelta
+from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import unquote
 
@@ -21,6 +26,7 @@ from authorization.models import GroupInfo
 
 NEW_STAFF_URL = "/api/accounts/new-staff/"
 CARD_URL = "/api/accounts/new-staff/card/"
+GREETINGS_URL = "/api/accounts/new-staff/greetings/"
 
 
 def photo(fmt="PNG", size=(300, 400), name="chan-dung.png"):
@@ -48,6 +54,12 @@ def broken_png():
 @override_settings(DEBUG=False, SIGNING_FRONTEND_URL="https://qlvb.example.test", BIRTHDAY_CARD_BASE_URL="")
 class NewStaffAnnouncementTests(TestCase):
     def setUp(self):
+        media = tempfile.TemporaryDirectory()
+        self.addCleanup(media.cleanup)
+        media_settings = override_settings(MEDIA_ROOT=media.name)
+        media_settings.enable()
+        self.addCleanup(media_settings.disable)
+        self.photo_dir = Path(media.name) / ".private" / "new-staff"
         self.admin = Employee.objects.create_user(username="ns_admin", password="Mk@123456789", ho_ten="Quản Trị")
         self.admin.groups.add(Group.objects.get(pk=GroupInfo.objects.get(ma_nhom_quyen="ADMIN").pk))
         self.newcomer = Employee.objects.create_user(
@@ -90,7 +102,7 @@ class NewStaffAnnouncementTests(TestCase):
         self.assertEqual(record.created_by, self.admin)
         self.assertIsNotNone(record.thoi_diem_gui)
 
-    @override_settings(BRAND_NAME="Thương hiệu thử", ORGANIZATION_NAME="Tổng công ty thử")
+    @override_settings(BRAND_NAME="Thương hiệu thử")
     def test_mail_welcomes_the_newcomer_in_html_and_text(self):
         Employee.objects.filter(pk=self.newcomer.pk).update(chuc_danh="Kỹ sư dữ liệu")
         self.assertEqual(self.post().status_code, 200)
@@ -98,22 +110,57 @@ class NewStaffAnnouncementTests(TestCase):
         html, _ = self.sent_parts()
         text = mail.outbox[0].body
         for content in (html, text):
-            self.assertIn("nhiệt liệt chào mừng và chúc mừng Ông Nguyễn Văn An", content)
-            self.assertIn("Tổng công ty thử trân trọng giới thiệu thành viên mới: Ông Nguyễn Văn An", content)
+            self.assertIn("Chào đón anh Nguyễn Văn An đến với ngôi nhà chung mang tên Bảo Long.", content)
+            self.assertIn("giúp anh làm quen trong những ngày đầu", content)
             self.assertIn(self.newcomer.chuc_vu.name, content)
             self.assertIn(self.newcomer.don_vi.ten, content)
             self.assertIn("Kỹ sư dữ liệu", content)
             self.assertIn("Ban Lãnh đạo và tập thể Thương hiệu thử", content)
-        self.assertIn("Chào mừng nhân sự mới", html)
+            self.assertIn("Chào mừng đồng nghiệp mới", content)
+            self.assertNotRegex(content, r"\b(Ông|Bà|Kính)\b")
 
     def test_mail_uses_the_female_salutation_and_escapes_data(self):
         Employee.objects.filter(pk=self.newcomer.pk).update(ho_ten="Trần <b>Thị</b> Bình")
         self.assertEqual(self.post(salutation="BA").status_code, 200)
 
         html, _ = self.sent_parts()
-        self.assertIn("Bà Trần &lt;b&gt;Thị&lt;/b&gt; Bình", html)
+        self.assertIn("chị Trần &lt;b&gt;Thị&lt;/b&gt; Bình", html)
         self.assertNotIn("<b>Thị</b>", html)
-        self.assertIn("Chúc Bà luôn dồi dào sức khỏe", html)
+        self.assertIn("Chúc chị nhiều niềm vui", html)
+
+    def test_sender_picks_one_of_seven_greetings(self):
+        choices = self.client.get(GREETINGS_URL).json()["results"]
+        self.assertEqual([item["key"] for item in choices], ["1", "2", "3", "4", "5", "6", "7"])
+        self.assertEqual(len({item["label"] for item in choices}), 7)
+        self.assertEqual(len({item["title"] for item in choices}), 7)
+
+        seen = set()
+        for item in choices:
+            with self.subTest(key=item["key"]):
+                NewStaffAnnouncement.objects.all().delete()
+                self.assertEqual(self.post(salutation="BA", greeting=item["key"]).status_code, 200)
+                # Câu người gửi đọc trước trên biểu mẫu phải đúng là câu trong thư, chỉ khác phần tên và đơn vị.
+                expected = (
+                    item["text"].replace("anh/chị [Họ tên]", "chị Nguyễn Văn An").replace("anh/chị", "chị")
+                    .replace("[Chức vụ]", self.newcomer.chuc_vu.name).replace("[Đơn vị]", self.newcomer.don_vi.ten)
+                )
+                html, _ = self.sent_parts()
+                self.assertIn(expected, html)
+                self.assertIn(expected, mail.outbox[-1].body)
+                self.assertIn(f'>{item["title"]}</div>', html)
+                card = APIClient().post(CARD_URL, {"token": self.card_token()}, format="json").json()["card"]
+                self.assertEqual(card["title"], item["title"])
+                self.assertNotRegex(mail.outbox[-1].body, r"[{}\[\]]|anh/chị")
+                seen.add(expected)
+        self.assertEqual(len(seen), 7)
+
+    def test_greeting_text_ignores_braces_in_the_employee_name(self):
+        Employee.objects.filter(pk=self.newcomer.pk).update(ho_ten="An {title} {0}")
+        self.assertEqual(self.post(greeting="3").status_code, 200)
+        self.assertIn("vừa có thêm anh An {title} {0},", mail.outbox[0].body)
+
+    def test_greetings_require_sign_in(self):
+        self.assertEqual(APIClient().get(GREETINGS_URL).status_code, 401)
 
     def test_photo_is_shown_at_a_moderate_fixed_size(self):
         self.assertEqual(self.post(photo=photo("JPEG", size=(3000, 2000), name="to.jpg")).status_code, 200)
@@ -149,12 +196,49 @@ class NewStaffAnnouncementTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response["Cache-Control"], "private, no-store")
         card = response.json()["card"]
-        self.assertEqual((card["display_name"], card["salutation"]), ("Bà Nguyễn Văn An", "Bà"))
+        self.assertEqual((card["display_name"], card["salutation"]), ("Nguyễn Văn An", "chị"))
         self.assertEqual(card["job_title"], "Kỹ sư dữ liệu")
         # Không lộ liên hệ, ngày sinh hay tài khoản qua liên kết công khai.
         self.assertEqual(set(card), {
-            "display_name", "salutation", "position", "department", "job_title", "brand_name", "organization_name",
+            "title", "photo", "display_name", "salutation", "position", "department", "job_title", "brand_name",
+            "organization_name",
         })
+
+    def card(self):
+        return APIClient().post(CARD_URL, {"token": self.card_token()}, format="json").json()["card"]
+
+    def test_card_shows_the_small_photo_from_the_mail(self):
+        self.assertEqual(self.post().status_code, 200)
+
+        _, image = self.sent_parts()
+        prefix, content = self.card()["photo"].split(",")
+        self.assertEqual(prefix, "data:image/jpeg;base64")
+        self.assertEqual(base64.b64decode(content), image.get_content())
+
+    def test_photo_is_kept_only_for_a_sent_mail_and_removed_after_the_card_expires(self):
+        self.photo_dir.mkdir(parents=True)
+        old, recent = self.photo_dir / "1.jpg", self.photo_dir / "2.jpg"
+        for path, days in ((old, 31), (recent, 29)):
+            path.write_bytes(b"x")
+            os.utime(path, (time.time() - days * 86400,) * 2)
+        with patch("accounts.new_staff.EmailMultiAlternatives.send", side_effect=OSError("smtp down")):
+            self.assertEqual(self.post().status_code, 502)
+        self.assertFalse((self.photo_dir / f"{self.newcomer.pk}.jpg").exists())
+
+        self.assertEqual(self.post().status_code, 200)
+        self.assertEqual({path.name for path in self.photo_dir.iterdir()}, {"2.jpg", f"{self.newcomer.pk}.jpg"})
+
+    def test_stored_photo_is_readable_by_the_deploy_backup(self):
+        modes = {}
+        with patch("accounts.new_staff.Path.chmod", autospec=True, side_effect=lambda path, mode: modes.update({path: mode})):
+            self.assertEqual(self.post().status_code, 200)
+        self.assertEqual(modes, {self.photo_dir: 0o755, self.photo_dir / f"{self.newcomer.pk}.jpg": 0o644})
+
+    def test_mail_and_card_still_work_when_the_photo_cannot_be_stored(self):
+        with patch("accounts.new_staff.Path.write_bytes", side_effect=OSError("disk full")):
+            self.assertEqual(self.post().status_code, 200)
+        self.assertEqual(NewStaffAnnouncement.objects.get(employee=self.newcomer).trang_thai, "DA_GUI")
+        self.assertEqual(self.card()["photo"], "")
 
     def test_card_rejects_wrong_expired_or_resigned_tokens(self):
         self.assertEqual(self.post().status_code, 200)
@@ -224,6 +308,7 @@ class NewStaffAnnouncementTests(TestCase):
             ({"recipients": "tsc@example.test; sai-dia-chi"}, "employees.messages.newStaffRecipientInvalid"),
             ({"recipients": too_many}, "employees.messages.newStaffTooManyRecipients"),
             ({"salutation": "ANH"}, "employees.messages.newStaffSalutationRequired"),
+            ({"greeting": "8"}, "employees.messages.newStaffGreetingInvalid"),
             ({"photo": None}, "employees.messages.newStaffPhotoRequired"),
             ({"photo": text_file}, "employees.messages.newStaffPhotoInvalid"),
             ({"photo": photo("GIF", name="a.gif")}, "employees.messages.newStaffPhotoInvalid"),
