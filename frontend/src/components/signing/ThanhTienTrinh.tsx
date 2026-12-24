@@ -125,7 +125,8 @@ function ChangGon({ cap }: { cap: CapThanh }) {
 /** Hàng chấm nằm ngang, nối bằng đường. `chuThich` vẽ nội dung ngay dưới từng chấm. */
 function HangChamNgang({ cap, chuThich }: { cap: CapThanh[]; chuThich?: (c: CapThanh) => ReactNode }) {
   return cap.map((c, i) => (
-    <li key={c.khoa} className="min-w-0 flex-1 text-center">
+    // Có chú thích: mỗi cột dùng chung 3 hàng của lưới (chấm, tên cấp, người ký) nên các cột luôn thẳng hàng
+    <li key={c.khoa} className={chuThich ? 'row-span-3 grid min-w-0 grid-rows-subgrid text-center' : 'min-w-0 flex-1 text-center'}>
       <div className="flex items-center" aria-hidden={chuThich ? undefined : true}>
         <span className={`h-0.5 flex-1 ${i > 0 ? 'bg-muted opacity-50' : ''}`} aria-hidden="true" />
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary bg-primary-subtle text-xs font-bold text-primary">
@@ -138,21 +139,23 @@ function HangChamNgang({ cap, chuThich }: { cap: CapThanh[]; chuThich?: (c: CapT
   ));
 }
 
-/** Dưới từng chấm: tên cấp, rồi từng người (tên, chức vụ nằm dưới tên). */
+/** Dưới từng chấm: tên cấp (hàng 2), rồi từng người (hàng 3; tên, chức vụ nằm dưới tên). */
 function ChuThichDuoiCham({ cap }: { cap: CapThanh }) {
   const { t } = useSigningT();
   return (
-    <div className="mt-2 space-y-1.5 px-1">
-      <div className="text-xs font-medium text-muted break-words">{cap.ten_cap_ky}</div>
-      {cap.nguoi.length === 0
-        ? <div className="text-xs text-muted">{t('thanh.chuaCoNguoi')}</div>
-        : cap.nguoi.map((n) => (
-          <div key={n.khoa} className="text-xs break-words">
-            <div className="font-semibold text-main">{n.ten}</div>
-            {n.phu && <div className="text-secondary">{n.phu}</div>}
-          </div>
-        ))}
-    </div>
+    <>
+      <div className="mt-2 px-1 text-xs font-medium text-muted break-words">{cap.ten_cap_ky}</div>
+      <div className="space-y-1.5 px-1 pt-1.5">
+        {cap.nguoi.length === 0
+          ? <div className="text-xs text-muted">{t('thanh.chuaCoNguoi')}</div>
+          : cap.nguoi.map((n) => (
+            <div key={n.khoa} className="text-xs break-words">
+              <div className="font-semibold text-main">{n.ten}</div>
+              {n.phu && <div className="text-secondary">{n.phu}</div>}
+            </div>
+          ))}
+      </div>
+    </>
   );
 }
 
@@ -173,7 +176,8 @@ export default function ThanhTienTrinh({ cap, dayDu = false }: { cap: CapThanh[]
   }
   if (cap.length < NGUONG_XEP_DOC) {
     return (
-      <ol className="flex items-start" aria-label={t('thanh.nhan')} data-bo-cuc="duoi-cham">
+      <ol className="grid items-start" style={{ gridTemplateColumns: `repeat(${cap.length}, minmax(0, 1fr))` }}
+        aria-label={t('thanh.nhan')} data-bo-cuc="duoi-cham">
         <HangChamNgang cap={cap} chuThich={(c) => <ChuThichDuoiCham cap={c} />} />
       </ol>
     );
