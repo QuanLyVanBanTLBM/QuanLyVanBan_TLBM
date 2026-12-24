@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ChiTietNhanh from '@components/signing/ChiTietNhanh';
 import { signingApi } from '@lib/signing/api';
 import { SigningContext } from '@lib/signing/hooks';
-import { capTuHoSo, trangThaiChang } from '@lib/signing/tienTrinh';
+import ThanhTienTrinh from '@components/signing/ThanhTienTrinh';
+import { capTuHoSo, trangThaiChang, type CapThanh } from '@lib/signing/tienTrinh';
 import type { CapTienTrinh, HoSo, NguoiDungHienTai, QuyTrinh } from '@lib/signing/types';
 import DanhSachPage from './DanhSachPage';
 import TaoHoSoPage from './TaoHoSoPage';
@@ -162,9 +163,53 @@ describe('xem quy trình khi tạo hồ sơ', () => {
     const chonQuyTrinh = screen.getByRole('combobox', { name: /Quy trình ký/ });
     await chonMuc(chonQuyTrinh, '4');
     const thanh = screen.getByRole('list', { name: 'Tiến trình ký' });
-    expect(thanh).toHaveTextContent(/Cấp 1: Kiểm tra.*Phạm Dung · Kế toán trưởng.*Cấp 2: Phê duyệt.*Giám đốc đơn vị · Toàn cơ quan/);
+    expect(thanh).toHaveTextContent(/Kiểm tra.*Phạm Dung.*Kế toán trưởng.*Phê duyệt.*Giám đốc đơn vị.*Toàn cơ quan/);
 
     await chonMuc(chonQuyTrinh, '');
     expect(screen.queryByRole('list', { name: 'Tiến trình ký' })).toBeNull();
+  });
+});
+
+describe('bố cục thanh đầy đủ theo số cấp', () => {
+  const capGia = (n: number): CapThanh[] => Array.from({ length: n }, (_, i) => ({
+    khoa: `${i}-${i + 1}`, cap_ky: i + 1, ten_cap_ky: `Cấp-${i + 1}`,
+    nguoi: [{ khoa: `n${i}`, ten: `Người ${i + 1}`, phu: `Chức vụ ${i + 1}` }],
+  }));
+  const ve = (n: number) => trongKhung(<ThanhTienTrinh cap={capGia(n)} dayDu />);
+
+  it('dưới 5 cấp: chấm nằm ngang, tên người và chức vụ (dưới tên) nằm ngay dưới từng chấm', () => {
+    const { container } = ve(4);
+    expect(container.querySelector('[data-bo-cuc="duoi-cham"]')).not.toBeNull();
+    const muc = within(screen.getByRole('list', { name: 'Tiến trình ký' })).getAllByRole('listitem');
+    expect(muc).toHaveLength(4);
+    const dau = muc[0];
+    const ten = within(dau).getByText('Người 1');
+    const chucVu = within(dau).getByText('Chức vụ 1');
+    expect(ten.compareDocumentPosition(chucVu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ten.parentElement).toBe(chucVu.parentElement);
+    expect(ten.tagName).toBe('DIV');
+    expect(chucVu.tagName).toBe('DIV');
+    expect(muc[3]).toHaveTextContent('Người 4');
+  });
+
+  it('từ 5 cấp: hàng chấm ngang, tên cấp, người ký và chức vụ liệt kê dọc bên dưới', () => {
+    const { container } = ve(5);
+    expect(container.querySelector('[data-bo-cuc="liet-ke-doc"]')).not.toBeNull();
+    expect(container.querySelector('[data-bo-cuc="duoi-cham"]')).toBeNull();
+    const hang = container.querySelector('ol[aria-hidden="true"]') as HTMLElement;
+    expect(hang.querySelectorAll('li')).toHaveLength(5);
+    expect(hang).not.toHaveTextContent('Người 1');
+    const muc = Array.from(screen.getByRole('list', { name: 'Tiến trình ký' }).children);
+    expect(muc).toHaveLength(5);
+    expect(muc[0]).toHaveTextContent('Cấp 1: Cấp-1');
+    expect(muc[4]).toHaveTextContent('Người 5 · Chức vụ 5');
+  });
+
+  it('ranh giới: 4 cấp xếp dưới chấm, 5 cấp xếp dọc; cấp chưa có người ký có thông báo', () => {
+    const cap = capGia(4);
+    cap[1] = { ...cap[1], nguoi: [] };
+    const { container } = trongKhung(<ThanhTienTrinh cap={cap} dayDu />);
+    expect(container.querySelector('[data-bo-cuc="duoi-cham"]')).not.toBeNull();
+    expect(screen.getByText('Chưa có người ký')).toBeInTheDocument();
   });
 });
