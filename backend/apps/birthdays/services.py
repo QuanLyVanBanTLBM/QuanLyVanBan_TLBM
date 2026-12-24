@@ -142,7 +142,11 @@ def generate_birthday_card_url(employee: Employee, layout: str | None = None) ->
     layout = layout or "01"
     if layout not in LAYOUT_DEFAULTS:
         raise ValueError("Unknown birthday card layout")
+    return build_card_url(layout, generate_birthday_card_token(employee))
 
+
+def build_card_url(page: str, token: str) -> str:
+    """Ghép URL public tới trang thiệp `/birthday-cards/{page}.html`; token nằm ở fragment, không gửi lên máy chủ web."""
     base_url = (getattr(settings, "BIRTHDAY_CARD_BASE_URL", "") or "").strip()
     if not base_url:
         frontend_url = (getattr(settings, "SIGNING_FRONTEND_URL", "") or "").strip().rstrip("/")
@@ -178,8 +182,8 @@ def generate_birthday_card_url(employee: Employee, layout: str | None = None) ->
     }:
         path = parent.rsplit("/", 1)[0]
 
-    fragment = urlencode({"token": generate_birthday_card_token(employee)})
-    card_path = f"{path}/birthday-cards/{layout}.html" if path else f"/birthday-cards/{layout}.html"
+    fragment = urlencode({"token": token})
+    card_path = f"{path}/birthday-cards/{page}.html" if path else f"/birthday-cards/{page}.html"
     return urlunsplit(parsed._replace(path=card_path, query="", fragment=fragment))
 
 

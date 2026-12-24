@@ -254,7 +254,11 @@
     margin-left: auto;
   }
 
-  .employees-page [role='alert'] {
+  /* Thông báo nổi: bỏ top và dịch ngang của bản desktop, nếu không khung bị kéo dài hết màn hình. */
+  .employees-page [role='alert'].fixed {
+    top: auto;
+    translate: none;
+    transform: none;
     right: 1rem;
     bottom: 1rem;
     left: 1rem;

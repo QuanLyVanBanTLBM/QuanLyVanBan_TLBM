@@ -244,7 +244,6 @@
       "newStaffPhotoTooLarge": "Ảnh không được quá 2 MB.",
       "newStaffSalutationRequired": "Chọn danh xưng Ông hoặc Bà.",
       "newStaffNotWorking": "Chỉ giới thiệu nhân sự đang làm việc.",
-      "newStaffFontMissing": "Máy chủ thiếu phông chữ tiếng Việt để tạo áp phích.",
       "fetchError": "Không thể tải danh sách cán bộ nhân viên.",
       "downloadSuccess": "Tải tệp mẫu Excel thành công!",
       "downloadError": "Không thể tải tệp mẫu. Vui lòng thử lại sau.",

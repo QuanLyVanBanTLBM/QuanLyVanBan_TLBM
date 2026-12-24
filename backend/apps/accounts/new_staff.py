@@ -1,19 +1,24 @@
 """
-Giới thiệu nhân sự mới (#872): ghép áp phích từ ảnh chân dung, gửi thư tới các hộp thư nhóm.
+Giới thiệu nhân sự mới (#872): gửi thư chào mừng kèm ảnh chân dung tới các hộp thư nhóm.
 
-Ảnh chân dung chỉ dùng trong bộ nhớ để ghép áp phích, không lưu trên máy chủ.
+Thư dùng cùng khung với thư chúc mừng sinh nhật. Ảnh chân dung chỉ xử lý trong bộ nhớ, không lưu trên máy chủ.
 """
-import html
 import io
 import logging
 from email.utils import make_msgid
 
 from django.conf import settings
-from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core import signing
+from django.core.exceptions import ImproperlyConfigured, ValidationError as DjangoValidationError
 from django.core.mail import EmailMultiAlternatives
 from django.core.validators import validate_email
-from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
+from django.template.loader import render_to_string
+from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
+from birthdays.services import build_card_url
+from birthdays.templates_service import EMAIL_LAYOUT_THEMES
+
+from .models import Employee, NewStaffAnnouncement
 from .otp_service import _mail_connection
 
 logger = logging.getLogger(__name__)
@@ -24,10 +29,15 @@ MAX_PHOTO_BYTES = 2 * 1024 * 1024
 MAX_PHOTO_PIXELS = 25_000_000
 ALLOWED_PHOTO_FORMATS = ("JPEG", "PNG")
 
-POSTER_SIZE = (800, 1060)
-PHOTO_BOX = (80, 60, 720, 920)
-BAND_TOP = 920
-SALUTATION_LABELS = {"ONG": "ÔNG", "BA": "BÀ"}
+# Kích thước ảnh hiển thị trong thư (px); tệp ảnh gấp đôi để vẫn nét trên màn hình mật độ cao.
+PHOTO_DISPLAY_SIZE = (168, 190)
+PHOTO_SCALE = 2
+EMAIL_THEME = EMAIL_LAYOUT_THEMES["02"]
+CARD_PAGE = "new-staff"
+CARD_TOKEN_SALT = "accounts.new-staff-card"
+CARD_TOKEN_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
+CONSOLE_BACKEND = "django.core.mail.backends.console.EmailBackend"
+SALUTATION_LABELS = {"ONG": "Ông", "BA": "Bà"}
 
 
 class NewStaffError(Exception):
@@ -78,106 +88,136 @@ def load_photo(upload):
         raise NewStaffError("employees.messages.newStaffPhotoInvalid") from None
 
 
-def _font_paths():
-    # Dùng chung cơ chế tìm phông tiếng Việt của phân hệ Trình ký (SIGNING_PDF_FONT hoặc phông hệ thống).
-    from signing.pdf_hoan_tat import tim_phong_chu
-
-    paths = tim_phong_chu()
-    if paths is None:
-        raise NewStaffError("employees.messages.newStaffFontMissing")
-    return paths
-
-
-def _background():
-    """Ảnh nền chính thức nếu có cấu hình NEW_STAFF_POSTER_BACKGROUND, ngược lại vẽ nền vàng mặc định."""
-    path = getattr(settings, "NEW_STAFF_POSTER_BACKGROUND", "")
-    if path:
-        try:
-            return ImageOps.fit(Image.open(path).convert("RGBA"), POSTER_SIZE)
-        except (OSError, UnidentifiedImageError):
-            logger.warning("Không đọc được ảnh nền áp phích, dùng nền mặc định.")
-
-    width, height = POSTER_SIZE
-    stops = [(138, 106, 28), (226, 185, 74), (246, 220, 138), (201, 154, 46), (110, 82, 23)]
-    strip = Image.new("RGB", (len(stops), 1))
-    strip.putdata(stops)
-    gradient = strip.resize((width, height), Image.BILINEAR).convert("RGBA")
-    grid = Image.new("RGBA", POSTER_SIZE, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(grid)
-    for x in range(0, width, 120):
-        draw.line([(x, 0), (x, height)], fill=(255, 255, 255, 45), width=3)
-    for y in range(0, height, 140):
-        draw.line([(0, y), (width, y)], fill=(255, 255, 255, 32), width=3)
-    return Image.alpha_composite(gradient, grid)
-
-
-def _fit_font(draw, text, path, size, max_width):
-    font = ImageFont.truetype(path, size)
-    while size > 16 and draw.textlength(text, font=font) > max_width:
-        size -= 2
-        font = ImageFont.truetype(path, size)
-    return font
-
-
-def render_poster(photo, salutation, full_name, subtitle):
-    """Trả về áp phích JPEG (bytes): ảnh chân dung trên nền, dải dưới ghi danh xưng, họ tên, chức vụ."""
-    regular, bold = _font_paths()
-    poster = _background()
-
-    box_width, box_height = PHOTO_BOX[2] - PHOTO_BOX[0], PHOTO_BOX[3] - PHOTO_BOX[1]
-    portrait = ImageOps.fit(photo, (box_width, box_height), centering=(0.5, 0.2))
-    poster.paste(portrait, PHOTO_BOX[:2], portrait)
-
-    band = Image.new("RGBA", (POSTER_SIZE[0], POSTER_SIZE[1] - BAND_TOP), (40, 28, 6, 222))
-    poster.alpha_composite(band, (0, BAND_TOP))
-
-    draw = ImageDraw.Draw(poster)
-    max_width = POSTER_SIZE[0] - 60
-    name_line = f"{SALUTATION_LABELS[salutation]} {full_name}".upper()
-    center = POSTER_SIZE[0] / 2
-    draw.text((center, BAND_TOP + 48), name_line, anchor="mm", fill=(246, 220, 138),
-              font=_fit_font(draw, name_line, bold, 44, max_width))
-    draw.text((center, BAND_TOP + 103), subtitle, anchor="mm", fill=(255, 255, 255),
-              font=_fit_font(draw, subtitle, regular, 30, max_width))
-
+def render_photo(photo):
+    """Cắt và thu nhỏ ảnh chân dung theo khung trong thư, thêm viền trắng, trả về JPEG (bytes)."""
+    size = tuple(side * PHOTO_SCALE for side in PHOTO_DISPLAY_SIZE)
+    portrait = ImageOps.fit(photo, size, centering=(0.5, 0.2))
+    # Ảnh PNG tách nền: đặt lên nền trắng, nếu không JPEG sẽ ra nền đen.
+    canvas = Image.new("RGBA", size, "white")
+    canvas.alpha_composite(portrait)
+    ImageDraw.Draw(canvas).rectangle((0, 0, size[0] - 1, size[1] - 1), outline="white", width=3 * PHOTO_SCALE)
     output = io.BytesIO()
-    poster.convert("RGB").save(output, format="JPEG", quality=90)
+    canvas.convert("RGB").save(output, format="JPEG", quality=88)
     return output.getvalue()
 
 
-class _PosterEmail(EmailMultiAlternatives):
-    """Thư HTML có ảnh áp phích nhúng (multipart/related)."""
+def load_card(token):
+    """Kiểm token 30 ngày rồi lấy từ DB dữ liệu tối thiểu của thiệp chào mừng."""
+    payload = signing.loads(token, salt=CARD_TOKEN_SALT, max_age=CARD_TOKEN_MAX_AGE_SECONDS)
+    record = (
+        NewStaffAnnouncement.objects.select_related("employee__chuc_vu", "employee__don_vi")
+        .filter(employee_id=payload, employee__is_active=True, employee__trang_thai=Employee.Status.LAM_VIEC)
+        .first()
+    )
+    if record is None:
+        raise signing.BadSignature("New staff card recipient is no longer available")
+    context = build_context(record.employee, record.danh_xung)
+    return {
+        "display_name": context["display_name"],
+        "salutation": SALUTATION_LABELS[record.danh_xung],
+        "position": context["position"],
+        "department": context["department"],
+        "job_title": context["chuc_danh"],
+        "brand_name": context["brand_name"],
+        "organization_name": context["organization_name"],
+    }
 
-    poster = b""
-    poster_cid = ""
+
+def build_context(employee, salutation):
+    """Dữ liệu dùng chung cho bản HTML, bản chữ của thư và thiệp."""
+    title = SALUTATION_LABELS[salutation]
+    display_name = f"{title} {employee.ho_ten}"
+    position, department = employee.chuc_vu.name, employee.don_vi.ten
+    brand_name = settings.BRAND_NAME
+    organization_name = settings.ORGANIZATION_NAME
+    message = "\n\n".join([
+        "Kính gửi Quý Lãnh đạo và toàn thể cán bộ nhân viên,",
+        f"{organization_name} trân trọng giới thiệu thành viên mới: {display_name}, "
+        f"đảm nhiệm vị trí {position} tại {department}.",
+        f"Ban Lãnh đạo cùng toàn thể cán bộ nhân viên nhiệt liệt chào mừng và chúc mừng {display_name}. "
+        f"Chúc {title} luôn dồi dào sức khỏe, sớm hòa nhập với môi trường làm việc mới, phát huy tốt năng lực "
+        f"và gặt hái nhiều thành công cùng tập thể {brand_name}.",
+        f"Kính mong các đơn vị và đồng nghiệp chào đón, phối hợp và hỗ trợ {title} trong công việc.",
+    ])
+    return {
+        "display_name": display_name,
+        "position": position,
+        "department": department,
+        "chuc_danh": (employee.chuc_danh or "").strip(),
+        "brand_name": brand_name,
+        "organization_name": organization_name,
+        "message": message,
+    }
+
+
+def render_text(context):
+    lines = [
+        context["display_name"],
+        f"Chức vụ: {context['position']}",
+        f"Đơn vị: {context['department']}",
+    ]
+    if context["chuc_danh"]:
+        lines.append(f"Chức danh: {context['chuc_danh']}")
+    lines += ["", context["message"], "", f"Mở thiệp chào mừng 3D: {context['card_url']}"]
+    lines += ["", "Thân mến,", f"Ban Lãnh đạo và tập thể {context['brand_name']}"]
+    return "\n".join(lines)
+
+
+class _PhotoEmail(EmailMultiAlternatives):
+    """Thư HTML có ảnh chân dung nhúng (multipart/related)."""
+
+    photo = b""
+    photo_cid = ""
 
     def message(self, *args, **kwargs):
         message = super().message(*args, **kwargs)
         message.get_body(preferencelist=("html",)).add_related(
-            self.poster, maintype="image", subtype="jpeg", cid=self.poster_cid,
+            self.photo, maintype="image", subtype="jpeg", cid=self.photo_cid,
             disposition="inline", filename="nhan-su-moi.jpg",
         )
         return message
 
 
-def send_announcement(recipients, salutation, full_name, subtitle, poster):
+def _is_mail_configured():
+    """Backend console chỉ in thư ra log: ngoài chế độ DEBUG thì không được coi là đã gửi."""
+    mailers = getattr(settings, "MAILERS", None) or {}
+    return settings.DEBUG or mailers.get("default", {}).get("BACKEND") != CONSOLE_BACKEND
+
+
+def send_announcement(recipients, employee, salutation, photo):
     """Gửi một thư tới toàn bộ địa chỉ nhóm. Trả về True khi máy chủ thư nhận."""
-    caption = f"{SALUTATION_LABELS[salutation]} {full_name.upper()} - {subtitle}"
+    if not _is_mail_configured():
+        logger.error("Chưa cấu hình EMAIL_HOST, không gửi được thư giới thiệu nhân sự mới.")
+        return False
+    try:
+        card_url = build_card_url(CARD_PAGE, signing.dumps(employee.pk, salt=CARD_TOKEN_SALT))
+    except ImproperlyConfigured as exc:
+        logger.error("Không tạo được liên kết thiệp chào mừng: %s", exc)
+        return False
+    context = {**build_context(employee, salutation), "card_url": card_url}
     cid = make_msgid(domain="qlvb")
-    email = _PosterEmail(
+    email = _PhotoEmail(
         subject=EMAIL_SUBJECT,
-        body=caption,
+        body=render_text(context),
         from_email=getattr(settings, "NEW_STAFF_EMAIL_FROM", "") or None,
         to=recipients,
         connection=_mail_connection(),
     )
     email.attach_alternative(
-        f'<p style="margin:0;text-align:center"><img src="cid:{cid[1:-1]}" '
-        f'alt="{html.escape(caption)}" style="max-width:100%;height:auto"></p>',
+        render_to_string("accounts/new_staff_email.html", {
+            **context,
+            "email_theme": EMAIL_THEME,
+            "photo_cid": cid[1:-1],
+            "photo_width": PHOTO_DISPLAY_SIZE[0],
+            "photo_height": PHOTO_DISPLAY_SIZE[1],
+            # 1 px = 0,75 pt; đổi sang chuỗi để không bị định dạng số theo ngôn ngữ.
+            "photo_width_pt": str(PHOTO_DISPLAY_SIZE[0] * 0.75),
+            "photo_height_pt": str(PHOTO_DISPLAY_SIZE[1] * 0.75),
+        }),
         "text/html",
     )
-    email.poster = poster
-    email.poster_cid = cid
+    email.photo = photo
+    email.photo_cid = cid
     try:
         return email.send() == 1
     except Exception as exc:  # noqa: BLE001 — mọi lỗi SMTP đều báo "gửi lỗi", không lộ chi tiết máy chủ

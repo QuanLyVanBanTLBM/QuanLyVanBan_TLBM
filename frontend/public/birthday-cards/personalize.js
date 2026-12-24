@@ -1,4 +1,5 @@
 (() => {
+  const cardApi = document.currentScript?.dataset.cardApi || '/api/birthdays/card/';
   const optionalFieldStyle = document.createElement('style');
   optionalFieldStyle.textContent = '[data-card-optional][hidden] { display: none !important; }';
   document.head.append(optionalFieldStyle);
@@ -8,7 +9,7 @@
 
   // Remove the token before this page loads its animation scripts.
   history.replaceState(null, '', window.location.pathname);
-  const data = fetch('/api/birthdays/card/', {
+  const data = fetch(cardApi, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token }),

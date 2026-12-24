@@ -244,7 +244,6 @@
       "newStaffPhotoTooLarge": "The photo must not exceed 2 MB.",
       "newStaffSalutationRequired": "Choose Mr or Ms.",
       "newStaffNotWorking": "Only working employees can be introduced.",
-      "newStaffFontMissing": "The server has no Vietnamese font to build the poster.",
       "fetchError": "Failed to load employee list.",
       "downloadSuccess": "Excel template downloaded successfully!",
       "downloadError": "Failed to download template. Please try again.",

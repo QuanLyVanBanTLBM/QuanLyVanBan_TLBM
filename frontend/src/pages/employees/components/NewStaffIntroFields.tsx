@@ -9,7 +9,7 @@ interface IntroProps {
   disabled: boolean;
 }
 
-/** Ảnh chân dung và danh xưng dùng để ghép áp phích. */
+/** Ảnh chân dung và danh xưng dùng trong thư giới thiệu. */
 export const NewStaffPhotoFields: React.FC<IntroProps> = ({ value, onChange, disabled }) => {
   const { t } = useTranslation();
   const preview = useMemo(
