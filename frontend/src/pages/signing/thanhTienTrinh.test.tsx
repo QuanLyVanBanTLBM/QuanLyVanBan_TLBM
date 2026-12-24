@@ -213,3 +213,20 @@ describe('bố cục thanh đầy đủ theo số cấp', () => {
     expect(screen.getByText('Chưa có người ký')).toBeInTheDocument();
   });
 });
+
+describe('căn hàng khi tên cấp dài', () => {
+  it('các cột dùng chung hàng của lưới để tên cấp và người ký luôn ngang nhau', () => {
+    const cap: CapThanh[] = [
+      { khoa: 'a', cap_ky: 1, ten_cap_ky: 'Giám đốc', nguoi: [{ khoa: 'n1', ten: 'A', phu: 'X' }] },
+      { khoa: 'b', cap_ky: 2, ten_cap_ky: 'Phó Tổng Giám đốc điều hành rất dài', nguoi: [{ khoa: 'n2', ten: 'B', phu: 'Y' }] },
+    ];
+    const { container } = trongKhung(<ThanhTienTrinh cap={cap} dayDu />);
+    const luoi = container.querySelector('[data-bo-cuc="duoi-cham"]') as HTMLElement;
+    expect(luoi).toHaveClass('grid');
+    expect(luoi.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
+    luoi.querySelectorAll(':scope > li').forEach((li) => {
+      expect(li).toHaveClass('grid-rows-subgrid', 'row-span-3');
+      expect(li.children).toHaveLength(3);
+    });
+  });
+});
