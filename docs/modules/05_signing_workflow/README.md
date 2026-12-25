@@ -97,6 +97,15 @@ Hồ sơ ký xong mà chưa gắn văn bản đi thì văn thư của đơn vị
 đơn vị không có văn thư thì báo văn thư các đơn vị khác. Văn thư là tài khoản có `view_all_trinhky` và tạo được văn bản đi.
 Thông báo trên chuông tự ẩn khi hồ sơ đã chuyển sang văn bản đi hoặc đã giao đơn vị khác.
 
+### Hạn xử lý và báo cấp trên
+
+Hạn tính theo giờ làm việc (`services/lich_lam_viec.py`): thứ Hai đến thứ Sáu, 08:00-12:00 và 13:00-17:00, trừ ngày lễ. Lịch
+nghỉ âm lịch và nghỉ bù của từng năm phải bổ sung vào `NGAY_NGHI_THEO_NAM`; hiện có năm 2027. Hạn chót do người trình tự
+chọn giữ nguyên. Hồ sơ đã tạo trước đó giữ hạn cũ.
+
+Nhắc người ký khi còn một ngày làm việc. Cấp ký quá hạn hai ngày làm việc thì báo một lần (`QUA_HAN_CAP_TREN`) cho trưởng đơn
+vị của người chưa ký; chính trưởng đơn vị quá hạn thì báo Ban Giám đốc. Chỉ báo người xem được hồ sơ.
+
 ### Thay người ký
 
 Người tạo hoặc quản trị viên thay được người ký đang chờ ở cấp đang ký (vắng mặt, quá hạn, bị khóa quyền ký), bắt buộc

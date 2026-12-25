@@ -120,7 +120,7 @@ describe('TaoHoSoPage văn bản trình ký', () => {
     expect(screen.getByLabelText(/Tải bản dự thảo/)).toBeChecked();
     expect(screen.queryByRole('button', { name: /15\/TTr/ })).not.toBeInTheDocument();
     await chonMuc(await screen.findByLabelText(/Quy trình ký/), '2');
-    expect(await screen.findByText('5 ngày (tính từ lúc tạo hồ sơ)')).toBeInTheDocument();
+    expect(await screen.findByText('5 ngày làm việc (tính từ lúc tạo hồ sơ)')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Tệp PDF trình ký/), {
       target: { files: [new File(['%PDF-1.4'], 'to-trinh.pdf', { type: 'application/pdf' })] },
     });

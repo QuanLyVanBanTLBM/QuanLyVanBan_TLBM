@@ -59,6 +59,7 @@
   "notifications": {
     "signingCommentBadge": "Trao đổi",
     "signingReplacedBadge": "Đã thay người ký",
+    "signingOverdueBadge": "Quá hạn ký",
     "signingToOutgoingBadge": "Cần chuyển văn bản đi",
     "signingToOutgoingHint": "Hồ sơ đã ký xong, chờ chuyển sang văn bản đi",
     "newStaff": "Nhân sự",
