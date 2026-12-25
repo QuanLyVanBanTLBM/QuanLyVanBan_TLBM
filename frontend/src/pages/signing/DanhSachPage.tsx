@@ -6,9 +6,9 @@
  * Danh sách phân trang phía server (10 hồ sơ mỗi trang); đổi bộ lọc thì về trang 1 (mỗi hộp là một route riêng).
  */
 import { useCallback, useMemo, useState, type MouseEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import TaiLieuPage from './TaiLieuPage';
-import { Card } from '@components/common';
+import { Button, Card } from '@components/common';
 import BoLocHoSo from '@components/signing/BoLocHoSo';
 import { NhanPhienBan } from '@components/signing/ChuyenDonViPanel';
 import ChiTietNhanh from '@components/signing/ChiTietNhanh';
@@ -19,7 +19,7 @@ import { DangTai, LoiTai, Rong, TrangThaiHoSo } from '@components/signing/ChungU
 import { PhanTrang } from '@components/signing/PhanTrang';
 import { docLoi, SO_HO_SO_MOI_TRANG, signingApi } from '@lib/signing/api';
 import { dinhDangNgay, moTaVanBan } from '@lib/signing/dinhDang';
-import { useTai } from '@lib/signing/hooks';
+import { coTheKyNhieu, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import { capTuHoSo } from '@lib/signing/tienTrinh';
 import type { BoLocHoSo as BoLocHoSoState, HoSo } from '@lib/signing/types';
@@ -28,6 +28,8 @@ type Hop = 'can_toi_ky' | 'toi_gui' | 'tat_ca';
 
 export default function DanhSachPage({ hop }: { hop: Hop }) {
   const { t, loi, lang } = useSigningT();
+  const { toi } = useToi();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const cheDo = hop === 'tat_ca' && searchParams.get('che_do') === 'tep' ? 'tep' : 'ho_so';
 
@@ -134,6 +136,13 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
             <BoLocKhung>
               <BoLocHoSo hop={hop} thongKe={dem.duLieu} loc={loc} capNhat={capNhat} xoaHet={xoaHet} />
             </BoLocKhung>
+          )}
+          {hop === 'can_toi_ky' && coTheKyNhieu(toi) && (ds.duLieu?.count ?? 0) > 1 && (
+            <div className="flex justify-end">
+              <Button size="sm" variant="secondary" icon="fa-list-check" onClick={() => navigate('/approvals/ky-nhieu')}>
+                {t('kyNhieu.nut')}
+              </Button>
+            </div>
           )}
           <Card className="overflow-hidden p-0 border border-border-subtle shadow-2xs">
             {ds.dangTai && <div className="p-4"><DangTai /></div>}

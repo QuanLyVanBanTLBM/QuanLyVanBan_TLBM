@@ -18,14 +18,14 @@ import TaiLieuPanel from '@components/signing/TaiLieuPanel';
 import TienTrinh from '@components/signing/TienTrinh';
 import TraoDoiPanel from '@components/signing/TraoDoiPanel';
 import HoSoChatPanel from '@components/signing/HoSoChatPanel';
-import XemPdf, { type KhungHienThi } from '@components/signing/XemPdf';
+import XemPdf from '@components/signing/XemPdf';
+import { khungCuaLuot } from '@components/signing/khungLuot';
 import { docLoi, signingApi } from '@lib/signing/api';
 import { chiTietNhatKy, dinhDangNgay, inPdf, luuTep, moTaVanBan, tenTepTaiVe } from '@lib/signing/dinhDang';
 import { coTheChuyenVanBanDi, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import { sha256Hex } from '@lib/signing/hash';
 import type { HoSoChiTiet } from '@lib/signing/types';
-import { soKhung, viTriCuaNguoiKy, xepKhungKhongChong } from '@lib/signing/viTri';
 
 function DongThongTin({ nhan, children }: { nhan: string; children: ReactNode }) {
   return (
@@ -138,26 +138,7 @@ function ChiTietHoSo({ id }: { id: number }) {
   }
   if (!hoSo) return null;
 
-  const daGopPool = new Set<string>();
-  const khung: KhungHienThi[] = xepKhungKhongChong((luot?.cap_ky || []).flatMap((c) => c.nguoi_ky.flatMap((n) => {
-    const v = viTriCuaNguoiKy(n);
-    if (!v) return [];
-    const da_ky = n.trang_thai === 'DA_KY' && n.chu_ky;
-    if (!da_ky && n.la_nhom_dai_dien && n.cau_hinh_nguoi_ky_id != null) {
-      const khoaPool = `${c.id}:${n.cau_hinh_nguoi_ky_id}`;
-      if (daGopPool.has(khoaPool)) return [];
-      daGopPool.add(khoaPool);
-      return [{
-        id: String(n.id), ...soKhung(v), nhan: c.ten_cap_ky,
-        phu: t(`vaiTro.${n.vai_tro_ky}`), kieu: 'cho',
-      } as KhungHienThi];
-    }
-    return [{
-      id: String(n.id), ...soKhung(v), nhan: n.ten_nguoi_ky,
-      phu: da_ky ? dinhDangNgay(n.chu_ky.ngay_ky, lang) : t(`vaiTro.${n.vai_tro_ky}`),
-      anhUrl: da_ky ? anh[n.chu_ky.id] : undefined, kieu: da_ky ? 'da_ky' : 'cho',
-    } as KhungHienThi];
-  })));
+  const khung = khungCuaLuot(luot, t, lang, anh);
   const nguoiKyThayDuoc = (luot?.cap_ky ?? []).flatMap((c) => c.nguoi_ky).filter((n) => n.co_the_thay);
   const coTraoDoi = hoSo.luot_trinh.some((l) => l.yeu_cau_sua.length > 0);
   const vanBanChon = (vanBanDi.duLieu || []).find((vb) => String(vb.id) === vanBanDinhLienKet) || null;

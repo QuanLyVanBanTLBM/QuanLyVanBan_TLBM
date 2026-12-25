@@ -118,6 +118,12 @@ ký và chỉ người xem được trao đổi nội bộ thấy. Mọi cấp v
 theo từng cấp của quy trình, cùng phạm vi xem và bộ lọc với các số còn lại. Trung bình chỉ gồm cấp đã ký xong; trễ hạn gồm
 cả cấp đang chờ đã quá hạn.
 
+### Ký nhiều hồ sơ một lần
+
+`/approvals/ky-nhieu` (nút ở danh sách cần ký): tối đa 10 hồ sơ, chỉ chọn được hồ sơ đã mở hết các trang, nhập PIN một lần.
+Trình duyệt gọi `ky/` lần lượt cho từng hồ sơ nên mã băm, nhật ký và Idempotency-Key vẫn riêng. Sai PIN hoặc mất kết nối thì
+dừng. Điều kiện đã xem hết trang chỉ kiểm ở giao diện, máy chủ không ghi nhận. Tài khoản ký bằng OTP ký từng hồ sơ.
+
 ### Thay người ký
 
 Người tạo hoặc quản trị viên thay được người ký đang chờ ở cấp đang ký (vắng mặt, quá hạn, bị khóa quyền ký), bắt buộc

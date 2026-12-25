@@ -64,6 +64,11 @@ export function coQuyen(toi: NguoiDungHienTai | null, ma: string): boolean {
   return Boolean(toi?.quyen?.[ma]);
 }
 
+/** Ký nhiều hồ sơ chỉ dùng được với PIN: mã OTP cấp riêng cho từng hồ sơ. */
+export function coTheKyNhieu(toi: NguoiDungHienTai | null): boolean {
+  return coQuyen(toi, 'sign_trinhky') && !toi?.ky_bang_otp && !toi?.khoa_quyen_ky;
+}
+
 /** Hồ sơ đã ký xong, chưa gắn văn bản đi và không đang chuyển sang đơn vị khác; cùng điều kiện quyền với API `chuyen-van-ban-di-du-thao/`. */
 export function coTheChuyenVanBanDi(hoSo: HoSo, toi: NguoiDungHienTai | null): boolean {
   return hoSo.trang_thai === 'HOAN_THANH' && hoSo.van_ban_id == null && !hoSo.chuyen_don_vi
