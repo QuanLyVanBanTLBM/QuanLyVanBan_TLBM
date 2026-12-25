@@ -10,7 +10,8 @@ Thông báo người trong luồng trình ký (bảng `signing_notification`, ki
   sửa (`YEU_CAU_SUA`), bị hủy (`HUY`: người ký đã được mở trên lượt hiện hành và người tạo khi quản trị hủy
   thay); tin nhắn trao đổi khi trả sửa (`TIN_NHAN`); trao đổi trên hồ sơ
   (`BINH_LUAN`, chỉ kênh trong ứng dụng, hiện ở chuông thông báo); nhắc hạn (`NHAC_HAN`, `QUA_HAN`,
-  lệnh `nhac_han_trinh_ky`); người ký bị thay (`THAY_NGUOI_KY`). Người thực hiện thao tác không tự nhận thông báo của mình.
+  lệnh `nhac_han_trinh_ky`); người ký bị thay (`THAY_NGUOI_KY`);
+  văn thư khi hồ sơ ký xong mà chưa chuyển sang văn bản đi (`CAN_CHUYEN_VAN_BAN_DI`). Người thực hiện thao tác không tự nhận thông báo của mình.
 """
 
 import logging
@@ -47,6 +48,7 @@ TEN_LOAI = {
     "YEU_CAU_SUA": "Trả lại để sửa",
     "HUY": "Hồ sơ đã hủy",
     "CHUYEN_DON_VI": "Hồ sơ chuyển đến đơn vị phòng ban",
+    "CAN_CHUYEN_VAN_BAN_DI": "Hồ sơ đã ký xong, cần chuyển sang văn bản đi",
     "THAY_NGUOI_KY": "Đã có người khác ký thay",
     "TIN_NHAN": "Tin nhắn trao đổi",
     "BINH_LUAN": "Trao đổi mới trên hồ sơ",
@@ -184,6 +186,13 @@ def chuyen_don_vi(chuyen, nguoi_nhan):
     for nguoi in nguoi_nhan:
         if nguoi.pk != chuyen.nguoi_chuyen_id:
             _tao(chuyen.trinh_ky, nguoi, "CHUYEN_DON_VI", f"CHUYEN_DON_VI:{chuyen.pk}:{nguoi.pk}")
+
+
+def can_chuyen_van_ban_di(yeu_cau, luot, nguoi_nhan):
+    """Hồ sơ ký xong chưa vào sổ: báo văn thư. Người tạo đã nhận thư `HOAN_THANH` nên chỉ báo trên chuông."""
+    for nguoi in nguoi_nhan:
+        kenh = (enums.KenhThongBao.IN_APP,) if nguoi.pk == yeu_cau.create_by_id else CA_HAI_KENH
+        _tao(yeu_cau, nguoi, "CAN_CHUYEN_VAN_BAN_DI", f"CAN_CHUYEN_VAN_BAN_DI:{luot.pk}:{nguoi.pk}", cac_kenh=kenh)
 
 
 def da_thay_nguoi_ky(nhat_ky, nguoi_ky_cu):
@@ -373,12 +382,16 @@ def gui_lai_email_ton():
 
 
 def cua_toi(nguoi, gioi_han=50, loai=()):
-    """Thông báo trong ứng dụng của `nguoi` (`loai`: chỉ các loại này); bỏ thông báo trao đổi của hồ sơ mà họ không còn xem được trao đổi."""
+    """Thông báo trong ứng dụng của `nguoi` (`loai`: chỉ các loại này); bỏ thông báo trao đổi của hồ sơ mà họ
+    không còn xem được trao đổi và thông báo cần chuyển văn bản đi của hồ sơ đã chuyển hoặc đã giao đơn vị khác."""
     from .trinh_ky import trao_doi_xem_duoc  # trinh_ky nhập thong_bao
 
     return (SigningNotification.objects.filter(nguoi_nhan=nguoi, kenh=enums.KenhThongBao.IN_APP,
                                                **({"loai_thong_bao__in": loai} if loai else {}))
             .exclude(Q(loai_thong_bao="BINH_LUAN") & ~Q(trinh_ky__in=trao_doi_xem_duoc(nguoi).values("pk")))
+            .exclude(Q(loai_thong_bao="CAN_CHUYEN_VAN_BAN_DI") & (
+                Q(trinh_ky__van_ban_id__isnull=False)
+                | Q(trinh_ky__in=SigningTransfer.objects.filter(thu_hoi_luc__isnull=True).values("trinh_ky"))))
             .select_related("trinh_ky__quy_trinh", "trinh_ky__create_by", "nguoi_nhan", "buoc_ky__buoc_ky")
             .order_by("-created_at", "-pk")
             [:gioi_han])

@@ -365,6 +365,19 @@ def trinh_ky_xem_duoc(nguoi):
     return queryset.alias(goc=_goc_chuoi()).filter(dieu_kien)
 
 
+def van_thu_phat_hanh(yeu_cau):
+    """
+    Văn thư được báo khi hồ sơ ký xong để chuyển sang văn bản đi: xem được mọi hồ sơ đã ký xong (`view_all_trinhky`),
+    tạo được văn bản đi và xem được chính hồ sơ này; không kể quản trị viên. Ưu tiên văn thư của đơn vị hồ sơ; đơn vị
+    không có văn thư thì báo mọi văn thư còn lại.
+    """
+    don_vi_id = yeu_cau.don_vi_id or yeu_cau.quy_trinh.don_vi_ap_dung_id
+    ds = [u for u in to_chuc.nguoi_co_quyen(XEM_TAT_CA)
+          if not to_chuc.la_quan_tri(u) and co_quyen_tao_van_ban_di(u)
+          and trinh_ky_xem_duoc(u).filter(pk=yeu_cau.pk).exists()]
+    return [u for u in ds if don_vi_id in to_chuc.ids_don_vi_cua(u)] or ds
+
+
 def trao_doi_xem_duoc(nguoi):
     """
     Hồ sơ mà `nguoi` xem được cả trao đổi nội bộ: tin nhắn và tệp trao đổi, yêu cầu sửa, ghi chú khi ký. Như

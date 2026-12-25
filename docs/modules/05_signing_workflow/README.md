@@ -91,6 +91,12 @@ thống kê; ngoài phạm vi trả 404.
 Đơn vị phối hợp chỉ xem và trao đổi: `cancel_trinhky` chỉ hủy thay được khi là người ký, thuộc đơn vị chính hoặc có quyền
 giám sát.
 
+### Báo văn thư khi ký xong
+
+Hồ sơ ký xong mà chưa gắn văn bản đi thì văn thư của đơn vị hồ sơ nhận thông báo `CAN_CHUYEN_VAN_BAN_DI` (chuông và email);
+đơn vị không có văn thư thì báo văn thư các đơn vị khác. Văn thư là tài khoản có `view_all_trinhky` và tạo được văn bản đi.
+Thông báo trên chuông tự ẩn khi hồ sơ đã chuyển sang văn bản đi hoặc đã giao đơn vị khác.
+
 ### Thay người ký
 
 Người tạo hoặc quản trị viên thay được người ký đang chờ ở cấp đang ký (vắng mặt, quá hạn, bị khóa quyền ký), bắt buộc
