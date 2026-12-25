@@ -1,12 +1,21 @@
 export type Salutation = 'ONG' | 'BA';
 
+export interface NewStaffGreeting {
+  key: string;
+  label: string;
+  title: string;
+  text: string;
+}
+
 export interface NewStaffIntro {
   recipients: string;
   salutation: Salutation | '';
   photo: File | null;
+  /** Mã mẫu lời chào; trống thì máy chủ dùng mẫu đầu tiên. */
+  greeting: string;
 }
 
-export const EMPTY_INTRO: NewStaffIntro = { recipients: '', salutation: '', photo: null };
+export const EMPTY_INTRO: NewStaffIntro = { recipients: '', salutation: '', photo: null, greeting: '' };
 
 const MAX_RECIPIENTS = 20;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -46,6 +55,7 @@ export function toIntroFormData(intro: NewStaffIntro): FormData {
   const form = new FormData();
   form.append('recipients', splitRecipients(intro.recipients).join('; '));
   form.append('salutation', intro.salutation);
+  if (intro.greeting) form.append('greeting', intro.greeting);
   if (intro.photo) form.append('photo', intro.photo);
   return form;
 }

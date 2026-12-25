@@ -1,15 +1,27 @@
 """API giới thiệu nhân sự mới (#872)."""
 from datetime import timedelta
 
+from django.core import signing
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from .models import Employee, NewStaffAnnouncement
-from .new_staff import NewStaffError, load_photo, parse_recipients, render_poster, send_announcement
+from .new_staff import (
+    DEFAULT_GREETING,
+    GREETINGS,
+    NewStaffError,
+    list_greetings,
+    load_card,
+    load_photo,
+    parse_recipients,
+    render_photo,
+    save_card_photo,
+    send_announcement,
+)
 
 NOTIFICATION_DAYS = 7
 NOTIFICATION_LIMIT = 50
@@ -29,11 +41,12 @@ def announce_employee(employee, data, files, actor):
         salutation = str(data.get("salutation", "")).strip().upper()
         if salutation not in NewStaffAnnouncement.Salutation.values:
             raise NewStaffError("employees.messages.newStaffSalutationRequired")
+        greeting = str(data.get("greeting") or DEFAULT_GREETING).strip()
+        if greeting not in GREETINGS:
+            raise NewStaffError("employees.messages.newStaffGreetingInvalid")
         if employee.trang_thai != Employee.Status.LAM_VIEC or not employee.is_active:
             raise NewStaffError("employees.messages.newStaffNotWorking")
-        photo = load_photo(files.get("photo"))
-        subtitle = f"{employee.chuc_vu.name} {employee.don_vi.ten}"
-        poster = render_poster(photo, salutation, employee.ho_ten, subtitle)
+        photo = render_photo(load_photo(files.get("photo")))
     except NewStaffError as exc:
         return _error(exc.key)
 
@@ -49,7 +62,7 @@ def announce_employee(employee, data, files, actor):
 
         record.email_nhan = "; ".join(recipients)
         record.danh_xung = salutation
-        sent = send_announcement(recipients, salutation, employee.ho_ten, subtitle, poster)
+        sent = send_announcement(recipients, employee, salutation, photo, greeting)
         record.trang_thai = (
             NewStaffAnnouncement.Status.DA_GUI if sent else NewStaffAnnouncement.Status.LOI
         )
@@ -58,6 +71,7 @@ def announce_employee(employee, data, files, actor):
 
     if not sent:
         return _error("employees.messages.newStaffSendFailed", status.HTTP_502_BAD_GATEWAY)
+    save_card_photo(employee.pk, photo)
     return Response({"detail": "employees.messages.newStaffSent", "recipients": len(recipients)})
 
 
@@ -87,3 +101,28 @@ def new_staff_view(request):
             for record in records
         ]
     })
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def new_staff_greetings_view(request):
+    """Các mẫu lời chào của thư giới thiệu để người gửi chọn."""
+    return Response({"results": list_greetings()})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def new_staff_card_view(request):
+    """Dữ liệu tối thiểu cho thiệp chào mừng 3D theo token ký trong thư, không cần tài khoản."""
+    token = request.data.get("token") if isinstance(request.data, dict) else None
+    if not isinstance(token, str) or not token.strip():
+        return Response({"error": "Thiếu liên kết thiệp hợp lệ."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        card = load_card(token.strip())
+    except signing.SignatureExpired:
+        return Response({"error": "Liên kết thiệp đã hết hạn."}, status=status.HTTP_410_GONE)
+    except signing.BadSignature:
+        return Response({"error": "Liên kết thiệp không hợp lệ."}, status=status.HTTP_400_BAD_REQUEST)
+    response = Response({"card": card})
+    response["Cache-Control"] = "private, no-store"
+    return response

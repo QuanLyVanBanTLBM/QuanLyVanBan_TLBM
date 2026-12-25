@@ -229,6 +229,8 @@
       "salutationPlaceholder": "Choose",
       "mr": "Mr",
       "mrs": "Ms",
+      "greeting": "Greeting template",
+      "greetingDefault": "Default template",
       "createdButNotSent": "The employee was added but the introduction was not sent.",
       "resend": "Send again"
     },
@@ -243,8 +245,8 @@
       "newStaffPhotoInvalid": "The photo must be a valid JPG or PNG file.",
       "newStaffPhotoTooLarge": "The photo must not exceed 2 MB.",
       "newStaffSalutationRequired": "Choose Mr or Ms.",
+      "newStaffGreetingInvalid": "The greeting template is not valid.",
       "newStaffNotWorking": "Only working employees can be introduced.",
-      "newStaffFontMissing": "The server has no Vietnamese font to build the poster.",
       "fetchError": "Failed to load employee list.",
       "downloadSuccess": "Excel template downloaded successfully!",
       "downloadError": "Failed to download template. Please try again.",

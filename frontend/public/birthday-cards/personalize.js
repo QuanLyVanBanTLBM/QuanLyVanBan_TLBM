@@ -1,4 +1,5 @@
 (() => {
+  const cardApi = document.currentScript?.dataset.cardApi || '/api/birthdays/card/';
   const optionalFieldStyle = document.createElement('style');
   optionalFieldStyle.textContent = '[data-card-optional][hidden] { display: none !important; }';
   document.head.append(optionalFieldStyle);
@@ -8,7 +9,7 @@
 
   // Remove the token before this page loads its animation scripts.
   history.replaceState(null, '', window.location.pathname);
-  const data = fetch('/api/birthdays/card/', {
+  const data = fetch(cardApi, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token }),
@@ -64,6 +65,12 @@
     for (const field of document.querySelectorAll('[data-card-field]')) {
       const value = card[field.dataset.cardField];
       if (typeof value === 'string') field.textContent = value;
+    }
+
+    const photo = document.querySelector('[data-card-photo]');
+    if (photo && typeof card.photo === 'string' && card.photo.startsWith('data:image/jpeg;base64,')) {
+      photo.src = card.photo;
+      photo.hidden = false;
     }
 
     for (const optional of document.querySelectorAll('[data-card-optional]')) {
