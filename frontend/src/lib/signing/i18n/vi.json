@@ -256,12 +256,12 @@
   "thayNguoiKy": {
     "nut": "Thay người ký",
     "tieuDe": "Thay người ký",
-    "goiY": "Người ký đang chờ bị khóa quyền ký nên hồ sơ chưa tiếp tục được. Chọn người thay; chữ ký đã có được giữ nguyên.",
+    "goiY": "Dùng khi người ký đang chờ vắng mặt, quá hạn hoặc bị khóa quyền ký. Chữ ký đã có được giữ nguyên; người bị thay nhận thông báo kèm lý do.",
     "nguoiCanThay": "Người ký cần thay",
     "nguoiThay": "Người ký mới",
     "timNguoi": "Tìm theo tên, chức vụ, đơn vị",
     "chonNguoi": "Chọn người ký mới",
-    "khongCoUngVien": "Không có tài khoản phù hợp: cần còn hoạt động, có quyền ký, không bị khóa quyền ký, chưa có trong cấp và đúng thứ bậc chức vụ.",
+    "khongCoUngVien": "Không có tài khoản phù hợp: cần còn hoạt động, có quyền ký, không bị khóa quyền ký, không phải người tạo hồ sơ, chưa có trong cấp và đúng thứ bậc chức vụ.",
     "lyDo": "Lý do thay người ký",
     "xacNhan": "Thay người ký",
     "thanhCong": "Đã thay người ký."
@@ -490,7 +490,7 @@
     "quyen_ky_bi_khoa": "Quyền ký của tài khoản đang bị quản trị viên khóa. Liên hệ quản trị viên.",
     "ho_so_khong_cho_ky": "Chỉ thay người ký của hồ sơ đang chờ ký.",
     "nguoi_ky_khong_the_thay": "Chỉ thay người ký đang chờ ở cấp đang ký.",
-    "nguoi_ky_khong_bi_khoa_quyen_ky": "Chỉ thay người ký có quyền ký đang bị khóa.",
+    "nguoi_ky_moi_la_nguoi_tao": "Người tạo hồ sơ không được ký thay hồ sơ của mình.",
     "nguoi_ky_moi_khong_hoat_dong": "Tài khoản người ký mới không còn hoạt động.",
     "khong_tim_thay_tai_khoan": "Không tìm thấy tài khoản người ký mới.",
     "quyen_ky_da_bi_khoa": "Quyền ký của tài khoản đang bị khóa.",

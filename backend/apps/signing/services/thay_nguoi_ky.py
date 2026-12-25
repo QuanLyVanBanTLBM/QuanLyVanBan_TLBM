@@ -1,13 +1,13 @@
 """
-Thay người ký của hồ sơ đang chờ người ký bị khóa quyền ký (issue #499, phân vùng 3 của #447).
+Thay người ký của hồ sơ đang chờ ký (issue #499, phân vùng 3 của #447; mở rộng cho vắng mặt/quá hạn).
 
 - Người thực hiện: quản trị viên hoặc người tạo hồ sơ; bắt buộc nhập lý do.
-- Đối tượng thay: người ký đang chờ (`CHO_KY`, đã được mở) ở cấp đang ký của lượt trình đang chờ ký, có quyền ký
-  đang bị khóa. Người ký khác, cấp khác và chữ ký đã có giữ nguyên.
-- Người thay: tài khoản hoạt động, có `sign_trinhky`, không bị khóa quyền ký, không trùng trong cấp, thỏa quy tắc
-  thứ bậc chức vụ giữa các cấp (#351).
-- Cập nhật tại chỗ dòng người ký (vị trí ký giữ nguyên), ghi `signing_audit_log` và báo người ký mới trong cùng
-  transaction. Hủy hồ sơ vẫn là lối thoát riêng.
+- Đối tượng thay: người ký đang chờ (`CHO_KY`, đã được mở) ở cấp đang ký của lượt trình đang chờ ký, dù vắng mặt,
+  quá hạn hay bị khóa quyền ký. Người ký khác, cấp khác và chữ ký đã có giữ nguyên.
+- Người thay: tài khoản hoạt động, có `sign_trinhky`, không bị khóa quyền ký, không phải người tạo hồ sơ, không
+  trùng trong cấp, thỏa quy tắc thứ bậc chức vụ giữa các cấp (#351).
+- Cập nhật tại chỗ dòng người ký (vị trí ký giữ nguyên), ghi `signing_audit_log`, báo người ký mới và người ký bị
+  thay (kèm lý do) trong cùng transaction. Hủy hồ sơ vẫn là lối thoát riêng.
 """
 
 from django.contrib.auth import get_user_model
@@ -39,12 +39,9 @@ def ids_thay_duoc(yeu_cau, nguoi):
     luot = yeu_cau.luot_trinh_set.order_by("-so_luot").first()
     if luot is None or luot.trang_thai != enums.TrangThaiLuotTrinh.CHO_KY:
         return set()
-    bi_khoa = quyen_ky.ids_dang_bi_khoa()
-    if not bi_khoa:
-        return set()
     return set(SigningRequestStepSigner.objects.filter(
         buoc_ky__luot_trinh=luot, buoc_ky__trang_thai=enums.TrangThaiCapKy.DANG_KY,
-        trang_thai=enums.TrangThaiNguoiKy.CHO_KY, thoi_diem_mo__isnull=False, nguoi_ky_id__in=bi_khoa,
+        trang_thai=enums.TrangThaiNguoiKy.CHO_KY, thoi_diem_mo__isnull=False,
     ).values_list("pk", flat=True))
 
 
@@ -57,7 +54,10 @@ def _luot_dang_cho_ky(yeu_cau):
     return luot
 
 
-def _kiem_tra_nguoi_thay(nguoi_ky, nguoi_moi):
+def _kiem_tra_nguoi_thay(yeu_cau, nguoi_ky, nguoi_moi):
+    if nguoi_moi.pk == yeu_cau.create_by_id:
+        raise SigningError(code="nguoi_ky_moi_la_nguoi_tao", detail="Người tạo hồ sơ không được ký thay hồ sơ của mình.",
+                           fields={"nguoi_ky_moi_id": ["Là người tạo hồ sơ."]})
     if not nguoi_moi.is_active:
         raise SigningError(code="nguoi_ky_moi_khong_hoat_dong", detail="Tài khoản người ký mới không còn hoạt động.",
                            fields={"nguoi_ky_moi_id": ["Tài khoản không hoạt động."]})
@@ -98,14 +98,14 @@ def _dong_nguoi_ky_thay_duoc(yeu_cau, nguoi_ky_id):
 
 def ung_vien_thay(yeu_cau, nguoi_thuc_hien, nguoi_ky_id, tu_khoa="", toi_da=30):
     """
-    Tài khoản có thể thay `nguoi_ky_id`: đang hoạt động, có quyền ký, không bị khóa quyền ký, chưa có trong cấp và
-    thỏa thứ bậc chức vụ. Tìm theo họ tên, tên đăng nhập, chức vụ, đơn vị (không phân biệt hoa thường và dấu).
+    Tài khoản có thể thay `nguoi_ky_id`: đang hoạt động, có quyền ký, không bị khóa quyền ký, không phải người tạo hồ sơ,
+    chưa có trong cấp và thỏa thứ bậc chức vụ. Tìm theo họ tên, tên đăng nhập, chức vụ, đơn vị (không phân biệt hoa thường và dấu).
     """
     if not duoc_thay_nguoi_ky(yeu_cau, nguoi_thuc_hien):
         raise SigningError(code="khong_co_quyen", detail="Chỉ người tạo hoặc quản trị viên được thay người ký.",
                            status_code=status.HTTP_403_FORBIDDEN)
     luot, nguoi_ky = _dong_nguoi_ky_thay_duoc(yeu_cau, nguoi_ky_id)
-    if nguoi_ky is None or quyen_ky.khoa_dang_hieu_luc(nguoi_ky.nguoi_ky) is None:
+    if nguoi_ky is None:
         return []
     tu_khoa = tim_kiem.bo_dau(tu_khoa or "")
     bi_khoa = quyen_ky.ids_dang_bi_khoa()
@@ -113,7 +113,7 @@ def ung_vien_thay(yeu_cau, nguoi_thuc_hien, nguoi_ky_id, tu_khoa="", toi_da=30):
     lien_quan = [f for f in ("chuc_vu", "don_vi")
                  if any(x.name == f for x in get_user_model()._meta.get_fields())]
     ket_qua = []
-    for u in get_user_model().objects.filter(is_active=True).exclude(pk__in=bi_khoa | da_co) \
+    for u in get_user_model().objects.filter(is_active=True).exclude(pk__in=bi_khoa | da_co | {yeu_cau.create_by_id}) \
             .select_related(*lien_quan).order_by("pk").iterator(chunk_size=500):
         ten, chuc_vu, don_vi = to_chuc.ten_hien_thi(u), to_chuc.ten_chuc_vu(u), to_chuc.ten_don_vi(u)
         if tu_khoa and tu_khoa not in tim_kiem.bo_dau(" ".join((ten, u.get_username(), chuc_vu, don_vi))):
@@ -152,31 +152,30 @@ def thay_nguoi_ky(yeu_cau, nguoi_thuc_hien, *, nguoi_ky_id, nguoi_ky_moi_id, ly_
             or nguoi_ky.trang_thai != enums.TrangThaiNguoiKy.CHO_KY or nguoi_ky.thoi_diem_mo is None):
         raise ConflictError(code="nguoi_ky_khong_the_thay",
                             detail="Chỉ thay người ký đang chờ ở cấp đang ký.")
-    if quyen_ky.khoa_dang_hieu_luc(nguoi_ky.nguoi_ky) is None:
-        raise ConflictError(code="nguoi_ky_khong_bi_khoa_quyen_ky",
-                            detail="Chỉ thay người ký có quyền ký đang bị khóa.")
 
     nguoi_moi = get_user_model().objects.select_for_update().filter(pk=nguoi_ky_moi_id).first()
     if nguoi_moi is None:
         raise SigningError(code="khong_tim_thay_tai_khoan", detail="Không tìm thấy tài khoản người ký mới.",
                            status_code=status.HTTP_404_NOT_FOUND, fields={"nguoi_ky_moi_id": ["Không tồn tại."]})
-    _kiem_tra_nguoi_thay(nguoi_ky, nguoi_moi)
+    _kiem_tra_nguoi_thay(yeu_cau, nguoi_ky, nguoi_moi)
     chuc_vu_moi_id = getattr(nguoi_moi, "chuc_vu_id", None)
     _kiem_tra_thu_bac(luot, nguoi_ky, chuc_vu_moi_id)
 
-    nguoi_ky_cu_id = nguoi_ky.nguoi_ky_id
+    nguoi_ky_cu = nguoi_ky.nguoi_ky
     nguoi_ky.nguoi_ky = nguoi_moi
     nguoi_ky.chuc_vu_id = chuc_vu_moi_id
     nguoi_ky.ten_nguoi_ky = to_chuc.ten_hien_thi(nguoi_moi) or nguoi_moi.get_username()
     nguoi_ky.ten_chuc_vu = to_chuc.ten_chuc_vu(nguoi_moi) or None
     nguoi_ky.thoi_diem_mo = timezone.now()
     nguoi_ky.save(update_fields=["nguoi_ky", "chuc_vu", "ten_nguoi_ky", "ten_chuc_vu", "thoi_diem_mo"])
-    ghi_nhat_ky(
+    nhat_ky = ghi_nhat_ky(
         nguoi_thuc_hien, LOAI, nguoi_ky.pk, "THAY_NGUOI_KY", trinh_ky=yeu_cau, luot_trinh=luot, buoc_ky=nguoi_ky,
         trang_thai_truoc=enums.TrangThaiNguoiKy.CHO_KY, trang_thai_sau=enums.TrangThaiNguoiKy.CHO_KY, chi_tiet=ly_do,
-        du_lieu_kem_theo={"cap_ky": nguoi_ky.buoc_ky_id, "nguoi_ky_cu_id": nguoi_ky_cu_id,
+        du_lieu_kem_theo={"cap_ky": nguoi_ky.buoc_ky_id, "nguoi_ky_cu_id": nguoi_ky_cu.pk,
                           "nguoi_ky_moi_id": nguoi_moi.pk},
         dia_chi_ip=dia_chi_ip,
     )
     thong_bao.can_ky(nguoi_ky)
+    if nguoi_ky_cu.pk != nguoi_thuc_hien.pk:
+        thong_bao.da_thay_nguoi_ky(nhat_ky, nguoi_ky_cu)
     return yeu_cau

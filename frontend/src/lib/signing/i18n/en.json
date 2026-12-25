@@ -256,12 +256,12 @@
   "thayNguoiKy": {
     "nut": "Replace signer",
     "tieuDe": "Replace signer",
-    "goiY": "The waiting signer has the signing right locked, so the request cannot continue. Choose a replacement; existing signatures are kept.",
+    "goiY": "Use this when the waiting signer is absent, overdue or has the signing right locked. Existing signatures are kept; the replaced signer is notified with the reason.",
     "nguoiCanThay": "Signer to replace",
     "nguoiThay": "New signer",
     "timNguoi": "Search by name, position, unit",
     "chonNguoi": "Select the new signer",
-    "khongCoUngVien": "No suitable account: it must be active, hold the signing right, not be locked, not already be in the level and match the position order.",
+    "khongCoUngVien": "No suitable account: it must be active, hold the signing right, not be locked, not be the request creator, not already be in the level and match the position order.",
     "lyDo": "Reason for replacing the signer",
     "xacNhan": "Replace signer",
     "thanhCong": "Signer replaced."
@@ -490,7 +490,7 @@
     "quyen_ky_bi_khoa": "The signing right of the account is locked by an administrator. Contact an administrator.",
     "ho_so_khong_cho_ky": "Only requests waiting for signatures can have a signer replaced.",
     "nguoi_ky_khong_the_thay": "Only a signer waiting at the current signing level can be replaced.",
-    "nguoi_ky_khong_bi_khoa_quyen_ky": "Only a signer whose signing right is locked can be replaced.",
+    "nguoi_ky_moi_la_nguoi_tao": "The request creator cannot sign their own request as a replacement.",
     "nguoi_ky_moi_khong_hoat_dong": "The new signer's account is no longer active.",
     "khong_tim_thay_tai_khoan": "The new signer's account was not found.",
     "quyen_ky_da_bi_khoa": "The signing right of the account is already locked.",

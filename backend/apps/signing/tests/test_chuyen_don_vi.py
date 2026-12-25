@@ -303,7 +303,7 @@ class ChuyenDonViTests(DonViBase):
         self.assertNotIn("ghi_chu_ky", str(c.get(f"{goc}bang-chung/").data["noi_dung_chuan_hoa"]))
         dong = next(x for x in c.get(f"{BASE}/", {"hop": "tat_ca"}).data["results"] if x["id"] == self.v1)
         self.assertEqual((dong["xem_trao_doi"], dong["so_binh_luan"]), (False, 0))
-        self.assertFalse(thong_bao.cua_toi(self.nguoi_b, loai="BINH_LUAN").exists())
+        self.assertFalse(thong_bao.cua_toi(self.nguoi_b, loai=("BINH_LUAN",)).exists())
 
         c = self.client_cua(self.nguoi_a)
         xem = c.get(goc)
@@ -311,7 +311,7 @@ class ChuyenDonViTests(DonViBase):
         self.assertIn(bi_mat, str(xem.data))
         self.assertEqual(len(c.get(f"{goc}binh-luan/").data), 1)
         self.assertIn("ghi_chu_ky", str(c.get(f"{goc}bang-chung/").data["noi_dung_chuan_hoa"]))
-        self.assertTrue(thong_bao.cua_toi(self.nguoi_a, loai="BINH_LUAN").exists())
+        self.assertTrue(thong_bao.cua_toi(self.nguoi_a, loai=("BINH_LUAN",)).exists())
 
     def test_sender_registry_clerk_does_not_see_completed_next_version(self):
         van_thu = {ban: self.nguoi_dung(f"van_thu_{i}", ban, "view_all_trinhky")

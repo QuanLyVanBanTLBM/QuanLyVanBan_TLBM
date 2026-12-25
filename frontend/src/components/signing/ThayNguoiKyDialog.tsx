@@ -1,5 +1,5 @@
 /**
- * Thay người ký (#500, phân vùng 3 của #447): người tạo hoặc quản trị viên thay người ký đang chờ có quyền ký bị khóa.
+ * Thay người ký (#500, phân vùng 3 của #447): người tạo hoặc quản trị viên thay người ký đang chờ (vắng mặt, quá hạn hoặc bị khóa quyền ký).
  * Danh sách ứng viên do máy chủ lọc (quyền ký, khóa quyền ký, trùng cấp, thứ bậc chức vụ); lý do bắt buộc.
  */
 import { useEffect, useState } from 'react';

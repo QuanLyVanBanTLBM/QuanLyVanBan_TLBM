@@ -46,9 +46,10 @@ interface NewStaffApiItem {
   created_at: string;
 }
 
-/** Thông báo trao đổi mới trên hồ sơ trình ký (`/api/v1/signing/thong-bao/`). */
-interface SigningCommentApiItem {
+/** Thông báo Trình ký hiện trên chuông: trao đổi mới, người ký bị thay (`/api/v1/signing/thong-bao/`). */
+interface SigningNoticeApiItem {
   id: number;
+  loai_thong_bao: string;
   trinh_ky: number;
   van_ban: string;
   nguoi_thao_tac: string | null;
@@ -56,7 +57,14 @@ interface SigningCommentApiItem {
   created_at: string;
 }
 
-const SIGNING_COMMENT_REFRESH_MS = 60_000;
+const SIGNING_NOTICE_REFRESH_MS = 60_000;
+
+/** Loại thông báo Trình ký hiện trên chuông và nhãn của từng loại. */
+const SIGNING_NOTICE_BADGES: Record<string, string> = {
+  BINH_LUAN: 'notifications.signingCommentBadge',
+  THAY_NGUOI_KY: 'notifications.signingReplacedBadge',
+};
+const SIGNING_NOTICE_URL = `/api/v1/signing/thong-bao/?loai_thong_bao=${Object.keys(SIGNING_NOTICE_BADGES).join(',')}`;
 
 interface DashboardOverviewApiResponse {
   kpis?: {
@@ -99,20 +107,20 @@ export default function NotificationStreams() {
   const [streams, setStreams] = useState<StreamData[]>(SAMPLE_STREAMS);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [newStaff, setNewStaff] = useState<NewStaffApiItem[]>([]);
-  const [signingComments, setSigningComments] = useState<SigningCommentApiItem[]>([]);
+  const [signingNotices, setSigningNotices] = useState<SigningNoticeApiItem[]>([]);
 
-  // Trao đổi mới trên hồ sơ trình ký: nạp khi vào trang, khi mở chuông và định kỳ
+  // Thông báo Trình ký (trao đổi, thay người ký): nạp khi vào trang, khi mở chuông và định kỳ
   useEffect(() => {
     const load = () => {
       if (!(localStorage.getItem('tlbm_access_token') || localStorage.getItem('tlbm_token'))) return;
-      apiClient<{ results?: SigningCommentApiItem[] }>('/api/v1/signing/thong-bao/?loai_thong_bao=BINH_LUAN')
-        .then((data) => setSigningComments(data?.results ?? []))
+      apiClient<{ results?: SigningNoticeApiItem[] }>(SIGNING_NOTICE_URL)
+        .then((data) => setSigningNotices(data?.results ?? []))
         .catch(() => {
           // Không có quyền Trình ký hoặc lỗi mạng: giữ danh sách hiện có
         });
     };
     load();
-    const timer = window.setInterval(load, SIGNING_COMMENT_REFRESH_MS);
+    const timer = window.setInterval(load, SIGNING_NOTICE_REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [isOpen]);
 
@@ -298,8 +306,8 @@ export default function NotificationStreams() {
     // 1. Đánh dấu thông báo cụ thể này đã đọc và trừ số đếm chưa đọc trên từng mục (Dòng 18)
     handleMarkItemRead(item.id);
 
-    // Thông báo nhân sự mới chỉ để đọc, không có trang chi tiết
-    if (item.id.startsWith('staff-')) return;
+    // Thông báo nhân sự mới và thông báo bị thay người ký chỉ để đọc, không mở trang chi tiết
+    if (item.id.startsWith('staff-') || item.id.startsWith('replaced-')) return;
 
     setIsOpen(false);
     // 2. Chuyển hướng hoặc mở xem trước
@@ -363,11 +371,12 @@ export default function NotificationStreams() {
     time: new Date(person.created_at).toLocaleDateString('vi-VN'),
     isRead: readIds.has(`staff-${person.id}`),
   }));
-  const commentItems: NotificationItem[] = signingComments.map((c) => {
-    const id = `comment-${c.trinh_ky}-${c.id}`;
+  const signingNoticeItems: NotificationItem[] = signingNotices.map((c) => {
+    // Người ký đã bị thay có thể không còn xem được hồ sơ nên thông báo chỉ để đọc
+    const id = c.loai_thong_bao === 'THAY_NGUOI_KY' ? `replaced-${c.id}` : `comment-${c.trinh_ky}-${c.id}`;
     return {
       id,
-      code: t('notifications.signingCommentBadge'),
+      code: t(SIGNING_NOTICE_BADGES[c.loai_thong_bao] ?? 'notifications.signingCommentBadge'),
       title: c.van_ban,
       senderOrDept: [c.nguoi_thao_tac, c.ly_do].filter(Boolean).join(': '),
       time: new Date(c.created_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }),
@@ -376,7 +385,7 @@ export default function NotificationStreams() {
   });
   const allStreams: StreamData[] = [
     ...streams.map((s) => (s.type === 'approvals'
-      ? { ...s, items: [...commentItems, ...s.items], unreadCount: s.unreadCount + commentItems.filter((i) => !i.isRead).length }
+      ? { ...s, items: [...signingNoticeItems, ...s.items], unreadCount: s.unreadCount + signingNoticeItems.filter((i) => !i.isRead).length }
       : s)),
     {
       type: 'newStaff',

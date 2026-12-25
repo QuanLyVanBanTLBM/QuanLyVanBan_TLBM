@@ -613,7 +613,7 @@ class TrinhKyActionView(SigningAPIView):
 class ThayNguoiKyView(SigningAPIView):
     """
     POST /trinh-ky/<pk>/thay-nguoi-ky/ {nguoi_ky_id, nguoi_ky_moi_id, ly_do}: người tạo hoặc quản trị viên thay người
-    ký đang chờ có quyền ký bị khóa (#499). Chữ ký đã có giữ nguyên.
+    ký đang chờ ở cấp đang ký (vắng mặt, quá hạn, bị khóa quyền ký; #499). Chữ ký đã có giữ nguyên.
     GET /trinh-ky/<pk>/thay-nguoi-ky/?nguoi_ky_id=&q=: tài khoản có thể thay người ký đó (tối đa 30).
     """
 
@@ -990,7 +990,8 @@ def gio_dia_phuong(gia_tri):
 
 class ThongBaoView(SigningAPIView):
     """GET /thong-bao/: thông báo trong ứng dụng của người dùng hiện tại, mới nhất trước. Nhận `q` (tìm theo văn bản,
-    quy trình, người thực hiện, lý do — không phân biệt hoa thường/dấu), `loai_thong_bao` (một khóa của `TEN_LOAI`)
+    quy trình, người thực hiện, lý do — không phân biệt hoa thường/dấu), `loai_thong_bao` (khóa của `TEN_LOAI`,
+    nhiều loại cách nhau bằng dấu phẩy)
     và phân trang `page`, `page_size` (mặc định 10, tối đa 100, như danh sách hồ sơ). `han_xu_ly`: hạn của cấp ký với
     thông báo cần ký, nhắc hạn, quá hạn."""
 
@@ -998,8 +999,8 @@ class ThongBaoView(SigningAPIView):
 
     def get(self, request):
         ts = request.query_params
-        loai_loc = ts.get("loai_thong_bao", "")
-        if loai_loc and loai_loc not in thong_bao_service.TEN_LOAI:
+        loai_loc = [x.strip() for x in ts.get("loai_thong_bao", "").split(",") if x.strip()]
+        if not set(loai_loc) <= set(thong_bao_service.TEN_LOAI):
             raise SigningError(code="tham_so_khong_hop_le", detail="loai_thong_bao không hợp lệ.",
                                fields={"loai_thong_bao": ["Giá trị không hợp lệ."]})
         tu_khoa_goc = tu_khoa_tim_kiem(ts.get("q"))

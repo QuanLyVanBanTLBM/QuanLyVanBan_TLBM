@@ -1,9 +1,9 @@
-"""Thay người ký của hồ sơ đang chờ người ký bị khóa quyền ký (issue #499, phân vùng 3 của #447)."""
+"""Thay người ký đang chờ: bị khóa quyền ký (issue #499, phân vùng 3 của #447), vắng mặt hoặc quá hạn."""
 
 from django.contrib.auth import get_user_model
 
 from signing.models import SigningAuditLog, SigningNotification, SigningRequestStepSigner
-from signing.services import quyen_ky
+from signing.services import quyen_ky, thong_bao
 
 from .helpers import cap_quyen, dat_anh_chu_ky, tao_chuc_vu
 from .test_hanh_dong_ky_phase8 import KyBase, tao_pin
@@ -85,9 +85,28 @@ class ThayNguoiKyTests(KyBase):
         self.assertEqual((r.status_code, r.data["code"]), (403, "khong_co_quyen"))
         self.assertEqual(self.thay(self.la, self.ky1, self.moi).status_code, 404)
 
-    def test_signer_not_locked_rejected(self):
-        r = self.thay(self.tao, self.ky1, self.moi)
-        self.assertEqual((r.status_code, r.data["code"]), (409, "nguoi_ky_khong_bi_khoa_quyen_ky"))
+    def test_absent_signer_without_lock_can_be_replaced(self):
+        for nguoi, cu in ((self.tao, self.ky1), (self.quan_tri, self.ky2)):
+            moi = User.objects.create_user(f"thay_{cu.pk}")
+            cap_quyen(moi, "sign_trinhky")
+            r = self.thay(nguoi, cu, moi, ly_do="Người ký đi công tác")
+            self.assertEqual(r.status_code, 200, r.data)
+            self.assertEqual(self.dong(moi).trang_thai, "CHO_KY")
+
+    def test_replaced_signer_cannot_sign_and_is_notified_with_reason(self):
+        self.assertEqual(self.thay(self.tao, self.ky1, self.moi, ly_do="Người ký nghỉ phép").status_code, 200)
+        self.assertIn(self.ky(self.ky1).status_code, (403, 404))
+        tb = SigningNotification.objects.get(nguoi_nhan=self.ky1, loai_thong_bao="THAY_NGUOI_KY", kenh="IN_APP")
+        nguoi_thay, ly_do = thong_bao.thao_tac(tb)
+        self.assertEqual((nguoi_thay, ly_do), (self.tao.username, "Người ký nghỉ phép"))
+        self.assertIn("Lý do: Người ký nghỉ phép", thong_bao.noi_dung(tb)[1])
+
+    def test_creator_cannot_become_the_replacement(self):
+        cap_quyen(self.tao, "sign_trinhky")
+        for nguoi in (self.tao, self.quan_tri):
+            r = self.thay(nguoi, self.ky1, self.tao)
+            self.assertEqual((r.status_code, r.data["code"]), (400, "nguoi_ky_moi_la_nguoi_tao"))
+        self.assertNotIn(self.tao.pk, {u["id"] for u in self.ung_vien(self.tao, self.ky1).data})
 
     def test_only_signer_of_open_level_can_be_replaced(self):
         self.khoa_quyen(self.ky3)
@@ -146,16 +165,14 @@ class ThayNguoiKyTests(KyBase):
         self.assertEqual(r.status_code, 200, r.data)
 
     def test_detail_flags_replaceable_signer_only_for_creator_or_admin(self):
-        self.khoa_quyen(self.ky1)
-
         def co_the_thay(user):
             r = self.client_cua(User.objects.get(pk=user.pk)).get(f"{BASE}/{self.pk}/")
             self.assertEqual(r.status_code, 200, r.data)
             return {n["nguoi_ky"]: n["co_the_thay"] for cap in r.data["luot_trinh"][0]["cap_ky"]
                     for n in cap["nguoi_ky"]}
 
-        self.assertEqual(co_the_thay(self.tao), {self.ky1.pk: True, self.ky2.pk: False, self.ky3.pk: False})
-        self.assertEqual(co_the_thay(self.quan_tri), {self.ky1.pk: True, self.ky2.pk: False, self.ky3.pk: False})
+        self.assertEqual(co_the_thay(self.tao), {self.ky1.pk: True, self.ky2.pk: True, self.ky3.pk: False})
+        self.assertEqual(co_the_thay(self.quan_tri), {self.ky1.pk: True, self.ky2.pk: True, self.ky3.pk: False})
         self.assertEqual(set(co_the_thay(self.ky2).values()), {False})
 
     def ung_vien(self, nguoi, cu, **tham_so):
@@ -177,8 +194,7 @@ class ThayNguoiKyTests(KyBase):
         r = self.ung_vien(self.quan_tri, self.ky1, q="KY_MOI")
         self.assertEqual([u["id"] for u in r.data], [self.moi.pk])
 
-    def test_candidates_forbidden_for_other_user_and_empty_when_not_locked(self):
+    def test_candidates_forbidden_for_other_user_and_empty_when_not_open(self):
         self.assertEqual(self.ung_vien(self.la, self.ky1).status_code, 404)  # không xem được hồ sơ
         self.assertEqual(self.ung_vien(self.ky2, self.ky1).status_code, 403)  # xem được nhưng không phải người tạo
         self.assertEqual(self.ung_vien(self.tao, self.ky3).data, [])  # cấp chưa mở
-        self.assertEqual(self.ung_vien(self.tao, self.ky2).data, [])  # chưa bị khóa
