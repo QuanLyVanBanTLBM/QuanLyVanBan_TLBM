@@ -10,7 +10,7 @@ Thông báo người trong luồng trình ký (bảng `signing_notification`, ki
   sửa (`YEU_CAU_SUA`), bị hủy (`HUY`: người ký đã được mở trên lượt hiện hành và người tạo khi quản trị hủy
   thay); tin nhắn trao đổi khi trả sửa (`TIN_NHAN`); trao đổi trên hồ sơ
   (`BINH_LUAN`, chỉ kênh trong ứng dụng, hiện ở chuông thông báo); nhắc hạn (`NHAC_HAN`, `QUA_HAN`,
-  lệnh `nhac_han_trinh_ky`). Người thực hiện thao tác không tự nhận thông báo của mình.
+  lệnh `nhac_han_trinh_ky`); người ký bị thay (`THAY_NGUOI_KY`). Người thực hiện thao tác không tự nhận thông báo của mình.
 """
 
 import logging
@@ -47,6 +47,7 @@ TEN_LOAI = {
     "YEU_CAU_SUA": "Trả lại để sửa",
     "HUY": "Hồ sơ đã hủy",
     "CHUYEN_DON_VI": "Hồ sơ chuyển đến đơn vị phòng ban",
+    "THAY_NGUOI_KY": "Đã có người khác ký thay",
     "TIN_NHAN": "Tin nhắn trao đổi",
     "BINH_LUAN": "Trao đổi mới trên hồ sơ",
     "NHAC_HAN": "Sắp đến hạn ký",
@@ -185,6 +186,11 @@ def chuyen_don_vi(chuyen, nguoi_nhan):
             _tao(chuyen.trinh_ky, nguoi, "CHUYEN_DON_VI", f"CHUYEN_DON_VI:{chuyen.pk}:{nguoi.pk}")
 
 
+def da_thay_nguoi_ky(nhat_ky, nguoi_ky_cu):
+    """Báo người ký vừa bị thay (kèm người thực hiện và lý do) để việc thay người luôn minh bạch với người đó."""
+    _tao(nhat_ky.trinh_ky, nguoi_ky_cu, "THAY_NGUOI_KY", f"THAY_NGUOI_KY:{nhat_ky.pk}:{nguoi_ky_cu.pk}")
+
+
 NHAC_TRUOC_HAN = timedelta(hours=24)
 
 
@@ -247,6 +253,11 @@ def thao_tac(tb):
         chuyen = SigningTransfer.objects.filter(
             pk=int(tb.khoa_chong_gui_trung.split(":")[1])).select_related("nguoi_chuyen").first()
         return (ten_hien_thi(chuyen.nguoi_chuyen), chuyen.ghi_chu) if chuyen else ("", "")
+
+    if tb.loai_thong_bao == "THAY_NGUOI_KY":
+        log = (SigningAuditLog.objects.filter(pk=int(tb.khoa_chong_gui_trung.split(":")[1]))
+               .select_related("nguoi_thuc_hien").first())
+        return (ten_hien_thi(log.nguoi_thuc_hien), log.chi_tiet) if log else ("", "")
 
     hanh_dong = HANH_DONG_CUA_LOAI.get(tb.loai_thong_bao)
     if not hanh_dong:
@@ -361,12 +372,12 @@ def gui_lai_email_ton():
     return ok, len(ids) - ok
 
 
-def cua_toi(nguoi, gioi_han=50, loai=""):
-    """Thông báo trong ứng dụng của `nguoi`; bỏ thông báo trao đổi của hồ sơ mà họ không còn xem được trao đổi."""
+def cua_toi(nguoi, gioi_han=50, loai=()):
+    """Thông báo trong ứng dụng của `nguoi` (`loai`: chỉ các loại này); bỏ thông báo trao đổi của hồ sơ mà họ không còn xem được trao đổi."""
     from .trinh_ky import trao_doi_xem_duoc  # trinh_ky nhập thong_bao
 
     return (SigningNotification.objects.filter(nguoi_nhan=nguoi, kenh=enums.KenhThongBao.IN_APP,
-                                               **({"loai_thong_bao": loai} if loai else {}))
+                                               **({"loai_thong_bao__in": loai} if loai else {}))
             .exclude(Q(loai_thong_bao="BINH_LUAN") & ~Q(trinh_ky__in=trao_doi_xem_duoc(nguoi).values("pk")))
             .select_related("trinh_ky__quy_trinh", "trinh_ky__create_by", "nguoi_nhan", "buoc_ky__buoc_ky")
             .order_by("-created_at", "-pk")

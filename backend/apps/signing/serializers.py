@@ -355,8 +355,8 @@ class NguoiKyLuotSerializer(serializers.ModelSerializer):
                   "chieu_cao_khung", "chu_ky", "co_the_thay"]
 
     def get_co_the_thay(self, obj):
-        """Người dùng hiện tại được thay người ký này: người ký đang chờ ở cấp đang ký, quyền ký bị khóa. Chỉ báo cho
-        người tạo hoặc quản trị viên; người khác luôn nhận False để không lộ trạng thái khóa."""
+        """Người dùng hiện tại được thay người ký này: người ký đang chờ ở cấp đang ký. Chỉ báo cho
+        người tạo hoặc quản trị viên; người khác luôn nhận False."""
         ids = self.context.get("nguoi_ky_thay_duoc")
         return bool(ids) and obj.pk in ids
 

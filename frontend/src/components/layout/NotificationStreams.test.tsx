@@ -177,7 +177,7 @@ describe('NotificationStreams Component (Approvals Tab Replacement)', () => {
 
   it('hiện trao đổi mới của hồ sơ trình ký trong tab Chờ Duyệt', async () => {
     mockedApiClient.mockImplementation((async (url: string) => (url.includes('/signing/thong-bao/')
-      ? { results: [{ id: 3, trinh_ky: 12, van_ban: 'Tờ trình mua sắm', nguoi_thao_tac: 'Lê Trình', ly_do: 'Nhờ xem', created_at: '2026-12-23T08:00:00+07:00' }] }
+      ? { results: [{ id: 3, loai_thong_bao: 'BINH_LUAN', trinh_ky: 12, van_ban: 'Tờ trình mua sắm', nguoi_thao_tac: 'Lê Trình', ly_do: 'Nhờ xem', created_at: '2026-12-23T08:00:00+07:00' }] }
       : {})) as never);
     render(
       <MemoryRouter>
@@ -191,5 +191,23 @@ describe('NotificationStreams Component (Approvals Tab Replacement)', () => {
     expect(screen.getByText('Lê Trình: Nhờ xem')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Tờ trình mua sắm'));
     await waitFor(() => expect(localStorage.getItem('tlbm_read_notifications')).toContain('comment-12-3'));
+  });
+
+  it('báo cho người ký bị thay kèm người thực hiện và lý do, bấm vào chỉ đánh dấu đã đọc', async () => {
+    mockedApiClient.mockImplementation((async (url: string) => (url.includes('/signing/thong-bao/')
+      ? { results: [{ id: 5, loai_thong_bao: 'THAY_NGUOI_KY', trinh_ky: 12, van_ban: 'Tờ trình mua sắm', nguoi_thao_tac: 'Lê Trình', ly_do: 'Nghỉ phép', created_at: '2026-12-25T08:00:00+07:00' }] }
+      : {})) as never);
+    render(
+      <MemoryRouter>
+        <NotificationStreams />
+      </MemoryRouter>
+    );
+    expect(await screen.findByLabelText('Có thông báo mới')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /thông báo/i }));
+    fireEvent.click(screen.getByText('Chờ Duyệt'));
+    expect(await screen.findByText('Đã thay người ký')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Lê Trình: Nghỉ phép'));
+    await waitFor(() => expect(localStorage.getItem('tlbm_read_notifications')).toContain('replaced-5'));
+    expect(screen.getByText('Tờ trình mua sắm')).toBeInTheDocument();
   });
 });

@@ -91,6 +91,12 @@ thống kê; ngoài phạm vi trả 404.
 Đơn vị phối hợp chỉ xem và trao đổi: `cancel_trinhky` chỉ hủy thay được khi là người ký, thuộc đơn vị chính hoặc có quyền
 giám sát.
 
+### Thay người ký
+
+Người tạo hoặc quản trị viên thay được người ký đang chờ ở cấp đang ký (vắng mặt, quá hạn, bị khóa quyền ký), bắt buộc
+nhập lý do. Người thay phải có quyền ký, không là người tạo hồ sơ, chưa có trong cấp và đúng thứ bậc chức vụ. Người bị thay
+nhận thông báo `THAY_NGUOI_KY` (chuông và email) kèm người thực hiện và lý do; nhật ký hồ sơ ghi cả người cũ và người mới.
+
 Hồ sơ đang có lượt chuyển đơn vị chưa thu hồi thì không chuyển sang hoặc liên kết văn bản đi được
 (`ho_so_da_chuyen_don_vi`); văn bản đi tạo từ phiên bản của đơn vị nhận.
 
