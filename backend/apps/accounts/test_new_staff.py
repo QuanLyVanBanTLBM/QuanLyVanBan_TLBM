@@ -160,6 +160,11 @@ class NewStaffAnnouncementTests(TestCase):
         # Mười mẫu khác nhau cả câu chào trong thư, câu chào trên thiệp và kiểu thiệp.
         self.assertEqual((len(seen), len(card_messages), len(links)), (10, 10, 10))
 
+    def test_mail_uses_a_single_font(self):
+        self.assertEqual(self.post(greeting="5").status_code, 200)
+        fonts = set(re.findall(r"font-family:([^;\"]+)", self.sent_parts()[0]))
+        self.assertEqual(fonts, {"Arial,Helvetica,sans-serif"})
+
     def test_mail_places_the_photo_as_the_greeting_asks(self):
         cases = (
             ("1", "Chào mừng đồng nghiệp mới</div>", "<img "),

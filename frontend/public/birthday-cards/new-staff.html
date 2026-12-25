@@ -13,13 +13,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Thiệp chào mừng nhân sự mới 3D | Bảo Long Insurance</title>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,400&family=Playfair+Display:wght@600;700;800&family=Montserrat:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&family=Lora:wght@400;700&family=Montserrat:wght@400;700&family=Plus+Jakarta+Sans:wght@400;700&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" defer></script>
   <script src="/birthday-cards/motion.js?v=2" defer></script>
   <style>
-    /* Mỗi kiểu (data-look) đổi biến màu, phông và vị trí ảnh; mã kiểu trùng mã màu của thư. */
+    /* Mỗi kiểu (data-look) đổi biến màu, phông và vị trí ảnh; mỗi thiệp chỉ dùng một phông; mã kiểu trùng mã màu của thư. */
     :root {
       --bg: radial-gradient(circle at 50% 25%, #0f4c35 0%, #052217 65%, #020e09 100%);
       --card: #fffdf9;
@@ -35,9 +35,8 @@
       --btn: linear-gradient(90deg, #063724, #0d593c);
       --btn-text: #f3dc99;
       --radius: 18px;
-      --font-head: 'Playfair Display', Georgia, serif;
-      --font-body: 'Cormorant Garamond', Georgia, serif;
-      --body-size: 18px;
+      --font: 'Lora', 'Times New Roman', serif;
+      --body-size: 16px;
     }
     [data-look="01"] {
       --bg: radial-gradient(circle at 50% 20%, #102a56 0%, #07142b 60%, #030914 100%);
@@ -51,6 +50,8 @@
       --soft: #55607a;
       --btn: #14233b;
       --btn-text: #f0cf94;
+      --font: 'Montserrat', Arial, sans-serif;
+      --body-size: 15px;
     }
     [data-look="03"] {
       --bg: #efeae1;
@@ -67,7 +68,8 @@
       --btn: #24211f;
       --btn-text: #ffffff;
       --radius: 0;
-      --font-head: 'Cormorant Garamond', Georgia, serif;
+      --font: 'Cormorant Garamond', 'Times New Roman', serif;
+      --body-size: 19px;
     }
     [data-look="04"] {
       --bg: radial-gradient(circle at center, #7f1d1d 0%, #450a0a 65%, #1f0404 100%);
@@ -98,8 +100,7 @@
       --soft: #a9bdd6;
       --btn: #38bdf8;
       --btn-text: #04213a;
-      --font-head: 'Plus Jakarta Sans', Arial, sans-serif;
-      --font-body: 'Plus Jakarta Sans', Arial, sans-serif;
+      --font: 'Plus Jakarta Sans', Arial, sans-serif;
       --body-size: 15px;
     }
     [data-look="06"] {
@@ -148,6 +149,8 @@
       --btn: #9a3412;
       --btn-text: #ffffff;
       --radius: 12px;
+      --font: 'Montserrat', Arial, sans-serif;
+      --body-size: 15px;
     }
     [data-look="09"] {
       --bg: radial-gradient(circle at center, #3d362b 0%, #171410 100%);
@@ -164,6 +167,8 @@
       --btn: #14233b;
       --btn-text: #f0dcae;
       --radius: 0;
+      --font: 'Cormorant Garamond', 'Times New Roman', serif;
+      --body-size: 19px;
     }
     [data-look="10"] {
       --bg: linear-gradient(135deg, #6d28d9 0%, #be185d 100%);
@@ -180,8 +185,7 @@
       --btn: #ffd93d;
       --btn-text: #2b1650;
       --radius: 26px;
-      --font-head: 'Plus Jakarta Sans', Arial, sans-serif;
-      --font-body: 'Plus Jakarta Sans', Arial, sans-serif;
+      --font: 'Plus Jakarta Sans', Arial, sans-serif;
       --body-size: 15px;
     }
 
@@ -190,7 +194,7 @@
       min-height: 100vh;
       min-height: 100dvh;
       background: var(--bg);
-      font-family: var(--font-head);
+      font-family: var(--font);
       display: flex;
       justify-content: center;
       align-items: center;
@@ -250,7 +254,6 @@
       cursor: pointer;
     }
     .banner-org {
-      font-family: 'Montserrat', sans-serif;
       font-size: 11px;
       letter-spacing: 2.5px;
       color: var(--head-sub);
@@ -276,14 +279,13 @@
     }
     .plaque-name {
       font-size: 24px;
-      font-weight: 800;
+      font-weight: 700;
       line-height: 1.3;
       color: var(--strong);
       margin-bottom: 10px;
       overflow-wrap: anywhere;
     }
     .plaque-info {
-      font-family: 'Montserrat', sans-serif;
       font-size: 13px;
       line-height: 1.7;
       color: var(--soft);
@@ -295,7 +297,6 @@
       color: var(--ink);
     }
     .body-wrap p {
-      font-family: var(--font-body);
       font-size: var(--body-size);
       line-height: 1.74;
       margin-bottom: 16px;
@@ -307,12 +308,12 @@
       margin: 24px 0 18px;
     }
     .welcome-btn {
+      font-family: inherit;
       background: var(--btn);
       color: var(--btn-text);
       border: 1.5px solid var(--line);
       padding: 12px 26px;
       border-radius: 999px;
-      font-family: 'Montserrat', sans-serif;
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
@@ -375,19 +376,24 @@
     /* Khối họ tên: khung riêng, tách khỏi đầu thiệp */
     :is([data-look="06"], [data-look="07"]) .plaque { margin: 24px 32px 20px; border-width: 1px; }
 
+    /* Cormorant Garamond có nét nhỏ hơn các phông khác ở cùng cỡ chữ. */
+    :is([data-look="03"], [data-look="09"]) .banner-org { font-size: 13px; }
+    :is([data-look="03"], [data-look="09"]) .plaque-info { font-size: 16px; line-height: 1.5; }
+    :is([data-look="03"], [data-look="09"]) :is(.welcome-btn, .footer-sig) { font-size: 17px; }
     [data-look="03"] .banner h1 { font-size: 36px; line-height: 1.15; }
+    [data-look="09"] .banner h1 { font-size: 32px; }
     [data-look="03"] .welcome-btn { border-radius: 0; }
     [data-look="09"] .welcome-card { outline: 1px solid var(--line); outline-offset: -10px; }
     [data-look="09"] .welcome-btn { border-radius: 0; }
     [data-look="10"] .welcome-card, [data-look="10"] .plaque { border-width: 3px; }
-    [data-look="10"] .banner h1 { font-size: 32px; font-weight: 800; }
+    [data-look="10"] .banner h1 { font-size: 32px; font-weight: 700; }
 
     @media (max-width: 480px) {
       :is([data-look="01"], [data-look="03"], [data-look="06"], [data-look="07"], [data-look="08"], [data-look="09"]) .banner { gap: 16px; padding: 24px 20px; }
       :is([data-look="01"], [data-look="03"], [data-look="06"], [data-look="07"], [data-look="08"], [data-look="09"]) :is(.portrait, .welcome-gem) { width: 104px; height: 124px; }
       :is([data-look="01"], [data-look="03"], [data-look="06"], [data-look="07"], [data-look="08"], [data-look="09"]) .banner h1 { font-size: 22px; }
       [data-look="07"] :is(.portrait, .welcome-gem) { height: 104px; }
-      [data-look="03"] .banner h1 { font-size: 26px; }
+      :is([data-look="03"], [data-look="09"]) .banner h1 { font-size: 26px; }
       .banner-org { letter-spacing: 1.5px; }
       .plaque { margin-left: 20px; margin-right: 20px; padding: 16px; }
       :is([data-look="01"], [data-look="05"], [data-look="08"]) .plaque { margin-left: 0; margin-right: 0; padding: 18px 24px; }

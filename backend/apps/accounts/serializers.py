@@ -25,6 +25,7 @@ from .models import (
     validate_company_email,
     vietnam_phone_regex,
 )
+from .names import has_unsupported_name_characters, normalize_job_title, normalize_person_name
 
 
 def validate_employee_birthday(value: date) -> date:
@@ -508,12 +509,17 @@ class EmployeeCreateSerializer(serializers.Serializer):
     )
 
     def validate_ho_ten(self, value):
-        trimmed = value.strip()
+        trimmed = normalize_person_name(value)
         if not trimmed:
             raise serializers.ValidationError("employees.validation.nameRequired")
         if len(trimmed) > 150:
             raise serializers.ValidationError("employees.messages.nameTooLong")
+        if has_unsupported_name_characters(trimmed):
+            raise serializers.ValidationError("employees.messages.nameInvalidCharacters")
         return trimmed
+
+    def validate_chuc_danh(self, value):
+        return normalize_job_title(value)
 
     def validate_ngay_sinh(self, value):
         return validate_employee_birthday(value)
@@ -571,7 +577,7 @@ class EmployeeCreateSerializer(serializers.Serializer):
             if not Position.objects.filter(id=p_id).exists():
                 raise serializers.ValidationError("employees.messages.positionNotFound")
 
-            chuc_danh_val = str(item.get("chuc_danh") or "").strip()
+            chuc_danh_val = normalize_job_title(str(item.get("chuc_danh") or ""))
             if len(chuc_danh_val) > 150:
                 raise serializers.ValidationError("employees.messages.assignmentTitleTooLong")
 
@@ -733,12 +739,17 @@ class EmployeeUpdateSerializer(serializers.Serializer):
     def validate_ho_ten(self, value):
         if value is None:
             return value
-        trimmed = value.strip()
+        trimmed = normalize_person_name(value)
         if not trimmed:
             raise serializers.ValidationError("employees.validation.nameRequired")
         if len(trimmed) > 150:
             raise serializers.ValidationError("employees.messages.nameTooLong")
+        if has_unsupported_name_characters(trimmed):
+            raise serializers.ValidationError("employees.messages.nameInvalidCharacters")
         return trimmed
+
+    def validate_chuc_danh(self, value):
+        return normalize_job_title(value)
 
     def validate_ngay_sinh(self, value):
         if value is None:
@@ -790,7 +801,7 @@ class EmployeeUpdateSerializer(serializers.Serializer):
             if not Position.objects.filter(id=p_id).exists():
                 raise serializers.ValidationError("employees.messages.positionNotFound")
 
-            chuc_danh_val = str(item.get("chuc_danh") or "").strip()
+            chuc_danh_val = normalize_job_title(str(item.get("chuc_danh") or ""))
             if len(chuc_danh_val) > 150:
                 raise serializers.ValidationError("employees.messages.assignmentTitleTooLong")
 
@@ -819,7 +830,7 @@ class EmployeeUpdateSerializer(serializers.Serializer):
             if "username" in validated_data:
                 instance.username = validated_data["username"]
             if "ho_ten" in validated_data:
-                instance.ho_ten = validated_data["ho_ten"].strip()
+                instance.ho_ten = validated_data["ho_ten"]
             if "email" in validated_data:
                 instance.email = validated_data["email"]
             if "ngay_sinh" in validated_data:

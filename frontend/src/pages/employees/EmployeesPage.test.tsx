@@ -532,7 +532,11 @@ describe('EmployeesPage Component (Issue #24)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Thêm nhân viên/i }));
     await screen.findByText('Thêm Mới Cán Bộ Nhân Viên');
 
-    fireEvent.change(container.querySelector('input[name="ho_ten"]')!, { target: { value: 'Nhân viên email ngoài' } });
+    const nameField = container.querySelector('input[name="ho_ten"]')!;
+    fireEvent.change(nameField, { target: { value: 'trần  Thị DIỂM my' } });
+    fireEvent.blur(nameField);
+    expect(nameField).toHaveValue('Trần Thị Diểm My');
+    fireEvent.change(nameField, { target: { value: 'Nhân viên email ngoài' } });
     fireEvent.change(container.querySelector('input[name="email"]')!, { target: { value: 'nhanvien@gmail.com' } });
     fireEvent.change(container.querySelector('input[name="ngay_sinh"]')!, { target: { value: '01/01/1990' } });
     fireEvent.submit(container.querySelector('form')!);

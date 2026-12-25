@@ -268,6 +268,7 @@
       "birthdayOutOfRange": "Độ tuổi của cán bộ nhân viên phải từ 18 đến 100 tuổi.",
       "invalidEmail": "Địa chỉ email không đúng định dạng.",
       "nameTooLong": "Họ và tên không được vượt quá 150 ký tự.",
+      "nameInvalidCharacters": "Họ và tên có ký tự không hợp lệ. Hãy gõ lại bằng bảng mã Unicode.",
       "invalidPhone": "Số điện thoại phải gồm đúng 10 chữ số, bắt đầu bằng 0 (ví dụ: 0912345678).",
       "emailDomainNotAllowed": "Tên miền email không nằm trong danh sách được phép.",
       "cannotDeactivateSelf": "Bạn không thể tự khóa hoặc đặt trạng thái nghỉ việc cho chính mình.",
