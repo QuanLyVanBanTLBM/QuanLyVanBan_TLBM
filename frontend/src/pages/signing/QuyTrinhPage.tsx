@@ -13,7 +13,8 @@ import { DangTai, HopThoai, LoiTai, Rong, ThongBao, TrangThaiBadge, TruongNhap }
 import OChonTim from '@components/signing/OChonTim';
 import { docLoi, signingApi } from '@lib/signing/api';
 import { boDau, GIOI_HAN, LOP_O_NHAP, MA_QUY_TRINH_HOP_LE, tenNguoiKyCauHinh } from '@lib/signing/dinhDang';
-import { coQuyen, useTai, useToi } from '@lib/signing/hooks';
+import { PhanTrang } from '@components/signing/PhanTrang';
+import { coQuyen, usePhanTrangTaiCho, useTai, useToi } from '@lib/signing/hooks';
 import { type HamDich, useSigningT } from '@lib/signing/i18n';
 import type { CanBo, NhomQuyen, PhamViQuyTrinh, QuyTrinh, VaiTroKy } from '@lib/signing/types';
 
@@ -895,6 +896,7 @@ export default function QuyTrinhPage() {
       || (locTrangThai === 'CON_DUNG' && q.trang_thai !== 'NGUNG'))
     && (!locPhamVi || q.pham_vi === locPhamVi)
     && (!tuKhoa || [q.ma_quy_trinh, q.ten_quy_trinh, q.ten_don_vi_ap_dung ?? ''].some((x) => boDau(x).includes(tuKhoa))));
+  const phanTrang = usePhanTrangTaiCho(hienThi, `${tuKhoa}|${locTrangThai}|${locPhamVi}`);
   const [taoMo, setTaoMo] = useState(false);
   const [dangSua, setDangSua] = useState<QuyTrinh | null>(null);
   const [xemId, setXemId] = useState<number | null>(null);
@@ -971,7 +973,7 @@ export default function QuyTrinhPage() {
         <Rong icon="fa-diagram-project">{t(ds.duLieu.length ? 'quyTrinh.khongKhopLoc' : 'quyTrinh.rong')}</Rong>
       )}
       <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]">
-        {hienThi.map((q) => (
+        {phanTrang.hien.map((q) => (
           <Card key={q.id} className="flex flex-col gap-3 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 break-words text-lg font-bold text-main">{q.ten_quy_trinh}</span>
@@ -1020,6 +1022,8 @@ export default function QuyTrinhPage() {
           </Card>
         ))}
       </div>
+      <PhanTrang trang={phanTrang.trang} soMoiTrang={phanTrang.soMoiTrang} tong={phanTrang.tong} onDoi={phanTrang.setTrang}
+        khoaTomTat="phanTrang.tomTatQuyTrinh" />
       {taoMo && <FormTao mo={taoMo} onDong={() => setTaoMo(false)} onXong={() => { setTaoMo(false); ds.tai(); }} />}
       {dangSua && (
         <FormTao key={dangSua.id} mo banDau={dangSua} onDong={() => setDangSua(null)} onXong={() => { setDangSua(null); ds.tai(); }} />

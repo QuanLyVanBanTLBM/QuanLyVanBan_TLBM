@@ -10,8 +10,12 @@ import ThoiGianKyPanel from '@components/signing/ThoiGianKyPanel';
 import OChonTim from '@components/signing/OChonTim';
 import { signingApi } from '@lib/signing/api';
 import { LOP_O_NHAP } from '@lib/signing/dinhDang';
-import { useTai } from '@lib/signing/hooks';
+import { PhanTrang } from '@components/signing/PhanTrang';
+import { usePhanTrangTaiCho, useTai } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
+
+/** Trang có hai bảng xếp dọc nên mỗi bảng ít dòng hơn danh sách hồ sơ để trang không kéo dài. */
+const SO_DONG_MOI_BANG = 5;
 
 export default function ThongKeBanPage() {
   const { t, loi } = useSigningT();
@@ -35,6 +39,7 @@ export default function ThongKeBanPage() {
   const banCoHoSo = theoBan.filter((b) => b.tong > 0);
   const soBanTrong = theoBan.length - banCoHoSo.length;
   const cacDongBan = hienBanTrong ? theoBan : banCoHoSo;
+  const phanTrang = usePhanTrangTaiCho(cacDongBan, `${nam}|${thang}|${donVi}|${hienBanTrong}`, SO_DONG_MOI_BANG);
   const dinhCaoThang = Math.max(1, ...theoThang.map((m) => m.tong));
   const dangLoc = Boolean(thang || donVi || nam !== namHienTai);
 
@@ -218,7 +223,8 @@ export default function ThongKeBanPage() {
             </div>
           </Card>
 
-          {duLieu.thoi_gian_ky && <ThoiGianKyPanel duLieu={duLieu.thoi_gian_ky} />}
+          {duLieu.thoi_gian_ky && <ThoiGianKyPanel duLieu={duLieu.thoi_gian_ky} khoaLoc={`${nam}|${thang}|${donVi}`}
+            soMoiTrang={SO_DONG_MOI_BANG} />}
 
           <Card className="overflow-hidden p-0 border border-border-subtle">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-border-subtle">
@@ -257,7 +263,7 @@ export default function ThongKeBanPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-subtle">
-                    {cacDongBan.map((b) => (
+                    {phanTrang.hien.map((b) => (
                       <tr key={b.don_vi_id ?? 'khac'} className="hover:bg-surface-hover transition-colors">
                         <td className="px-4 py-2.5 font-semibold text-main">
                           {b.ten_don_vi || t('thongKeBan.chuaPhanBan')}
@@ -296,6 +302,10 @@ export default function ThongKeBanPage() {
                     ))}
                   </tbody>
                 </table>
+                <div className="px-4 pb-3">
+                  <PhanTrang trang={phanTrang.trang} soMoiTrang={phanTrang.soMoiTrang} tong={phanTrang.tong} onDoi={phanTrang.setTrang}
+                    khoaTomTat="phanTrang.tomTatBan" />
+                </div>
               </div>
             )}
           </Card>

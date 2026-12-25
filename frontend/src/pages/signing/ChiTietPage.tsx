@@ -22,7 +22,8 @@ import XemPdf from '@components/signing/XemPdf';
 import { khungCuaLuot } from '@components/signing/khungLuot';
 import { docLoi, signingApi } from '@lib/signing/api';
 import { chiTietNhatKy, dinhDangNgay, inPdf, luuTep, moTaVanBan, tenTepTaiVe } from '@lib/signing/dinhDang';
-import { coTheChuyenVanBanDi, useTai, useToi } from '@lib/signing/hooks';
+import { PhanTrang } from '@components/signing/PhanTrang';
+import { coTheChuyenVanBanDi, usePhanTrangTaiCho, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import { sha256Hex } from '@lib/signing/hash';
 import type { HoSoChiTiet } from '@lib/signing/types';
@@ -129,6 +130,9 @@ function ChiTietHoSo({ id }: { id: number }) {
       urls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, [id, khoaAnh]);
+
+  // Lịch sử: mục mới nhất ở trang đầu
+  const lichSu = usePhanTrangTaiCho([...(hoSo?.lich_su ?? [])].reverse(), String(hoSo?.id));
 
   if (ct.dangTai && !hoSo) return <DangTai />;
   if (ct.loi) {
@@ -355,7 +359,7 @@ function ChiTietHoSo({ id }: { id: number }) {
         <Card className="p-4 space-y-2">
           <h3 className="text-xl font-bold text-main">{t('chiTiet.lichSu')}</h3>
           <ol className="space-y-1.5 text-sm">
-            {hoSo.lich_su.map((e) => {
+            {lichSu.hien.map((e) => {
               const chiTiet = chiTietNhatKy(e, t);
               const hanhDong = t(`nhatKy.${e.hanh_dong}`);
               return (
@@ -369,6 +373,8 @@ function ChiTietHoSo({ id }: { id: number }) {
               );
             })}
           </ol>
+          <PhanTrang trang={lichSu.trang} soMoiTrang={lichSu.soMoiTrang} tong={lichSu.tong} onDoi={lichSu.setTrang}
+            khoaTomTat="phanTrang.tomTatLichSu" />
         </Card>
       </div>
       {dangThayNguoiKy && nguoiKyThayDuoc.length > 0 && (

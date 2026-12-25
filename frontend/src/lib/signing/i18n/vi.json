@@ -124,7 +124,12 @@
     "sau": "Sau",
     "trang": "Trang {trang}/{tong}",
     "tomTat": "Hiển thị {dau}–{cuoi} trên {tong} hồ sơ",
-    "tomTatTep": "Hiển thị {dau}–{cuoi} trên {tong} tệp"
+    "tomTatTep": "Hiển thị {dau}–{cuoi} trên {tong} tệp",
+    "tomTatQuyTrinh": "Hiển thị {dau}–{cuoi} trên {tong} quy trình",
+    "tomTatTaiKhoan": "Hiển thị {dau}–{cuoi} trên {tong} tài khoản",
+    "tomTatBan": "Hiển thị {dau}–{cuoi} trên {tong} ban",
+    "tomTatLichSu": "Hiển thị {dau}–{cuoi} trên {tong} mục",
+    "tomTatCap": "Hiển thị {dau}–{cuoi} trên {tong} cấp ký"
   },
   "tao": {
     "buoc1": "Thông tin hồ sơ",
