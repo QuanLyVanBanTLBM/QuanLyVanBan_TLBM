@@ -199,6 +199,8 @@ export interface LuotTrinh {
   ma_bam_bang_chung: string | null;
   cap_ky: CapLuot[];
   yeu_cau_sua: YeuCauSuaThread[];
+  /** Nội dung đã sửa so với lần trình trước; rỗng với lần trình đầu hoặc khi không xem được trao đổi */
+  noi_dung_sua?: string;
 }
 
 export interface NhatKy {

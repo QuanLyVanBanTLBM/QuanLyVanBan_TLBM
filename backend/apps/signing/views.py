@@ -592,7 +592,8 @@ class TrinhKyActionView(SigningAPIView):
             data.is_valid(raise_exception=True)
             ket_qua = trinh_ky_service.gui(ho_so, request.user, khoa_chong_trung=khoa, dia_chi_ip=ip,
                                            chon_nguoi_ky=data.validated_data["chon_nguoi_ky"],
-                                           vi_tri_ky=data.validated_data["vi_tri_ky"])
+                                           vi_tri_ky=data.validated_data["vi_tri_ky"],
+                                           noi_dung_sua=data.validated_data["noi_dung_sua"])
             code = status.HTTP_200_OK
         elif self.action == "huy":
             data = HuyTrinhKySerializer(data=request.data)
@@ -770,7 +771,7 @@ class TraoDoiView(SigningAPIView):
 
 
 class GiaiQuyetView(SigningAPIView):
-    """POST /trinh-ky/<pk>/giai-quyet/ (multipart `tep`): người tạo tải bản sửa, tạo lượt trình mới."""
+    """POST /trinh-ky/<pk>/giai-quyet/ (multipart `tep`, `noi_dung_sua`): người tạo tải bản sửa, tạo lượt trình mới."""
 
     parser_classes = [MultiPartParser, FormParser]
 
@@ -781,6 +782,7 @@ class GiaiQuyetView(SigningAPIView):
         data = GiaiQuyetSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         ket_qua = yeu_cau_sua_service.giai_quyet(ho_so, request.user, tep=data.validated_data["tep"],
+                                                 noi_dung_sua=data.validated_data["noi_dung_sua"],
                                                  vi_tri_ky=data.validated_data["vi_tri_ky"],
                                                  khoa_chong_trung=khoa, dia_chi_ip=_ip(request))
         return Response(_du_lieu_chi_tiet_trinh_ky(ket_qua, request))

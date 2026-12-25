@@ -10,7 +10,7 @@ import { kiemTraPdfCoMatKhau } from '@lib/signing/pdf';
 import { coQuyen, useKhoaChongTrung, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSoChiTiet } from '@lib/signing/types';
-import { DangTai, LoiTai, OChonTep, ThongBao } from './ChungUI';
+import { DangTai, LoiTai, OChonTep, ThongBao, TruongNhap } from './ChungUI';
 
 export default function TraoDoiPanel({ hoSo, onXong }: { hoSo: HoSoChiTiet; onXong: (h?: HoSoChiTiet) => void }) {
   const { t, loi, lang } = useSigningT();
@@ -19,6 +19,7 @@ export default function TraoDoiPanel({ hoSo, onXong }: { hoSo: HoSoChiTiet; onXo
   const td = useTai(() => signingApi.traoDoi(hoSo.id), [hoSo.id, hoSo.luot_trinh.length]);
   const [noiDung, setNoiDung] = useState('');
   const [tep, setTep] = useState<File | null>(null);
+  const [noiDungSua, setNoiDungSua] = useState('');
   const [loiTep, setLoiTep] = useState('');
   const [dangGui, setDangGui] = useState(false);
   const [thongBao, setThongBao] = useState('');
@@ -116,12 +117,17 @@ export default function TraoDoiPanel({ hoSo, onXong }: { hoSo: HoSoChiTiet; onXo
             }} />
           </label>
           {loiTep && <ThongBao>{loiTep}</ThongBao>}
-          <Button size="sm" icon="fa-upload" isLoading={dangGui} disabled={!tep}
+          <TruongNhap nhan={t('noiDungSua.nhan')} ghiChu={t('noiDungSua.goiY')} batBuoc>
+            <textarea className={LOP_O_NHAP} rows={3} maxLength={GIOI_HAN.ghiChu} value={noiDungSua} disabled={dangGui}
+              onChange={(e) => setNoiDungSua(e.target.value)} />
+          </TruongNhap>
+          <Button size="sm" icon="fa-upload" isLoading={dangGui} disabled={!tep || !noiDungSua.trim()}
             onClick={async () => {
               let kq: HoSoChiTiet | null = null;
-              if (await lam(async () => { kq = await signingApi.giaiQuyet(hoSo.id, khoa.lay(), tep); })) {
+              if (await lam(async () => { kq = await signingApi.giaiQuyet(hoSo.id, khoa.lay(), tep, noiDungSua.trim()); })) {
                 khoa.lamMoi();
                 setTep(null);
+                setNoiDungSua('');
                 onXong(kq);
               }
             }}>{t('traoDoi.taiBanSua')}</Button>

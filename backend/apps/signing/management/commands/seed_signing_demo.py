@@ -407,6 +407,7 @@ class Command(BaseCommand):
                                         khoa_chong_trung=self._khoa("M07", "yeu-cau-sua"))
                 yeu_cau_sua.gui_tin_nhan(h, n["vanthu"], noi_dung="Đã cập nhật căn cứ theo văn bản mới.")
                 yeu_cau_sua.giai_quyet(h, n["vanthu"], tep=self._tep("M07", ban=2),
+                                       noi_dung_sua="Cập nhật căn cứ pháp lý theo văn bản mới ở mục 1.",
                                        khoa_chong_trung=self._khoa("M07", "giai-quyet"))
                 self._ky(h, n["truongphong"], "Đã sửa đúng yêu cầu")
 

@@ -455,6 +455,8 @@ export function Buoc2({ hoSo, tep, quyTrinh, onQuyTrinhNgung }: {
   const [loiTepMoi, setLoiTepMoi] = useState('');
   const [dangThayTep, setDangThayTep] = useState(false);
   const [lanChonTep, setLanChonTep] = useState(0);
+  const [noiDungSua, setNoiDungSua] = useState('');
+  const laTrinhLai = hoSo.ho_so_goc != null;
 
   const nguoiKy = quyTrinh.cap_ky.flatMap((c) => c.nguoi_ky.map((n) => ({ ...n, cap: c })));
   const ten = (n: (typeof nguoiKy)[number]) => tenNguoiKyCauHinh(n, t);
@@ -479,7 +481,7 @@ export function Buoc2({ hoSo, tep, quyTrinh, onQuyTrinhNgung }: {
           };
         }
       });
-      await signingApi.gui(hoSo.id, khoa.lay(), chonNguoiKy, viTriGui);
+      await signingApi.gui(hoSo.id, khoa.lay(), chonNguoiKy, viTriGui, noiDungSua.trim());
       khoa.lamMoi();
       navigate(`/approvals/${hoSo.id}`);
     } catch (err) {
@@ -531,7 +533,7 @@ export function Buoc2({ hoSo, tep, quyTrinh, onQuyTrinhNgung }: {
       <Card className="p-4 space-y-3">
         <h2 className="text-lg font-bold text-main">2. {t('tao.buoc2')}</h2>
         <p className="text-sm text-secondary">{t('tao.datViTri')}</p>
-        {hoSo.ho_so_goc != null && <div className="space-y-2 rounded-xl border border-border-subtle p-3">
+        {laTrinhLai && <div className="space-y-2 rounded-xl border border-border-subtle p-3">
           <TruongNhap nhan={t('tao.thayTepTrinhLai')} ghiChu={t('tao.goiYThayTepTrinhLai')} loi={loiTepMoi}>
             <OChonTep key={lanChonTep} accept="application/pdf,.pdf" nhan={t('tao.thayTepTrinhLai')} disabled={dangThayTep || dangGui}
               onChon={(f) => {
@@ -623,8 +625,14 @@ export function Buoc2({ hoSo, tep, quyTrinh, onQuyTrinhNgung }: {
             </li>
           ))}
         </ul>
+        {laTrinhLai && (
+          <TruongNhap nhan={t('noiDungSua.nhan')} ghiChu={t('noiDungSua.goiY')} batBuoc>
+            <textarea className={LOP_O_NHAP} rows={3} maxLength={GIOI_HAN.ghiChu} value={noiDungSua} disabled={dangGui}
+              onChange={(e) => setNoiDungSua(e.target.value)} />
+          </TruongNhap>
+        )}
         {thongBao && <ThongBao>{thongBao}</ThongBao>}
-        <Button className="w-full" icon="fa-paper-plane" onClick={() => setXacNhan(true)}>{t('tao.gui')}</Button>
+        <Button className="w-full" icon="fa-paper-plane" disabled={laTrinhLai && !noiDungSua.trim()} onClick={() => setXacNhan(true)}>{t('tao.gui')}</Button>
       </Card>
       <HopThoai moTieuDe={t('tao.gui')} mo={xacNhan} onDong={() => setXacNhan(false)} dangXuLy={dangGui}
         chanDuoi={<>

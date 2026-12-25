@@ -239,6 +239,17 @@ function ChiTietHoSo({ id }: { id: number }) {
               </Link>
             </div>
           )}
+          {luot?.noi_dung_sua && (
+            <div className="rounded-lg border border-purple-border bg-purple-subtle p-3 text-sm">
+              <div className="font-bold text-purple">{t('noiDungSua.tieuDe')}</div>
+              {hoSo.luot_trinh[1]?.yeu_cau_sua[0] && (
+                <div className="text-secondary break-words">
+                  {t('noiDungSua.theoYeuCau', { tieuDe: hoSo.luot_trinh[1].yeu_cau_sua[0].tieu_de })}
+                </div>
+              )}
+              <div className="mt-0.5 whitespace-pre-wrap break-words text-main">{luot.noi_dung_sua}</div>
+            </div>
+          )}
           <HanhDong hoSo={hoSo} luot={luot} maBamTepDangXem={maBam} onXong={capNhat} />
           {hoSo.trang_thai === 'TU_CHOI' && hoSo.ly_do_tu_choi && (
             <ThongBao>{t('chiTiet.lyDoTuChoi')}: {hoSo.ly_do_tu_choi}</ThongBao>

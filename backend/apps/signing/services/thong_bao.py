@@ -287,6 +287,11 @@ def thao_tac(tb):
             pk=int(tb.khoa_chong_gui_trung.split(":")[1])).select_related("nguoi_chuyen").first()
         return (ten_hien_thi(chuyen.nguoi_chuyen), chuyen.ghi_chu) if chuyen else ("", "")
 
+    if tb.loai_thong_bao == "CAN_KY":
+        from .trinh_ky import noi_dung_sua_cua  # trinh_ky nhập thong_bao
+
+        return "", noi_dung_sua_cua(tb.buoc_ky.buoc_ky.luot_trinh)
+
     if tb.loai_thong_bao == "QUA_HAN_CAP_TREN":
         # Người chưa ký hiện tại của cấp: có người ký thêm hoặc bị thay thì nội dung vẫn đúng
         cho = SigningRequestStepSigner.objects.filter(
@@ -348,7 +353,8 @@ def noi_dung(tb):
     han = han_xu_ly(tb)
     nhan_nguoi = {"TIN_NHAN": "Người gửi", "BINH_LUAN": "Người gửi", "QUA_HAN_CAP_TREN": "Người chưa ký"}.get(
         tb.loai_thong_bao, "Người thực hiện")
-    nhan_ly_do = {"TIN_NHAN": "Nội dung", "BINH_LUAN": "Nội dung", "CHUYEN_DON_VI": "Ghi chú"}.get(tb.loai_thong_bao, "Lý do")
+    nhan_ly_do = {"TIN_NHAN": "Nội dung", "BINH_LUAN": "Nội dung", "CHUYEN_DON_VI": "Ghi chú",
+                  "CAN_KY": "Nội dung đã sửa so với lần trình trước"}.get(tb.loai_thong_bao, "Lý do")
     chi_tiet = (f"{nhan_nguoi}: {nguoi_thao_tac}.\n" if nguoi_thao_tac else "") + \
         (f"{nhan_ly_do}: {ly_do}\n" if ly_do else "") + \
         (f"Hạn xử lý: {dinh_dang_ngay(han)}.\n" if han else "")

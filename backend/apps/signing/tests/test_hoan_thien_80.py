@@ -244,7 +244,7 @@ class GiaiQuyetViTriTests(KyBase):
             "trang_ky": 2, "toa_do_x": "10", "toa_do_y": "10", "chieu_rong_khung": "20", "chieu_cao_khung": "10"}})
 
     def giai_quyet(self, tep, khoa, vi_tri_ky=None):
-        body = {"tep": tep_pdf(tep)}
+        body = {"tep": tep_pdf(tep), "noi_dung_sua": "Rút còn một trang"}
         if vi_tri_ky is not None:
             body["vi_tri_ky"] = json.dumps(vi_tri_ky)
         return self.c.post(f"{BASE}/{self.pk}/giai-quyet/", body, format="multipart", HTTP_IDEMPOTENCY_KEY=khoa)
