@@ -138,8 +138,8 @@ describe('EmployeesPage Component (Issue #24)', () => {
       if (endpoint.includes('/accounts/new-staff/greetings/')) {
         return {
           results: [
-            { key: '1', label: 'Ngôi nhà chung', title: 'Chào mừng đồng nghiệp mới', text: 'Ngôi nhà chung mang tên Bảo Long' },
-            { key: '2', label: 'Người đồng nghiệp tài giỏi', title: 'Chào đón nhân tài mới', text: 'Một người đồng nghiệp tài giỏi' },
+            { key: '1', label: 'Ngôi nhà chung', title: 'Chào mừng đồng nghiệp mới', text: 'Ngôi nhà chung mang tên Bảo Long', color: '#123D35' },
+            { key: '2', label: 'Đồng nghiệp đầy tiềm năng', title: 'Chào đón nhân sự mới', text: 'Một đồng nghiệp đầy tiềm năng', color: '#14233B' },
           ],
         };
       }
@@ -679,7 +679,8 @@ describe('EmployeesPage Component (Issue #24)', () => {
     expect(greeting).toHaveValue('1');
     expect(greeting).toHaveAccessibleDescription(/Chào mừng đồng nghiệp mới\s*Ngôi nhà chung mang tên Bảo Long/);
     fireEvent.change(greeting, { target: { value: '2' } });
-    expect(greeting).toHaveAccessibleDescription(/Chào đón nhân tài mới\s*Một người đồng nghiệp tài giỏi/);
+    expect(greeting).toHaveAccessibleDescription(/Chào đón nhân sự mới\s*Một đồng nghiệp đầy tiềm năng/);
+    expect(document.querySelector('#new_staff_greeting_text [aria-hidden="true"]')).toHaveStyle({ backgroundColor: '#14233B' });
     submit();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Gửi lại' }));

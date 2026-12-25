@@ -128,13 +128,13 @@ class NewStaffAnnouncementTests(TestCase):
         self.assertNotIn("<b>Thị</b>", html)
         self.assertIn("Chúc chị nhiều niềm vui", html)
 
-    def test_sender_picks_one_of_seven_greetings(self):
+    def test_sender_picks_one_of_the_greetings(self):
         choices = self.client.get(GREETINGS_URL).json()["results"]
-        self.assertEqual([item["key"] for item in choices], ["1", "2", "3", "4", "5", "6", "7"])
-        self.assertEqual(len({item["label"] for item in choices}), 7)
-        self.assertEqual(len({item["title"] for item in choices}), 7)
+        self.assertEqual([item["key"] for item in choices], [str(number) for number in range(1, 11)])
+        for field in ("label", "title", "text", "color"):
+            self.assertEqual(len({item[field] for item in choices}), 10, field)
 
-        seen = set()
+        seen, card_messages, links = set(), set(), set()
         for item in choices:
             with self.subTest(key=item["key"]):
                 NewStaffAnnouncement.objects.all().delete()
@@ -148,11 +148,32 @@ class NewStaffAnnouncementTests(TestCase):
                 self.assertIn(expected, html)
                 self.assertIn(expected, mail.outbox[-1].body)
                 self.assertIn(f'>{item["title"]}</div>', html)
-                card = APIClient().post(CARD_URL, {"token": self.card_token()}, format="json").json()["card"]
+                self.assertIn(f'bgcolor="{item["color"]}"', html)
+                card = self.card()
                 self.assertEqual(card["title"], item["title"])
+                self.assertIn(self.newcomer.don_vi.ten, card["message"])
+                self.assertNotRegex(card["message"], r"[{}\[\]]|anh/chị")
+                card_messages.add(card["message"])
+                links.add(re.search(r"new-staff\.html\?mau=(\d\d)#", html)[1])
                 self.assertNotRegex(mail.outbox[-1].body, r"[{}\[\]]|anh/chị")
                 seen.add(expected)
-        self.assertEqual(len(seen), 7)
+        # Mười mẫu khác nhau cả câu chào trong thư, câu chào trên thiệp và kiểu thiệp.
+        self.assertEqual((len(seen), len(card_messages), len(links)), (10, 10, 10))
+
+    def test_mail_places_the_photo_as_the_greeting_asks(self):
+        cases = (
+            ("1", "Chào mừng đồng nghiệp mới</div>", "<img "),
+            ("2", "<img ", "Chào đón nhân sự mới</div>"),
+        )
+        for greeting, first, second in cases:
+            with self.subTest(greeting=greeting):
+                NewStaffAnnouncement.objects.all().delete()
+                self.assertEqual(self.post(greeting=greeting).status_code, 200)
+                html, _ = self.sent_parts()
+                self.assertLess(html.index(first), html.index(second))
+        NewStaffAnnouncement.objects.all().delete()
+        self.assertEqual(self.post(greeting="3").status_code, 200)
+        self.assertRegex(self.sent_parts()[0], r'<table [^>]*align="center"[^>]*><tr><td [^>]*><img ')
 
     def test_greeting_text_ignores_braces_in_the_employee_name(self):
         Employee.objects.filter(pk=self.newcomer.pk).update(ho_ten="An {title} {0}")
@@ -183,7 +204,7 @@ class NewStaffAnnouncementTests(TestCase):
 
     def card_token(self):
         html, _ = self.sent_parts()
-        links = set(re.findall(r'href="(https://qlvb\.example\.test/birthday-cards/new-staff\.html#token=[^"]+)"', html))
+        links = set(re.findall(r'href="(https://qlvb\.example\.test/birthday-cards/new-staff\.html\?mau=\d\d#token=[^"]+)"', html))
         self.assertEqual(len(links), 1)
         self.assertIn(links.copy().pop(), mail.outbox[-1].body)
         return unquote(links.pop().split("#token=")[1])
@@ -200,9 +221,17 @@ class NewStaffAnnouncementTests(TestCase):
         self.assertEqual(card["job_title"], "Kỹ sư dữ liệu")
         # Không lộ liên hệ, ngày sinh hay tài khoản qua liên kết công khai.
         self.assertEqual(set(card), {
-            "title", "photo", "display_name", "salutation", "position", "department", "job_title", "brand_name",
+            "title", "message", "photo", "display_name", "salutation", "position", "department", "job_title", "brand_name",
             "organization_name",
         })
+
+    def test_mail_shows_a_short_card_link_instead_of_the_signed_url(self):
+        self.assertEqual(self.post().status_code, 200)
+
+        html, _ = self.sent_parts()
+        visible = re.sub(r"<[^>]+>", " ", html)
+        self.assertIn("Mở thiệp tại đây", visible)
+        self.assertNotIn("token=", visible)
 
     def card(self):
         return APIClient().post(CARD_URL, {"token": self.card_token()}, format="json").json()["card"]
@@ -308,7 +337,7 @@ class NewStaffAnnouncementTests(TestCase):
             ({"recipients": "tsc@example.test; sai-dia-chi"}, "employees.messages.newStaffRecipientInvalid"),
             ({"recipients": too_many}, "employees.messages.newStaffTooManyRecipients"),
             ({"salutation": "ANH"}, "employees.messages.newStaffSalutationRequired"),
-            ({"greeting": "8"}, "employees.messages.newStaffGreetingInvalid"),
+            ({"greeting": "11"}, "employees.messages.newStaffGreetingInvalid"),
             ({"photo": None}, "employees.messages.newStaffPhotoRequired"),
             ({"photo": text_file}, "employees.messages.newStaffPhotoInvalid"),
             ({"photo": photo("GIF", name="a.gif")}, "employees.messages.newStaffPhotoInvalid"),

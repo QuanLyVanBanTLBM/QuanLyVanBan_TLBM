@@ -101,7 +101,16 @@ export const NewStaffPhotoFields: React.FC<IntroProps> = ({ value, onChange, dis
           ))}
         </select>
         <p id="new_staff_greeting_text" className="mt-1 text-xs text-muted">
-          {selectedGreeting && <strong className="block text-secondary">{selectedGreeting.title}</strong>}
+          {selectedGreeting && (
+            <strong className="flex items-center gap-2 text-secondary">
+              <span
+                aria-hidden="true"
+                className="h-3 w-3 shrink-0 rounded-full border border-border"
+                style={{ backgroundColor: selectedGreeting.color }}
+              />
+              {selectedGreeting.title}
+            </strong>
+          )}
           {selectedGreeting?.text}
         </p>
       </div>
