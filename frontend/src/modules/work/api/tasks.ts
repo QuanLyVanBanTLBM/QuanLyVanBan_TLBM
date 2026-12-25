@@ -8,6 +8,7 @@ export function listTasks(filters: TaskFilters, signal?: AbortSignal): Promise<P
       status: filters.status,
       createdFrom: filters.createdFrom,
       createdTo: filters.createdTo,
+      donViId: filters.donViId,
       page: filters.page,
       pageSize: filters.pageSize,
     },

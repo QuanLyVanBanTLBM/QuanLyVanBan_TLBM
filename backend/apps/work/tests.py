@@ -540,6 +540,163 @@ class TaskListApiTests(WorkTestBase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
 
+class TaskDonViFilterTests(WorkTestBase):
+    """Lọc danh sách theo phòng ban được gắn cho công việc (bảng task_congviec_donvi)."""
+
+    def setUp(self):
+        super().setUp()
+        self.cntt = self.units[7]
+        self.ke_toan = self.units[5]
+        # Việc A chỉ thuộc CNTT, việc B thuộc cả hai, việc C không gắn phòng ban nào.
+        self.task_a = self.make_task(title="Nâng cấp máy chủ")
+        self.task_b = self.make_task(title="Quyết toán quý 4")
+        self.task_c = self.make_task(title="Việc chưa gắn phòng ban")
+        TaskDonVi.objects.create(task=self.task_a, don_vi=self.cntt)
+        TaskDonVi.objects.create(task=self.task_b, don_vi=self.cntt)
+        TaskDonVi.objects.create(task=self.task_b, don_vi=self.ke_toan)
+
+    def titles(self, response):
+        return sorted(item["title"] for item in response.data["results"])
+
+    def test_loc_dung_cong_viec_cua_phong_ban(self):
+        self.login(self.member)
+        response = self.client.get("/api/work/tasks/", {"donViId": self.cntt.pk})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.titles(response), ["Nâng cấp máy chủ", "Quyết toán quý 4"])
+
+    def test_phong_ban_khac_chi_lay_viec_cua_minh(self):
+        self.login(self.member)
+        response = self.client.get("/api/work/tasks/", {"donViId": self.ke_toan.pk})
+
+        self.assertEqual(self.titles(response), ["Quyết toán quý 4"])
+
+    def test_viec_gan_nhieu_phong_ban_khong_bi_nhan_dong(self):
+        """Việc B thuộc 2 phòng ban: lọc theo 1 phòng ban vẫn chỉ ra đúng 1 dòng, count đúng."""
+        self.login(self.member)
+        response = self.client.get("/api/work/tasks/", {"donViId": self.cntt.pk})
+
+        ids = [item["id"] for item in response.data["results"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(response.data["count"], 2)
+
+    def test_khong_truyen_thi_khong_loc(self):
+        self.login(self.member)
+        response = self.client.get("/api/work/tasks/")
+
+        self.assertEqual(response.data["count"], 3)
+        self.assertIn("Việc chưa gắn phòng ban", self.titles(response))
+
+    def test_chuoi_rong_coi_nhu_khong_loc(self):
+        self.login(self.member)
+        response = self.client.get("/api/work/tasks/", {"donViId": ""})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 3)
+
+    def test_phong_ban_khong_ton_tai_thi_danh_sach_rong(self):
+        self.login(self.member)
+        missing_id = DonVi.objects.order_by("-pk").first().pk + 1000
+        response = self.client.get("/api/work/tasks/", {"donViId": missing_id})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 0)
+
+    def test_id_sai_dinh_dang_bao_loi_kem_cach_sua(self):
+        self.login(self.member)
+        for bad_value in ("abc", "-1", "1.5", "0"):
+            with self.subTest(donViId=bad_value):
+                response = self.client.get("/api/work/tasks/", {"donViId": bad_value})
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("Hãy chọn lại phòng ban", response.data["donViId"][0])
+
+    def test_ket_hop_voi_loc_tinh_trang(self):
+        overdue = self.make_task(title="Việc quá hạn CNTT", created_offset=-5, due_offset=-1)
+        TaskDonVi.objects.create(task=overdue, don_vi=self.cntt)
+
+        self.login(self.member)
+        response = self.client.get(
+            "/api/work/tasks/", {"donViId": self.cntt.pk, "status": TaskStatus.QUA_HAN}
+        )
+
+        self.assertEqual(self.titles(response), ["Việc quá hạn CNTT"])
+
+    def test_khong_mo_them_quyen_xem(self):
+        """
+        Bộ lọc chỉ thu hẹp danh sách, không mở thêm quyền: người xem theo phòng ban
+        vẫn không thấy việc ẩn của chính phòng ban đó.
+        """
+        hidden = self.make_task(title="Việc ẩn", is_public=False)
+        TaskDonVi.objects.create(task=hidden, don_vi=self.cntt)
+        self.outsider.user_permissions.add(
+            *Permission.objects.filter(codename__in=["view_dept_congviec"])
+        )
+        viewer = User.objects.get(pk=self.outsider.pk)
+        viewer.don_vi = self.cntt
+
+        self.login(viewer)
+        response = self.client.get("/api/work/tasks/", {"donViId": self.cntt.pk})
+
+        # Thấy 2 việc công khai của phòng, nhưng không thấy việc ẩn.
+        self.assertEqual(self.titles(response), ["Nâng cấp máy chủ", "Quyết toán quý 4"])
+
+
+class TaskDonViOptionsApiTests(WorkTestBase):
+    """GET /api/work/tasks/don-vi/ — danh mục cho ô lọc phòng ban."""
+
+    URL = "/api/work/tasks/don-vi/"
+
+    def setUp(self):
+        super().setUp()
+        self.cntt = self.units[7]
+        self.ke_toan = self.units[5]
+        self.cntt.ten = "Ban Công nghệ thông tin"
+        self.cntt.save(update_fields=["ten"])
+        self.ke_toan.ten = "Ban Tài chính kế toán"
+        self.ke_toan.save(update_fields=["ten"])
+
+        task_a = self.make_task(title="Việc CNTT")
+        task_b = self.make_task(title="Việc liên phòng")
+        self.make_task(title="Việc không gắn phòng ban")
+        TaskDonVi.objects.create(task=task_a, don_vi=self.cntt)
+        TaskDonVi.objects.create(task=task_b, don_vi=self.cntt)
+        TaskDonVi.objects.create(task=task_b, don_vi=self.ke_toan)
+
+    def test_tra_ve_phong_ban_khong_trung_lap(self):
+        self.login(self.member)
+        response = self.client.get(self.URL)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            sorted(response.data, key=lambda item: item["id"]),
+            sorted(
+                [
+                    {"id": self.cntt.pk, "ten": "Ban Công nghệ thông tin"},
+                    {"id": self.ke_toan.pk, "ten": "Ban Tài chính kế toán"},
+                ],
+                key=lambda item: item["id"],
+            ),
+        )
+
+    def test_chi_liet_ke_phong_ban_cua_cong_viec_minh_duoc_xem(self):
+        """Người ngoài không xem được việc nào thì ô lọc không có phòng ban nào."""
+        self.login(self.outsider)
+        response = self.client.get(self.URL)
+
+        self.assertEqual(response.data, [])
+
+    def test_khong_phan_trang_tra_mang_phang(self):
+        """Dự án bật phân trang chung; endpoint này phải trả mảng để đổ thẳng vào ô chọn."""
+        self.login(self.member)
+        response = self.client.get(self.URL)
+
+        self.assertIsInstance(response.data, list)
+
+    def test_an_danh_bi_chan(self):
+        response = self.client.get(self.URL)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
 class TaskDefaultOrderingTests(WorkTestBase):
     """VIỆC 3: thứ tự mặc định (trạng thái → hạn), tie-break -id, và ưu tiên ordering theo request."""
 
