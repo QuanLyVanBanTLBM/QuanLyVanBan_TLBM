@@ -14,6 +14,9 @@ import { PhanTrang } from '@components/signing/PhanTrang';
 import { usePhanTrangTaiCho, useTai } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 
+/** Trang có hai bảng xếp dọc nên mỗi bảng ít dòng hơn danh sách hồ sơ để trang không kéo dài. */
+const SO_DONG_MOI_BANG = 5;
+
 export default function ThongKeBanPage() {
   const { t, loi } = useSigningT();
   const namHienTai = String(new Date().getFullYear());
@@ -36,7 +39,7 @@ export default function ThongKeBanPage() {
   const banCoHoSo = theoBan.filter((b) => b.tong > 0);
   const soBanTrong = theoBan.length - banCoHoSo.length;
   const cacDongBan = hienBanTrong ? theoBan : banCoHoSo;
-  const phanTrang = usePhanTrangTaiCho(cacDongBan, `${nam}|${thang}|${donVi}|${hienBanTrong}`);
+  const phanTrang = usePhanTrangTaiCho(cacDongBan, `${nam}|${thang}|${donVi}|${hienBanTrong}`, SO_DONG_MOI_BANG);
   const dinhCaoThang = Math.max(1, ...theoThang.map((m) => m.tong));
   const dangLoc = Boolean(thang || donVi || nam !== namHienTai);
 
@@ -220,7 +223,8 @@ export default function ThongKeBanPage() {
             </div>
           </Card>
 
-          {duLieu.thoi_gian_ky && <ThoiGianKyPanel duLieu={duLieu.thoi_gian_ky} />}
+          {duLieu.thoi_gian_ky && <ThoiGianKyPanel duLieu={duLieu.thoi_gian_ky} khoaLoc={`${nam}|${thang}|${donVi}`}
+            soMoiTrang={SO_DONG_MOI_BANG} />}
 
           <Card className="overflow-hidden p-0 border border-border-subtle">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-border-subtle">

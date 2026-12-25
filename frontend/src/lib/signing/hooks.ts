@@ -111,15 +111,15 @@ export function useAnhChuKyCaNhan(coAnh: boolean | undefined, nguoiId: number | 
  * Phân trang tại trình duyệt cho danh sách máy chủ trả nguyên một lần. Đổi `khoaLoc` (từ khóa, bộ lọc) thì về trang 1;
  * danh sách ngắn đi (xóa, lọc) thì lùi về trang cuối còn lại.
  */
-export function usePhanTrangTaiCho<T>(ds: T[], khoaLoc = '') {
+export function usePhanTrangTaiCho<T>(ds: T[], khoaLoc = '', soMoiTrang = SO_HO_SO_MOI_TRANG) {
   const [chon, setChon] = useState({ khoa: khoaLoc, trang: 1 });
-  const tongTrang = Math.max(1, Math.ceil(ds.length / SO_HO_SO_MOI_TRANG));
+  const tongTrang = Math.max(1, Math.ceil(ds.length / soMoiTrang));
   const trang = Math.min(chon.khoa === khoaLoc ? chon.trang : 1, tongTrang);
   return {
     trang,
     setTrang: (so: number) => setChon({ khoa: khoaLoc, trang: so }),
-    hien: ds.slice((trang - 1) * SO_HO_SO_MOI_TRANG, trang * SO_HO_SO_MOI_TRANG),
-    soMoiTrang: SO_HO_SO_MOI_TRANG,
+    hien: ds.slice((trang - 1) * soMoiTrang, trang * soMoiTrang),
+    soMoiTrang,
     tong: ds.length,
   };
 }

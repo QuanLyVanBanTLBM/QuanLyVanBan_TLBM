@@ -1,12 +1,17 @@
 /** Thời gian ký trung bình và tỷ lệ trễ hạn của từng cấp; cấp lâu nhất đứng đầu để thấy hồ sơ thường dừng ở đâu. */
 import { Card } from '@components/common';
+import { usePhanTrangTaiCho } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { ThongKeBanKetQua } from '@lib/signing/types';
 import { Rong } from './ChungUI';
+import { PhanTrang } from './PhanTrang';
 
-export default function ThoiGianKyPanel({ duLieu }: { duLieu: NonNullable<ThongKeBanKetQua['thoi_gian_ky']> }) {
+export default function ThoiGianKyPanel({ duLieu, khoaLoc, soMoiTrang }: {
+  duLieu: NonNullable<ThongKeBanKetQua['thoi_gian_ky']>; khoaLoc: string; soMoiTrang: number;
+}) {
   const { t, lang } = useSigningT();
   const so = (n: number) => n.toLocaleString(lang === 'en' ? 'en-US' : 'vi-VN');
+  const phanTrang = usePhanTrangTaiCho(duLieu.theo_cap, khoaLoc, soMoiTrang);
   const lauNhat = Math.max(0.1, ...duLieu.theo_cap.map((c) => c.gio_trung_binh ?? 0));
 
   return (
@@ -36,7 +41,7 @@ export default function ThoiGianKyPanel({ duLieu }: { duLieu: NonNullable<ThongK
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {duLieu.theo_cap.map((c) => (
+              {phanTrang.hien.map((c) => (
                 <tr key={`${c.ma_quy_trinh}-${c.thu_tu}-${c.ten_cap_ky}`} className="hover:bg-surface-hover transition-colors">
                   <td className="px-4 py-2.5">
                     <div className="font-semibold text-main">{t('thanh.cap', { so: c.thu_tu, ten: c.ten_cap_ky })}</div>
@@ -67,6 +72,10 @@ export default function ThoiGianKyPanel({ duLieu }: { duLieu: NonNullable<ThongK
               ))}
             </tbody>
           </table>
+          <div className="px-4 pb-3">
+            <PhanTrang trang={phanTrang.trang} soMoiTrang={phanTrang.soMoiTrang} tong={phanTrang.tong} onDoi={phanTrang.setTrang}
+              khoaTomTat="phanTrang.tomTatCap" />
+          </div>
         </div>
       )}
     </Card>

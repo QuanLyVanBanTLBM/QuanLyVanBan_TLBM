@@ -128,7 +128,8 @@
     "tomTatQuyTrinh": "Showing {dau}–{cuoi} of {tong} processes",
     "tomTatTaiKhoan": "Showing {dau}–{cuoi} of {tong} accounts",
     "tomTatBan": "Showing {dau}–{cuoi} of {tong} departments",
-    "tomTatLichSu": "Showing {dau}–{cuoi} of {tong} entries"
+    "tomTatLichSu": "Showing {dau}–{cuoi} of {tong} entries",
+    "tomTatCap": "Showing {dau}–{cuoi} of {tong} signing levels"
   },
   "tao": {
     "buoc1": "Request details",
