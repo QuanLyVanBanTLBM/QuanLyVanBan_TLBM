@@ -129,7 +129,7 @@ function HangChamNgang({ cap, chuThich }: { cap: CapThanh[]; chuThich?: (c: CapT
     <li key={c.khoa} className={chuThich ? 'row-span-3 grid min-w-0 grid-rows-subgrid text-center' : 'min-w-0 flex-1 text-center'}>
       <div className="flex items-center" aria-hidden={chuThich ? undefined : true}>
         <span className={`h-0.5 flex-1 ${i > 0 ? 'bg-muted opacity-50' : ''}`} aria-hidden="true" />
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary bg-primary-subtle text-xs font-bold text-primary">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary bg-primary-subtle text-sm font-bold text-primary">
           {c.cap_ky}
         </span>
         <span className={`h-0.5 flex-1 ${i < cap.length - 1 ? 'bg-muted opacity-50' : ''}`} aria-hidden="true" />

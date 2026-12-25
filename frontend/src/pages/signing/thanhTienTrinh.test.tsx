@@ -230,3 +230,18 @@ describe('căn hàng khi tên cấp dài', () => {
     });
   });
 });
+
+describe('cỡ số cấp trong khối xem trước quy trình', () => {
+  it('chấm số dùng cỡ lớn h-8 w-8 và chữ text-sm, ở cả hai bố cục', () => {
+    for (const n of [4, 5]) {
+      const cap: CapThanh[] = Array.from({ length: n }, (_, i) => ({
+        khoa: `${i}`, cap_ky: i + 1, ten_cap_ky: `C${i + 1}`, nguoi: [],
+      }));
+      const { container, unmount } = trongKhung(<ThanhTienTrinh cap={cap} dayDu />);
+      const so = Array.from(container.querySelectorAll('span')).filter((e) => e.textContent === '1' && e.className.includes('rounded-full'));
+      expect(so).toHaveLength(1);
+      expect(so[0]).toHaveClass('h-8', 'w-8', 'text-sm');
+      unmount();
+    }
+  });
+});
