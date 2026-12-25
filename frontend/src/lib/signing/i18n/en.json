@@ -298,6 +298,12 @@
     "caiDatPinVaChuKy": "Open PIN and signature image settings",
     "ghiChuKyQuaHan": "This request is past its deadline, but you can still sign it (the system will record a late signature)."
   },
+  "noiDungSua": {
+    "nhan": "What was changed",
+    "goiY": "Name the sections and pages changed so signers only need to review those.",
+    "tieuDe": "Changed since the previous submission",
+    "theoYeuCau": "Requested: {tieuDe}"
+  },
   "traoDoi": {
     "tieuDe": "Discussion on the change request",
     "rong": "No messages yet.",
@@ -464,6 +470,7 @@
     "khong_doc_duoc_tep": "The request file cannot be read.",
     "khong_tim_thay_van_ban": "Document not found.",
     "thieu_tep": "No PDF file selected.",
+    "thieu_noi_dung_sua": "Describe what was changed before resubmitting.",
     "thieu_noi_dung": "The message cannot be empty.",
     "thieu_ly_do": "A reason is required.",
     "thieu_ly_do_thu_hoi": "A revocation reason is required.",

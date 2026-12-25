@@ -14,10 +14,11 @@ from django.db import connection
 from django.test import TransactionTestCase, override_settings
 
 from signing.models import (
-    SigningAttempt, SigningAuditLog, SigningChangeThread, SigningRequestStep, SigningSignature,
+    SigningAttempt, SigningAuditLog, SigningChangeThread, SigningNotification, SigningRequestStep, SigningSignature,
 )
 from signing.services import hanh_dong_ky as hanh_dong_service
 from signing.services import process as process_service
+from signing.services import thong_bao
 from signing.services import trinh_ky as trinh_ky_service
 from signing.services import yeu_cau_sua as yeu_cau_sua_service
 
@@ -39,9 +40,10 @@ class YeuCauSuaTests(KyBase):
         return self.client_cua(User.objects.get(pk=user.pk)).post(
             f"{BASE}/{self.pk}/trao-doi/", {"noi_dung": noi_dung}, format="json")
 
-    def giai_quyet(self, user=None, khoa="gq", noi_dung=PDF_SUA):
+    def giai_quyet(self, user=None, khoa="gq", noi_dung=PDF_SUA, noi_dung_sua="Sửa tổng tiền ở mục 2"):
         client = self.client_cua(User.objects.get(pk=(user or self.tao).pk))
-        return client.post(f"{BASE}/{self.pk}/giai-quyet/", {"tep": tep_pdf(noi_dung)}, format="multipart",
+        return client.post(f"{BASE}/{self.pk}/giai-quyet/", {"tep": tep_pdf(noi_dung), "noi_dung_sua": noi_dung_sua},
+                           format="multipart",
                            HTTP_IDEMPOTENCY_KEY=khoa)
 
     def ky_ban_sua(self, user):
@@ -84,6 +86,31 @@ class YeuCauSuaTests(KyBase):
         hanh_dong = list(SigningAuditLog.objects.filter(trinh_ky_id=self.pk).order_by("id").values_list("hanh_dong", flat=True))
         i = hanh_dong.index("GIAI_QUYET_YEU_CAU_SUA")
         self.assertEqual((hanh_dong[i - 1], hanh_dong[i + 1]), ("YEU_CAU_SUA", "MO_CAP_KY"))
+
+    def test_change_summary_is_required_and_reaches_signers(self):
+        self.yeu_cau_sua(self.ky1)
+        for trong in ("", "   "):
+            r = self.giai_quyet(noi_dung_sua=trong)
+            self.assertEqual((r.status_code, "noi_dung_sua" in r.data["fields"]), (400, True))
+        self.assertEqual(SigningAttempt.objects.filter(trinh_ky_id=self.pk).count(), 1)
+        r = self.giai_quyet()
+        self.assertEqual([x["noi_dung_sua"] for x in r.data["luot_trinh"]], ["Sửa tổng tiền ở mục 2", ""])
+        tb = SigningNotification.objects.filter(nguoi_nhan=self.ky1, loai_thong_bao="CAN_KY").order_by("pk")
+        self.assertNotIn("Nội dung đã sửa", thong_bao.noi_dung(tb.first())[1])
+        self.assertIn("Nội dung đã sửa so với lần trình trước: Sửa tổng tiền ở mục 2",
+                      thong_bao.noi_dung(tb.last())[1])
+
+    def test_resubmitted_request_needs_change_summary(self):
+        self.hanh_dong(self.ky1, "tu-choi", ly_do_tu_choi="Sai căn cứ")
+        moi = self.c.post(f"{BASE}/{self.pk}/trinh-lai/", {}, format="json", HTTP_IDEMPOTENCY_KEY="tl").data["id"]
+
+        def gui(**body):
+            return self.c.post(f"{BASE}/{moi}/gui/", body, format="json", HTTP_IDEMPOTENCY_KEY="gui-lai")
+
+        r = gui()
+        self.assertEqual((r.status_code, r.data["code"]), (400, "thieu_noi_dung_sua"))
+        r = gui(noi_dung_sua="Thay căn cứ ở mục 1")
+        self.assertEqual((r.status_code, r.data["luot_trinh"][0]["noi_dung_sua"]), (200, "Thay căn cứ ở mục 1"))
 
     def test_rules(self):
         r = self.yeu_cau_sua(self.ky1, tieu_de="")

@@ -106,6 +106,12 @@ chọn giữ nguyên. Hồ sơ đã tạo trước đó giữ hạn cũ.
 Nhắc người ký khi còn một ngày làm việc. Cấp ký quá hạn hai ngày làm việc thì báo một lần (`QUA_HAN_CAP_TREN`) cho trưởng đơn
 vị của người chưa ký; chính trưởng đơn vị quá hạn thì báo Ban Giám đốc. Chỉ báo người xem được hồ sơ.
 
+### Nội dung đã sửa khi trình lại
+
+Gửi bản sửa theo yêu cầu (`giai-quyet`) và gửi hồ sơ trình lại từ hồ sơ bị từ chối (`gui` khi có `ho_so_goc`) đều bắt buộc
+`noi_dung_sua`. Nội dung lưu ở `chi_tiet` của nhật ký mở lượt, trả về ở `luot_trinh[].noi_dung_sua`, có trong email báo cần
+ký và chỉ người xem được trao đổi nội bộ thấy. Mọi cấp vẫn ký lại.
+
 ### Thay người ký
 
 Người tạo hoặc quản trị viên thay được người ký đang chờ ở cấp đang ký (vắng mặt, quá hạn, bị khóa quyền ký), bắt buộc

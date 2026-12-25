@@ -987,8 +987,24 @@ def _luot_da_gui(yeu_cau, khoa_chong_trung):
     return da_co
 
 
+# Nhật ký mở lượt trình có `chi_tiet` là nội dung đã sửa so với lần trình trước
+NHAT_KY_NOI_DUNG_SUA = ("GIAI_QUYET_YEU_CAU_SUA", "GUI_TRINH_KY")
+
+
+def kiem_tra_noi_dung_sua(noi_dung_sua):
+    if not noi_dung_sua.strip():
+        raise _loi("thieu_noi_dung_sua", "Trình lại phải ghi nội dung đã sửa.", noi_dung_sua=["Bắt buộc."])
+
+
+def noi_dung_sua_cua(luot):
+    """Nội dung người trình ghi đã sửa khi mở lượt này; rỗng với lần trình đầu."""
+    return SigningAuditLog.objects.filter(
+        luot_trinh=luot, hanh_dong__in=NHAT_KY_NOI_DUNG_SUA).values_list("chi_tiet", flat=True).first() or ""
+
+
 @transaction.atomic
-def gui(yeu_cau, nguoi, *, khoa_chong_trung, chon_nguoi_ky=None, vi_tri_ky=None, dia_chi_ip=None):
+def gui(yeu_cau, nguoi, *, khoa_chong_trung, chon_nguoi_ky=None, vi_tri_ky=None, noi_dung_sua="", dia_chi_ip=None):
+    """`noi_dung_sua` bắt buộc với hồ sơ trình lại (`ho_so_goc`), bỏ qua với hồ sơ trình lần đầu."""
     if _luot_da_gui(yeu_cau, khoa_chong_trung):
         return SigningRequest.objects.get(pk=yeu_cau.pk)  # gửi lặp: trả kết quả lần trước
     yeu_cau = _khoa_yeu_cau(yeu_cau.pk)
@@ -999,6 +1015,8 @@ def gui(yeu_cau, nguoi, *, khoa_chong_trung, chon_nguoi_ky=None, vi_tri_ky=None,
         raise ConflictError(code="ho_so_khong_o_trang_thai_nhap", detail="Chỉ gửi được hồ sơ nháp.")
     _kiem_tra_van_ban_gan(nguoi, yeu_cau.document_type, yeu_cau.van_ban_id, tru=yeu_cau.pk)
     kiem_tra_quy_trinh(yeu_cau.quy_trinh, nguoi)
+    if yeu_cau.ho_so_goc_id:
+        kiem_tra_noi_dung_sua(noi_dung_sua)
     luot, cap_dau = tao_luot_trinh(yeu_cau, nguoi, chon_nguoi_ky=chon_nguoi_ky or {},
                                    khoa_chong_trung=khoa_chong_trung, vi_tri_ky=vi_tri_ky)
     yeu_cau.trang_thai = enums.TrangThaiYeuCau.CHO_KY
@@ -1007,8 +1025,9 @@ def gui(yeu_cau, nguoi, *, khoa_chong_trung, chon_nguoi_ky=None, vi_tri_ky=None,
     yeu_cau.save(update_fields=["trang_thai", "ngay_gui", "update_by", "update_at"])
     ghi_nhat_ky(nguoi, LOAI, yeu_cau.pk, "GUI_TRINH_KY", trinh_ky=yeu_cau, luot_trinh=luot,
                 trang_thai_truoc=enums.TrangThaiYeuCau.NHAP, trang_thai_sau=yeu_cau.trang_thai,
-                dia_chi_ip=dia_chi_ip, du_lieu_kem_theo={"khoa_chong_trung": khoa_chong_trung,
-                                                       "ma_bam_tai_lieu": luot.ma_bam_tai_lieu})
+                chi_tiet=noi_dung_sua.strip() if yeu_cau.ho_so_goc_id else "", dia_chi_ip=dia_chi_ip,
+                du_lieu_kem_theo={"khoa_chong_trung": khoa_chong_trung,
+                                  "ma_bam_tai_lieu": luot.ma_bam_tai_lieu})
     mo_cap(luot, cap_dau, luot.thoi_diem_gui, nguoi)  # sau nhật ký gửi để dòng thời gian đúng thứ tự
     return yeu_cau
 

@@ -298,6 +298,12 @@
     "caiDatPinVaChuKy": "Đi tới trang PIN và ảnh chữ ký cá nhân",
     "ghiChuKyQuaHan": "Hồ sơ đã quá hạn xử lý nhưng vẫn được phép ký duyệt (hệ thống sẽ ghi nhận ký trễ hạn)."
   },
+  "noiDungSua": {
+    "nhan": "Nội dung đã sửa",
+    "goiY": "Ghi rõ mục và trang đã sửa để người ký chỉ cần xem lại phần đó.",
+    "tieuDe": "Đã sửa so với lần trình trước",
+    "theoYeuCau": "Theo yêu cầu: {tieuDe}"
+  },
   "traoDoi": {
     "tieuDe": "Trao đổi về yêu cầu sửa",
     "rong": "Chưa có tin nhắn.",
@@ -464,6 +470,7 @@
     "khong_doc_duoc_tep": "Không đọc được tệp của hồ sơ.",
     "khong_tim_thay_van_ban": "Không tìm thấy văn bản.",
     "thieu_tep": "Chưa chọn tệp PDF.",
+    "thieu_noi_dung_sua": "Ghi nội dung đã sửa trước khi trình lại.",
     "thieu_noi_dung": "Tin nhắn không được trống.",
     "thieu_ly_do": "Cần nêu lý do.",
     "thieu_ly_do_thu_hoi": "Cần nhập lý do thu hồi.",

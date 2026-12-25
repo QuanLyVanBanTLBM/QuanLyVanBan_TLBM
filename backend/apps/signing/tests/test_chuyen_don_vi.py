@@ -288,6 +288,8 @@ class ChuyenDonViTests(DonViBase):
         SigningAttempt.objects.filter(pk=luot.pk).update(ly_do=bi_mat)
         SigningAuditLog.objects.create(trinh_ky_id=self.v1, luot_trinh=luot, nguoi_thuc_hien=self.ky1, hanh_dong="YEU_CAU_SUA",
                                        loai_doi_tuong="signing_request", ma_doi_tuong=self.v1, chi_tiet=bi_mat)
+        SigningAuditLog.objects.create(trinh_ky_id=self.v1, luot_trinh=luot, nguoi_thuc_hien=self.tao, hanh_dong="GIAI_QUYET_YEU_CAU_SUA",
+                                       loai_doi_tuong="signing_request", ma_doi_tuong=self.v1, chi_tiet=bi_mat)
         self.chuyen_va_nhan(self.tao, self.v1, self.ban_b, self.nguoi_b)
         thong_bao.binh_luan(bl, [self.nguoi_b, self.nguoi_a])
         goc = f"{BASE}/{self.v1}/"

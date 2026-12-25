@@ -327,6 +327,8 @@ class GuiTrinhKySerializer(serializers.Serializer):
     chon_nguoi_ky = serializers.DictField(child=serializers.IntegerField(min_value=1), required=False, default=dict)
     # {id người ký cấu hình: khung ký} do người tạo đặt trên bản xem trước
     vi_tri_ky = ViTriKyJSONField(required=False, default=dict)
+    # Bắt buộc với hồ sơ trình lại (service kiểm)
+    noi_dung_sua = serializers.CharField(max_length=MAX_GHI_CHU, required=False, allow_blank=True, default="")
 
 
 class HuyTrinhKySerializer(serializers.Serializer):
@@ -401,13 +403,17 @@ class LuotTrinhSerializer(serializers.ModelSerializer):
     cap_ky = CapLuotSerializer(source="cap_ky_set", many=True, read_only=True)
     yeu_cau_sua = YeuCauSuaThreadSerializer(source="yeu_cau_sua_set", many=True, read_only=True)
     ma_bam_bang_chung = serializers.SerializerMethodField()
+    noi_dung_sua = serializers.SerializerMethodField()
 
     class Meta:
         model = SigningAttempt
         fields = ["id", "so_luot", "luot_truoc", "phien_ban_van_ban", "ma_bam_tai_lieu", "trang_thai", "ly_do",
                   "thoi_diem_gui", "thoi_diem_hoan_thanh", "thoi_diem_tu_choi", "thoi_diem_huy",
                   "trang_thai_tep_hoan_tat", "loi_tep_hoan_tat", "ma_bam_tep_hoan_tat", "ma_bam_bang_chung",
-                  "cap_ky", "yeu_cau_sua"]
+                  "cap_ky", "yeu_cau_sua", "noi_dung_sua"]
+
+    def get_noi_dung_sua(self, obj):
+        return trinh_ky_service.noi_dung_sua_cua(obj)
 
     def get_ma_bam_bang_chung(self, obj):
         manifest = obj.manifest_set.filter(trang_thai=enums.TrangThaiManifest.DA_CHOT).order_by("-id").first()
@@ -575,8 +581,8 @@ class TaiLieuThamKhaoSerializer(serializers.ModelSerializer):
         return to_chuc.ten_hien_thi(obj.nguoi_tai_len)
 
 
-# Nhật ký có `chi_tiet` là ý kiến nội bộ của người xử lý (ghi chú khi ký, yêu cầu sửa, lý do thay người ký)
-NHAT_KY_CO_Y_KIEN = ("KY", "YEU_CAU_SUA", "THAY_NGUOI_KY")
+# Nhật ký có `chi_tiet` là ý kiến nội bộ của người xử lý (ghi chú khi ký, yêu cầu sửa, lý do thay người ký, nội dung đã sửa)
+NHAT_KY_CO_Y_KIEN = ("KY", "YEU_CAU_SUA", "THAY_NGUOI_KY", *trinh_ky_service.NHAT_KY_NOI_DUNG_SUA)
 
 
 class TrinhKyChiTietSerializer(TrinhKySerializer):
@@ -622,7 +628,7 @@ class TrinhKyChiTietSerializer(TrinhKySerializer):
         ket_qua = LuotTrinhSerializer(luot, many=True, context=context).data
         if not self.get_xem_trao_doi(obj):
             for muc in ket_qua:
-                muc["yeu_cau_sua"], muc["ly_do"] = [], ""
+                muc["yeu_cau_sua"], muc["ly_do"], muc["noi_dung_sua"] = [], "", ""
                 for nguoi in (n for cap in muc["cap_ky"] for n in cap["nguoi_ky"]):
                     if nguoi["chu_ky"]:
                         nguoi["chu_ky"]["ghi_chu_ky"] = ""
@@ -711,6 +717,7 @@ class BinhLuanHoSoSerializer(serializers.ModelSerializer):
 
 class GiaiQuyetSerializer(serializers.Serializer):
     tep = serializers.FileField()
+    noi_dung_sua = serializers.CharField(max_length=MAX_GHI_CHU)
     # {id dòng người ký của lượt hiện hành: khung ký}; bỏ trống thì giữ vị trí của lượt trước
     vi_tri_ky = ViTriKyJSONField(required=False, default=dict)
 

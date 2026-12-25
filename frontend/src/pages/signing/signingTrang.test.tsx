@@ -191,6 +191,20 @@ describe('TraoDoiPanel', () => {
     await waitFor(() => expect(api.guiTinNhan).toHaveBeenCalledWith(12, 'Đã sửa'));
   });
 
+  it('chỉ gửi bản sửa khi đã ghi nội dung đã sửa', async () => {
+    api.traoDoi.mockResolvedValue({ thread: THREAD, tin_nhan: [] });
+    api.giaiQuyet.mockResolvedValue(DANG_SUA);
+    boc(<TraoDoiPanel hoSo={DANG_SUA} onXong={() => undefined} />);
+    const tep = new File(['%PDF-1.4'], 'ban-sua.pdf', { type: 'application/pdf' });
+    fireEvent.change(await screen.findByLabelText('Chọn tệp PDF đã sửa'), { target: { files: [tep] } });
+    const nut = screen.getByRole('button', { name: 'Tải bản đã sửa và gửi lại' });
+    expect(nut).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Nội dung đã sửa/), { target: { value: ' Sửa mục 2 ' } });
+    await waitFor(() => expect(nut).toBeEnabled());
+    fireEvent.click(nut);
+    await waitFor(() => expect(api.giaiQuyet).toHaveBeenCalledWith(12, expect.any(String), tep, 'Sửa mục 2'));
+  });
+
   it('người ngoài cuộc trao đổi không có ô nhắn và không tải bản sửa', async () => {
     api.traoDoi.mockResolvedValue({ thread: THREAD, tin_nhan: [] });
     boc(<TraoDoiPanel hoSo={DANG_SUA} onXong={() => undefined} />, { ...TOI, id: 50 });
