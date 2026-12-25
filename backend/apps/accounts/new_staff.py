@@ -10,6 +10,8 @@ import logging
 import time
 from email.utils import make_msgid
 from pathlib import Path
+from typing import NamedTuple
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.core import signing
@@ -36,7 +38,6 @@ ALLOWED_PHOTO_FORMATS = ("JPEG", "PNG")
 # Kích thước ảnh hiển thị trong thư (px); tệp ảnh gấp đôi để vẫn nét trên màn hình mật độ cao.
 PHOTO_DISPLAY_SIZE = (168, 190)
 PHOTO_SCALE = 2
-EMAIL_THEME = EMAIL_LAYOUT_THEMES["02"]
 CARD_PAGE = "new-staff"
 CARD_TOKEN_SALT = "accounts.new-staff-card"
 CARD_TOKEN_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
@@ -44,46 +45,86 @@ CONSOLE_BACKEND = "django.core.mail.backends.console.EmailBackend"
 # Mã lưu trong bảng là ONG/BA theo DDL; trong thư và thiệp dùng cách gọi thân mật.
 SALUTATION_LABELS = {"ONG": "anh", "BA": "chị"}
 
-# Mẫu lời chào để người gửi chọn: (tên mẫu, tiêu đề thư và thiệp, câu chào).
-# Trường thay thế: {name} (kèm danh xưng), {title} (danh xưng), {position}, {department}.
+# Bộ màu của thư sinh nhật; mã 10 đổi sang tím vì màu gốc gần trùng mã 04, khó phân biệt hai mẫu.
+EMAIL_THEMES = {**EMAIL_LAYOUT_THEMES, "10": {"header": "#5B2A86", "accent": "#F2C94C", "surface": "#F8F3FC"}}
+
+
+class Greeting(NamedTuple):
+    """Một mẫu thư. `text` là câu giới thiệu với mọi người trong thư, `card_text` là lời nói với người mới trên thiệp."""
+
+    label: str
+    title: str
+    look: str  # Mã màu trong EMAIL_THEMES, cũng là mã kiểu thiệp trong new-staff.html.
+    photo_side: str  # Vị trí ảnh trong thư: right, left, center.
+    is_dark: bool  # Đầu thư nền đậm chữ trắng hay nền nhạt chữ đậm.
+    text: str
+    card_text: str
+
+
+# Trường thay thế trong câu: {name} (kèm danh xưng), {title} (danh xưng), {position}, {department}.
 GREETINGS = {
-    "1": (
-        "Ngôi nhà chung",
-        "Chào mừng đồng nghiệp mới",
+    "1": Greeting(
+        "Ngôi nhà chung", "Chào mừng đồng nghiệp mới", "02", "right", True,
         "Chào đón {name} đến với ngôi nhà chung mang tên Bảo Long. Từ nay {title} là {position} tại {department}. "
         "Chúc {title} nhiều niềm vui trong công việc.",
+        "Ngôi nhà chung mang tên Bảo Long rất vui được đón {title}. Từ nay {title} là một thành viên của "
+        "{department}, mọi người đều mong sớm được gặp và làm việc cùng {title}.",
     ),
-    "2": (
-        "Đồng nghiệp tài giỏi",
-        "Chào đón nhân sự mới",
-        "Bảo Long vừa có thêm một đồng nghiệp tài giỏi: {name}, {position} tại {department}. "
+    "2": Greeting(
+        "Đồng nghiệp đầy tiềm năng", "Chào đón nhân sự mới", "01", "left", True,
+        "Bảo Long vừa có thêm một đồng nghiệp đầy tiềm năng: {name}, {position} tại {department}. "
         "Rất mong được làm việc cùng {title}.",
+        "Cả nhà rất vui được đón {title} về {department}. Mọi người tin {title} sẽ làm tốt công việc mới và có "
+        "nhiều cơ hội phát huy khả năng của mình.",
     ),
-    "3": (
-        "Thêm một thành viên",
-        "Chào mừng thành viên mới",
+    "3": Greeting(
+        "Thêm một thành viên", "Chào mừng thành viên mới", "05", "center", True,
         "Đội ngũ Bảo Long vừa có thêm {name}, {position} tại {department}. Rất vui vì có {title} trong đội.",
+        "Đội ngũ Bảo Long từ nay đông vui hơn vì có {title}. Mọi người ở {department} đang chờ được gặp và làm "
+        "việc cùng {title}.",
     ),
-    "4": (
-        "Bạn đồng hành",
-        "Chào bạn đồng hành mới",
+    "4": Greeting(
+        "Bạn đồng hành", "Chào bạn đồng hành mới", "07", "right", False,
         "Bảo Long có thêm một người bạn đồng hành: {name}, {position} tại {department}. "
         "Chúc {title} luôn tự tin và gắn bó lâu dài.",
+        "Rất vui vì chặng đường sắp tới của Bảo Long có {title} cùng đi. Mọi người ở {department} sẽ luôn ở bên để "
+        "cùng {title} làm việc và học hỏi.",
     ),
-    "5": (
-        "Gia đình Bảo Long",
-        "Gia đình có thành viên mới",
+    "5": Greeting(
+        "Gia đình Bảo Long", "Gia đình có thành viên mới", "04", "center", True,
         "Gia đình Bảo Long vừa đón {name}, {position} tại {department}. Mong {title} sớm thấy thân quen như ở nhà.",
+        "Gia đình Bảo Long chào đón {title}. Ở {department}, mọi người xem nhau như người nhà, mong {title} sớm "
+        "thấy thoải mái như ở nhà mình.",
     ),
-    "6": (
-        "Khởi đầu mới",
-        "Chào mừng gương mặt mới",
-        "Chào mừng {name} đến với vị trí {position} tại {department}. Chúc {title} khởi đầu thuận lợi.",
-    ),
-    "7": (
-        "Sẵn sàng hỗ trợ",
-        "Xin chào đồng nghiệp mới",
+    "6": Greeting(
+        "Sẵn sàng hỗ trợ", "Xin chào đồng nghiệp mới", "06", "left", False,
         "Xin chào {name}, {position} tại {department}. Cần gì {title} cứ hỏi, mọi người luôn sẵn sàng hỗ trợ.",
+        "Chào mừng {title} đến với {department}. Ở đây không ai phải làm một mình, lúc nào cũng có đồng nghiệp "
+        "sẵn sàng hỗ trợ {title}.",
+    ),
+    "7": Greeting(
+        "Đồng đội mới", "Chào đồng đội mới", "08", "right", True,
+        "{department} vừa có thêm một đồng đội: {name}, {position}. Chúc {title} sớm bắt nhịp cùng mọi người.",
+        "Rất vui được đón thêm một đồng đội ở {department}. Mọi người đều mong sớm được cùng {title} bắt tay vào việc.",
+    ),
+    "8": Greeting(
+        "Rất vui được gặp", "Rất vui được làm quen", "10", "center", True,
+        "Xin giới thiệu với cả nhà {name}, {position} tại {department}. Gặp {title}, mọi người nhớ chào một tiếng.",
+        "Rất vui được làm quen với {title}. Mọi người ở {department} đều muốn sớm gặp mặt, trò chuyện và biết thêm "
+        "về {title}.",
+    ),
+    "9": Greeting(
+        "Cùng nhau phát triển", "Cùng nhau phát triển", "09", "left", False,
+        "Bảo Long chào đón {name}, {position} tại {department}. Mong {title} gắn bó và cùng mọi người phát triển.",
+        "Bảo Long chào đón {title} về {department}. Mong {title} gắn bó lâu dài, cùng mọi người học thêm điều mới "
+        "và tiến bộ mỗi ngày.",
+    ),
+    "10": Greeting(
+        "Đến với Bảo Long", "Chào mừng đến với Bảo Long", "03", "right", True,
+        "Chào mừng {name} đến với Bảo Long trong vai trò {position} tại {department}. "
+        "Chúc {title} mỗi ngày đi làm đều vui.",
+        "Chào mừng {title} đến với Bảo Long. Từ nay {title} là một phần của {department}, chúc {title} mỗi ngày đi "
+        "làm đều có một điều vui.",
     ),
 }
 DEFAULT_GREETING = "1"
@@ -196,6 +237,7 @@ def load_card(token):
     context = build_context(record.employee, record.danh_xung, payload["greeting"])
     return {
         "title": context["title"],
+        "message": context["card_message"],
         "photo": _card_photo_data_uri(record.employee_id),
         "display_name": context["display_name"],
         "salutation": SALUTATION_LABELS[record.danh_xung],
@@ -210,16 +252,19 @@ def load_card(token):
 def build_context(employee, salutation, greeting=DEFAULT_GREETING):
     """Dữ liệu dùng chung cho bản HTML, bản chữ của thư và thiệp."""
     title = SALUTATION_LABELS[salutation]
-    _, heading, text = GREETINGS[greeting]
+    template = GREETINGS[greeting]
     position, department = employee.chuc_vu.name, employee.don_vi.ten
+    fields = {
+        "name": f"{title} {employee.ho_ten}", "title": title, "position": position, "department": department,
+    }
     brand_name = settings.BRAND_NAME
     message = "\n\n".join([
         "Cả nhà Bảo Long thân mến,",
-        text.format(name=f"{title} {employee.ho_ten}", title=title, position=position, department=department),
+        template.text.format(**fields),
         f"Mọi người giúp {title} làm quen trong những ngày đầu nhé.",
     ])
     return {
-        "title": heading,
+        "title": template.title,
         "display_name": employee.ho_ten,
         "position": position,
         "department": department,
@@ -227,6 +272,7 @@ def build_context(employee, salutation, greeting=DEFAULT_GREETING):
         "brand_name": brand_name,
         "organization_name": settings.ORGANIZATION_NAME,
         "message": message,
+        "card_message": template.card_text.format(**fields),
     }
 
 
@@ -234,9 +280,33 @@ def list_greetings():
     """Mẫu lời chào cho ô chọn trên biểu mẫu; chỗ thay thế hiện dạng [Họ tên] để người gửi đọc trước."""
     sample = {"name": "anh/chị [Họ tên]", "title": "anh/chị", "position": "[Chức vụ]", "department": "[Đơn vị]"}
     return [
-        {"key": key, "label": label, "title": heading, "text": text.format(**sample)}
-        for key, (label, heading, text) in GREETINGS.items()
+        {
+            "key": key,
+            "label": template.label,
+            "title": template.title,
+            "text": template.text.format(**sample),
+            "color": EMAIL_THEMES[template.look]["header"],
+        }
+        for key, template in GREETINGS.items()
     ]
+
+
+def _tint(color, ratio=0.3):
+    """Pha màu hex với nền trắng để làm nền nhạt cho đầu thư."""
+    channels = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return "#" + "".join(f"{round(255 - (255 - channel) * ratio):02X}" for channel in channels)
+
+
+def _email_design(greeting):
+    template = GREETINGS[greeting]
+    theme = EMAIL_THEMES[template.look]
+    return {
+        "email_theme": theme,
+        "photo_side": template.photo_side,
+        "head_bg": theme["header"] if template.is_dark else _tint(theme["accent"]),
+        "head_color": "#ffffff" if template.is_dark else theme["header"],
+        "head_name_color": theme["accent"] if template.is_dark else theme["header"],
+    }
 
 
 def render_text(context):
@@ -282,7 +352,7 @@ def send_announcement(recipients, employee, salutation, photo, greeting=DEFAULT_
     try:
         card_url = build_card_url(CARD_PAGE, signing.dumps(
             {"employee_id": employee.pk, "greeting": greeting}, salt=CARD_TOKEN_SALT,
-        ))
+        ), query=urlencode({"mau": GREETINGS[greeting].look}))
     except ImproperlyConfigured as exc:
         logger.error("Không tạo được liên kết thiệp chào mừng: %s", exc)
         return False
@@ -298,7 +368,7 @@ def send_announcement(recipients, employee, salutation, photo, greeting=DEFAULT_
     email.attach_alternative(
         render_to_string("accounts/new_staff_email.html", {
             **context,
-            "email_theme": EMAIL_THEME,
+            **_email_design(greeting),
             "photo_cid": cid[1:-1],
             "photo_width": PHOTO_DISPLAY_SIZE[0],
             "photo_height": PHOTO_DISPLAY_SIZE[1],

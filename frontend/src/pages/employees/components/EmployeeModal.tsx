@@ -9,6 +9,7 @@ import { Select } from '@components/common/Select';
 import { CauHinhOtpKy, CauHinhOtpKyHandle } from '@components/signing/CauHinhOtpKy';
 import { ApiError } from '@lib/apiClient';
 import { isValidEmployeePhone } from '../employeeContactRules';
+import { normalizeJobTitle, normalizePersonName } from '../employeeName';
 import { EMPTY_INTRO, NewStaffIntro, toIntroFormData, validateIntro } from '../newStaffIntro';
 import { NewStaffPhotoFields, NewStaffRecipientsInput } from './NewStaffIntroFields';
 
@@ -1006,6 +1007,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
                   name="ho_ten"
                   value={formData.ho_ten}
                   onChange={handleChange}
+                  onBlur={() => setFormData((prev) => ({ ...prev, ho_ten: normalizePersonName(prev.ho_ten) }))}
                   disabled={isSelfEditOnly}
                   placeholder={t('employees.placeholders.fullName')}
                   className="w-full px-3.5 py-2 text-sm bg-surface-elevated border border-border rounded-lg text-main placeholder-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all disabled:opacity-60 disabled:cursor-not-allowed"
@@ -1283,6 +1285,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
                   name="chuc_danh"
                   value={formData.chuc_danh}
                   onChange={handleChange}
+                  onBlur={() => setFormData((prev) => ({ ...prev, chuc_danh: normalizeJobTitle(prev.chuc_danh) }))}
                   disabled={isSelfEditOnly}
                   placeholder={t('employees.placeholders.title')}
                   className="w-full px-3.5 py-2 text-sm bg-surface-elevated border border-border rounded-lg text-main placeholder-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all disabled:opacity-60 disabled:cursor-not-allowed"

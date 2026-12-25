@@ -87,6 +87,7 @@ describe('public birthday card layouts', () => {
       json: async () => ({
         card: {
           display_name: 'Bà Đỗ Minh Hoa', job_title: '', title: 'Chào đón nhân tài mới',
+          message: 'Từ nay chị là một thành viên của Phòng Pháp chế.', salutation: 'chị', position: 'Chuyên viên', department: 'Phòng Pháp chế',
           photo: 'data:image/jpeg;base64,AAAA',
         },
       }),
@@ -104,6 +105,8 @@ describe('public birthday card layouts', () => {
     expect(request).toHaveBeenCalledWith('/api/accounts/new-staff/card/', expect.anything());
     await waitFor(() => expect(document.querySelector('.plaque-name')).toHaveTextContent('Bà Đỗ Minh Hoa'));
     expect(document.querySelector('h1')).toHaveTextContent('Chào đón nhân tài mới');
+    expect(document.querySelector('.plaque-info')).toHaveTextContent('Chức vụ: Chuyên viên');
+    expect(document.querySelector('.body-wrap')).toHaveTextContent('Từ nay chị là một thành viên của Phòng Pháp chế');
     expect(document.querySelector('#celebrateBtn')).toHaveTextContent('Chào đón nhân tài mới');
     const portrait = document.querySelector<HTMLImageElement>('[data-card-photo]')!;
     expect(portrait.hidden).toBe(false);
@@ -111,6 +114,24 @@ describe('public birthday card layouts', () => {
     document.querySelector<HTMLButtonElement>('#celebrateBtn')?.click();
     expect(document.querySelector('[role="status"]')).toHaveTextContent('Chào mừng bạn');
     window.dispatchEvent(new Event('pagehide'));
+  });
+
+  it.each([...layouts, '', '99'])('applies welcome card look "%s" before the address is cleaned', (look) => {
+    const html = readFileSync(resolve(cardDirectory, 'new-staff.html'), 'utf8').replace(/\r\n/g, '\n');
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const [readLook, setMotion] = [...page.querySelectorAll('script:not([src])')].map((script) => script.textContent!);
+    document.body.innerHTML = page.body.innerHTML;
+    window.history.replaceState(null, '', `/birthday-cards/new-staff.html${look && `?mau=${look}`}#token=t`);
+    new Function(readLook)();
+    new Function(setMotion)();
+
+    const expected = layouts.includes(look) ? look : '02';
+    expect(document.documentElement.dataset.look).toBe(expected);
+    if (expected !== '02') expect(html).toContain(`    [data-look="${expected}"] {\n      --bg:`);
+    const motion = document.getElementById('cardRoot')!.dataset.birthdayCard;
+    expect(motion).toBe(expected === '03' ? '01' : expected);
+    expect(readFileSync(resolve(cardDirectory, 'motion.js'), 'utf8')).toContain(`'${motion}': {`);
+    delete document.documentElement.dataset.look;
   });
 
   it('hides empty optional fields when a layout assigns display styles', async () => {

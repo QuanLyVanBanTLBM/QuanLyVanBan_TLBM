@@ -9,9 +9,10 @@
   <style>
     @media (max-width: 480px) {
       .side { width: auto !important; padding-left: 18px !important; }
+      .side-left { width: auto !important; padding-left: 12px !important; padding-right: 14px !important; }
       .edge { width: 14px !important; }
-      .title { font-size: 22px !important; }
-      .name { font-size: 18px !important; }
+      .title { font-size: 20px !important; }
+      .name { font-size: 17px !important; }
       .photo { width: 115px !important; vertical-align: top !important; background-color: #ffffff !important; }
       .photo img { width: 115px !important; height: 130px !important; }
       .body { padding-left: 18px !important; padding-right: 18px !important; }
@@ -26,39 +27,7 @@
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:450pt;border-collapse:collapse;background-color:#ffffff;border:0.75pt solid #ddd8ce;">
           <tr>
             <td style="padding:0;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
-                <tr>
-                  <td class="side" bgcolor="{{ email_theme.header }}" style="width:303pt;box-sizing:border-box;padding:21pt 0 16.5pt 24pt;background-color:{{ email_theme.header }};font-family:Arial,Helvetica,sans-serif;font-size:9pt;font-weight:bold;letter-spacing:1.5pt;line-height:1.5;color:#ffffff;">{{ brand_name|upper }}</td>
-                  <td align="right" bgcolor="{{ email_theme.header }}" style="padding:21pt 0 16.5pt;background-color:{{ email_theme.header }};font-family:Arial,Helvetica,sans-serif;font-size:8.25pt;letter-spacing:0.75pt;line-height:1.5;color:#ffffff;">THƯ CHÀO MỪNG</td>
-                  <td class="edge" bgcolor="{{ email_theme.header }}" style="width:21pt;background-color:{{ email_theme.header }};font-size:0.75pt;line-height:0.75pt;">&nbsp;</td>
-                </tr>
-                <tr>
-                  <td class="side" valign="top" bgcolor="{{ email_theme.header }}" style="width:303pt;box-sizing:border-box;height:78pt;padding:0 12pt 13.5pt 24pt;background-color:{{ email_theme.header }};">
-                    <div class="title" style="font-family:'Times New Roman',Times,serif;font-size:20.25pt;font-weight:bold;line-height:1.2;color:#ffffff;">{{ title }}</div>
-                    <div class="name" style="padding-top:6pt;font-family:'Times New Roman',Times,serif;font-size:18pt;font-style:italic;line-height:1.25;color:{{ email_theme.accent }};">{{ display_name }}</div>
-                  </td>
-                  {# Ô ảnh trải 3 hàng. Màn rộng: ảnh sát đáy, phần hở phía trên cùng màu tiêu đề. Điện thoại: ảnh sát đỉnh, phần hở phía dưới màu trắng. Outlook áp lề dưới cho cả hàng nên hàng này không đặt lề dưới. #}
-                  <td class="photo" rowspan="3" valign="bottom" bgcolor="{{ email_theme.header }}" style="width:{{ photo_width_pt }}pt;padding:0;background-color:{{ email_theme.header }};font-size:0;line-height:0;">
-                    <img src="cid:{{ photo_cid }}" width="{{ photo_width }}" height="{{ photo_height }}" alt="Ảnh chân dung {{ display_name }}" style="display:block;width:{{ photo_width_pt }}pt;height:{{ photo_height_pt }}pt;border:0;">
-                  </td>
-                  <td class="edge" bgcolor="{{ email_theme.header }}" style="width:21pt;background-color:{{ email_theme.header }};font-size:0.75pt;line-height:0.75pt;">&nbsp;</td>
-                </tr>
-                <tr>
-                  <td bgcolor="{{ email_theme.accent }}" style="height:3.75pt;background-color:{{ email_theme.accent }};font-size:0.75pt;line-height:0.75pt;">&nbsp;</td>
-                  <td bgcolor="{{ email_theme.accent }}" style="height:3.75pt;background-color:{{ email_theme.accent }};font-size:0.75pt;line-height:0.75pt;">&nbsp;</td>
-                </tr>
-                <tr>
-                  <td class="side" valign="top" style="width:303pt;box-sizing:border-box;height:63pt;padding:16.5pt 9pt 0 24pt;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
-                      <tr>
-                        <td width="50%" valign="top" style="padding:0 9pt 0 0;font-family:Arial,Helvetica,sans-serif;font-size:8.25pt;font-weight:bold;letter-spacing:0.75pt;line-height:1.5;color:#716b62;">CHỨC VỤ<br><span style="font-size:11.25pt;font-weight:normal;letter-spacing:0;color:#262626;">{{ position }}</span></td>
-                        <td width="50%" valign="top" style="padding:0;font-family:Arial,Helvetica,sans-serif;font-size:8.25pt;font-weight:bold;letter-spacing:0.75pt;line-height:1.5;color:#716b62;">ĐƠN VỊ<br><span style="font-size:11.25pt;font-weight:normal;letter-spacing:0;color:#262626;">{{ department }}</span></td>
-                      </tr>
-                    </table>
-                  </td>
-                  <td class="edge" style="width:21pt;font-size:0.75pt;line-height:0.75pt;">&nbsp;</td>
-                </tr>
-              </table>
+              {% if photo_side == "center" %}{% include "accounts/new_staff_email_head_center.html" %}{% else %}{% include "accounts/new_staff_email_head_side.html" %}{% endif %}
             </td>
           </tr>
           <tr>
@@ -76,15 +45,15 @@
                   <td style="padding:15pt 0 6pt;font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.8;color:#3b3834;">{{ message|linebreaksbr }}</td>
                 </tr>
               </table>
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:10.5pt 0 6pt;border-collapse:collapse;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0"{% if photo_side == "center" %} align="center"{% endif %} style="margin:10.5pt {% if photo_side == "center" %}auto{% else %}0{% endif %} 6pt;border-collapse:collapse;">
                 <tr>
                   <td align="center" bgcolor="{{ email_theme.header }}" style="padding:11.25pt 16.5pt;background-color:{{ email_theme.header }};">
                     <a href="{{ card_url }}" target="_blank" rel="noopener" style="font-family:Arial,Helvetica,sans-serif;font-size:11.25pt;font-weight:bold;line-height:1.4;color:#ffffff;text-decoration:none;">🎉 Mở thiệp chào mừng 3D</a>
                   </td>
                 </tr>
               </table>
-              <p style="margin:0 0 16.5pt;font-family:Arial,Helvetica,sans-serif;font-size:9pt;line-height:1.6;color:#625d55;word-break:break-all;">Nếu nút không hiển thị, mở thiệp tại: <a href="{{ card_url }}" style="color:{{ email_theme.header }};text-decoration:underline;">{{ card_url }}</a></p>
-              <p style="margin:0;font-family:'Times New Roman',Times,serif;font-size:11.25pt;line-height:1.6;color:#514d46;">Thân mến,<br><strong style="color:{{ email_theme.header }};">Ban Lãnh đạo và tập thể {{ brand_name }}</strong></p>
+              <p{% if photo_side == "center" %} align="center"{% endif %} style="{% if photo_side == "center" %}clear:both;text-align:center;{% endif %}margin:0 0 16.5pt;font-family:Arial,Helvetica,sans-serif;font-size:9pt;line-height:1.6;color:#625d55;">Không bấm được nút? <a href="{{ card_url }}" target="_blank" rel="noopener" style="color:{{ email_theme.header }};text-decoration:underline;">Mở thiệp tại đây</a></p>
+              <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:11.25pt;line-height:1.6;color:#514d46;">Thân mến,<br><strong style="color:{{ email_theme.header }};">Ban Lãnh đạo và tập thể {{ brand_name }}</strong></p>
             </td>
           </tr>
           <tr>

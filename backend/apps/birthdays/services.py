@@ -145,7 +145,7 @@ def generate_birthday_card_url(employee: Employee, layout: str | None = None) ->
     return build_card_url(layout, generate_birthday_card_token(employee))
 
 
-def build_card_url(page: str, token: str) -> str:
+def build_card_url(page: str, token: str, query: str = "") -> str:
     """Ghép URL public tới trang thiệp `/birthday-cards/{page}.html`; token nằm ở fragment, không gửi lên máy chủ web."""
     base_url = (getattr(settings, "BIRTHDAY_CARD_BASE_URL", "") or "").strip()
     if not base_url:
@@ -184,7 +184,7 @@ def build_card_url(page: str, token: str) -> str:
 
     fragment = urlencode({"token": token})
     card_path = f"{path}/birthday-cards/{page}.html" if path else f"/birthday-cards/{page}.html"
-    return urlunsplit(parsed._replace(path=card_path, query="", fragment=fragment))
+    return urlunsplit(parsed._replace(path=card_path, query=query, fragment=fragment))
 
 
 def generate_birthday_email_html(

@@ -5,6 +5,8 @@ export interface NewStaffGreeting {
   label: string;
   title: string;
   text: string;
+  /** Màu chính của thư và thiệp theo mẫu này. */
+  color: string;
 }
 
 export interface NewStaffIntro {
