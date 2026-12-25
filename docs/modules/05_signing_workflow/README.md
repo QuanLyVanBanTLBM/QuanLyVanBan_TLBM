@@ -112,6 +112,12 @@ Gửi bản sửa theo yêu cầu (`giai-quyet`) và gửi hồ sơ trình lại
 `noi_dung_sua`. Nội dung lưu ở `chi_tiet` của nhật ký mở lượt, trả về ở `luot_trinh[].noi_dung_sua`, có trong email báo cần
 ký và chỉ người xem được trao đổi nội bộ thấy. Mọi cấp vẫn ký lại.
 
+### Thống kê thời gian ký
+
+`GET /thong-ke-ban/` trả thêm `thoi_gian_ky` (`services/thong_ke.py`): giờ làm việc trung bình, số cấp trễ hạn và tỷ lệ trễ
+theo từng cấp của quy trình, cùng phạm vi xem và bộ lọc với các số còn lại. Trung bình chỉ gồm cấp đã ký xong; trễ hạn gồm
+cả cấp đang chờ đã quá hạn.
+
 ### Thay người ký
 
 Người tạo hoặc quản trị viên thay được người ký đang chờ ở cấp đang ký (vắng mặt, quá hạn, bị khóa quyền ký), bắt buộc

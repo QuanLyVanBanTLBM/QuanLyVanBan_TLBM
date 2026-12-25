@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Button, Card } from '@components/common';
 import { BoLocKhung, TruongLoc } from '@components/signing/BoLocTrinhKy';
 import { DangTai, LoiTai, Rong } from '@components/signing/ChungUI';
+import ThoiGianKyPanel from '@components/signing/ThoiGianKyPanel';
 import OChonTim from '@components/signing/OChonTim';
 import { signingApi } from '@lib/signing/api';
 import { LOP_O_NHAP } from '@lib/signing/dinhDang';
@@ -216,6 +217,8 @@ export default function ThongKeBanPage() {
             </div>
             </div>
           </Card>
+
+          {duLieu.thoi_gian_ky && <ThoiGianKyPanel duLieu={duLieu.thoi_gian_ky} />}
 
           <Card className="overflow-hidden p-0 border border-border-subtle">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-border-subtle">

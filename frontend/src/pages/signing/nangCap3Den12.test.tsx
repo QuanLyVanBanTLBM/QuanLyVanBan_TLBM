@@ -554,9 +554,17 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
           ty_le_hoan_thanh: 0,
         },
       ],
+      thoi_gian_ky: { da_ky: 4, dang_cho: 1, tre_han: 1, gio_trung_binh: 6.5, ty_le_tre: 25, theo_cap: [
+        { ma_quy_trinh: 'QT', ten_quy_trinh: 'Duyệt tờ trình', thu_tu: 2, ten_cap_ky: 'Giám đốc', da_ky: 4, dang_cho: 0,
+          tre_han: 1, gio_trung_binh: 6.5, ty_le_tre: 25 },
+        { ma_quy_trinh: 'QT', ten_quy_trinh: 'Duyệt tờ trình', thu_tu: 1, ten_cap_ky: 'Trưởng phòng', da_ky: 0, dang_cho: 1,
+          tre_han: 0, gio_trung_binh: null, ty_le_tre: 0 }] },
     });
 
     boc(<ThongKeBanPage />);
+    expect(await screen.findByText('Trung bình 6,5 giờ làm việc mỗi cấp, trễ hạn 25%.')).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Cấp 2: Giám đốc.*6,5 giờ 4 0 1 25%/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Cấp 1: Trưởng phòng.*Chưa ký xong lần nào/ })).toBeInTheDocument();
     expect(await screen.findByText('62.5%')).toBeInTheDocument();
     expect(screen.getAllByText('Ban CNTT').length).toBeGreaterThan(0);
 

@@ -773,6 +773,20 @@
     "anBanTrong": "Hide departments without requests",
     "rong": "No signing requests found for the selected period."
   },
+  "thoiGianKy": {
+    "tieuDe": "Signing time by level",
+    "tomTat": "Average {gio} working hours per level, {tyLe}% late.",
+    "moTa": "From when the level opens until it is signed, working hours only (8 hours is one day). Slowest level first.",
+    "cap": "Signing level",
+    "trungBinh": "Average time",
+    "gio": "{so} hours",
+    "chuaCo": "Not completed yet",
+    "daKy": "Completed",
+    "dangCho": "Waiting",
+    "treHan": "Late",
+    "tyLeTre": "Late rate",
+    "rong": "No signing level in the selected period."
+  },
   "thanh": {
     "nhan": "Signing progress",
     "cap": "Level {so}: {ten}",
