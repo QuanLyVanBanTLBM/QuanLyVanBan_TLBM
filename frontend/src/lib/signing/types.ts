@@ -398,6 +398,22 @@ export interface ThongKeTheoBanMuc extends ThongKeBanTongQuan {
   ten_khoi: string | null;
 }
 
+export interface ThoiGianKyMuc {
+  da_ky: number;
+  dang_cho: number;
+  tre_han: number;
+  /** Giờ làm việc trung bình từ lúc mở cấp tới lúc ký xong; null khi chưa có cấp nào ký xong */
+  gio_trung_binh: number | null;
+  ty_le_tre: number;
+}
+
+export interface ThoiGianKyCap extends ThoiGianKyMuc {
+  ma_quy_trinh: string;
+  ten_quy_trinh: string;
+  thu_tu: number;
+  ten_cap_ky: string;
+}
+
 export interface ThongKeBanKetQua {
   nam_chon: number;
   thang_chon: number | null;
@@ -406,6 +422,7 @@ export interface ThongKeBanKetQua {
   tong_quan: ThongKeBanTongQuan;
   theo_thang: ThongKeTheoThangMuc[];
   theo_ban: ThongKeTheoBanMuc[];
+  thoi_gian_ky?: ThoiGianKyMuc & { theo_cap: ThoiGianKyCap[] };
 }
 
 export interface VanBanDi {

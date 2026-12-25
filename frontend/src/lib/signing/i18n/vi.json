@@ -773,6 +773,20 @@
     "anBanTrong": "Ẩn đơn vị phòng ban chưa có hồ sơ",
     "rong": "Chưa có hồ sơ trình ký nào trong kỳ đã chọn."
   },
+  "thoiGianKy": {
+    "tieuDe": "Thời gian ký theo từng cấp",
+    "tomTat": "Trung bình {gio} giờ làm việc mỗi cấp, trễ hạn {tyLe}%.",
+    "moTa": "Tính từ lúc đến lượt tới lúc ký xong, chỉ gồm giờ làm việc (8 giờ là một ngày). Cấp lâu nhất đứng đầu.",
+    "cap": "Cấp ký",
+    "trungBinh": "Thời gian trung bình",
+    "gio": "{so} giờ",
+    "chuaCo": "Chưa ký xong lần nào",
+    "daKy": "Đã ký xong",
+    "dangCho": "Đang chờ",
+    "treHan": "Trễ hạn",
+    "tyLeTre": "Tỷ lệ trễ",
+    "rong": "Chưa có cấp ký nào trong kỳ đã chọn."
+  },
   "thanh": {
     "nhan": "Tiến trình ký",
     "cap": "Cấp {so}: {ten}",

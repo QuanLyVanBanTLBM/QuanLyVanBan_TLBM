@@ -59,6 +59,7 @@ from .services import pin as pin_service
 from .services import pin_otp as pin_otp_service
 from .services import quyen_ky as quyen_ky_service
 from .services import thay_nguoi_ky as thay_nguoi_ky_service
+from .services import thong_ke as thong_ke_service
 from .services import process as process_service
 from .services import thong_bao as thong_bao_service
 from .services import tep_hoan_tat as tep_hoan_tat_service
@@ -1346,6 +1347,8 @@ class ThongKeBanView(SigningAPIView):
             "tong_quan": tong_quan,
             "theo_thang": theo_thang,
             "theo_ban": danh_sach_theo_ban,
+            "thoi_gian_ky": thong_ke_service.thoi_gian_ky(
+                qs_nam.filter(thang_tao=thang) if thang is not None else qs_nam),
         })
 
 
