@@ -787,6 +787,26 @@
     "tyLeTre": "Tỷ lệ trễ",
     "rong": "Chưa có cấp ký nào trong kỳ đã chọn."
   },
+  "kyNhieu": {
+    "nut": "Ký nhiều hồ sơ",
+    "tieuDe": "Ký nhiều hồ sơ một lần",
+    "moTa": "Mở xem hết các trang của từng hồ sơ rồi đánh dấu chọn, sau đó nhập PIN một lần. Mỗi lần tối đa {so} hồ sơ.",
+    "khongDung": "Ký nhiều hồ sơ cần quyền ký đang hoạt động và xác nhận bằng PIN. Tài khoản ký bằng OTP ký từng hồ sơ.",
+    "rong": "Không còn hồ sơ nào chờ ký.",
+    "chon": "Chọn ký: {ten}",
+    "chuaXem": "Chưa xem",
+    "dangXem": "Đã xem {xem}/{tong} trang",
+    "daXem": "Đã xem hết",
+    "daKy": "Đã ký",
+    "chonDeXem": "Chọn một hồ sơ ở danh sách để xem.",
+    "moDayDu": "Mở đầy đủ để trả lại hoặc từ chối",
+    "ky": "Ký {so} hồ sơ đã chọn",
+    "xacNhan": "Ký {so} hồ sơ sau bằng một lần nhập PIN:",
+    "dangKy": "Đang ký {xong}/{tong}…",
+    "ketQua": "Đã ký {so} hồ sơ.",
+    "ketQuaLoi": "{so} hồ sơ chưa ký được, xem lý do ở danh sách.",
+    "tiep": "Tải hồ sơ tiếp theo"
+  },
   "thanh": {
     "nhan": "Tiến trình ký",
     "cap": "Cấp {so}: {ten}",

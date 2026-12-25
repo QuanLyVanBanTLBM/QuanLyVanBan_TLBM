@@ -787,6 +787,26 @@
     "tyLeTre": "Late rate",
     "rong": "No signing level in the selected period."
   },
+  "kyNhieu": {
+    "nut": "Sign several requests",
+    "tieuDe": "Sign several requests at once",
+    "moTa": "Open every page of each request and tick it, then enter your PIN once. Up to {so} requests at a time.",
+    "khongDung": "Signing several requests needs an active signing permission and PIN confirmation. OTP accounts sign one request at a time.",
+    "rong": "No requests are waiting for your signature.",
+    "chon": "Select to sign: {ten}",
+    "chuaXem": "Not viewed",
+    "dangXem": "Viewed {xem}/{tong} pages",
+    "daXem": "Fully viewed",
+    "daKy": "Signed",
+    "chonDeXem": "Select a request from the list to view it.",
+    "moDayDu": "Open in full to return or reject",
+    "ky": "Sign {so} selected",
+    "xacNhan": "Sign these {so} requests with one PIN entry:",
+    "dangKy": "Signing {xong}/{tong}…",
+    "ketQua": "{so} requests signed.",
+    "ketQuaLoi": "{so} requests could not be signed; see the reason in the list.",
+    "tiep": "Load the next requests"
+  },
   "thanh": {
     "nhan": "Signing progress",
     "cap": "Level {so}: {ten}",

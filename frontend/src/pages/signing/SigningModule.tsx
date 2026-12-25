@@ -20,6 +20,7 @@ const QuyTrinhPage = lazy(() => import('./QuyTrinhPage'));
 const PinPage = lazy(() => import('./PinPage'));
 const QuanTriQuyenKyPage = lazy(() => import('./QuanTriQuyenKyPage'));
 const ThongKeBanPage = lazy(() => import('./ThongKeBanPage'));
+const KyNhieuPage = lazy(() => import('./KyNhieuPage'));
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -123,6 +124,7 @@ export default function SigningModule() {
     ...(toi.duLieu?.la_quan_tri ? [{ den: '/approvals/quan-ly-quyen-ky', nhan: t('nav.quanLyQuyenKy'), icon: 'fa-user-lock' }] : []),
   ];
   const tieuDeRoute = pathname === '/approvals/can-toi-ky' ? t('nav.canToiKy')
+    : pathname === '/approvals/ky-nhieu' ? t('kyNhieu.tieuDe')
     : pathname === '/approvals/toi-gui' ? t('nav.toiGui')
       : pathname === '/approvals/tat-ca' ? t('nav.tatCa')
         : pathname === '/approvals/tao-moi' ? t('nav.taoMoi')
@@ -231,6 +233,7 @@ export default function SigningModule() {
               <Routes>
                 <Route index element={<Navigate to={trangMacDinh} replace />} />
                 <Route path="can-toi-ky" element={<DanhSachPage key="can_toi_ky" hop="can_toi_ky" />} />
+                <Route path="ky-nhieu" element={<KyNhieuPage />} />
                 <Route path="toi-gui" element={<DanhSachPage key="toi_gui" hop="toi_gui" />} />
                 <Route path="tat-ca" element={<DanhSachPage key="tat_ca" hop="tat_ca" />} />
                 <Route path="tao-moi" element={<TaoHoSoPage />} />

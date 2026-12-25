@@ -32,6 +32,8 @@ interface Props {
   onDat?: (id: string, trang: number, x: number, y: number) => void;
   onKeo?: (id: string, x: number, y: number) => void;
   onSoTrang?: (so: number) => void;
+  /** Gọi khi một trang đã vẽ xong, để biết người dùng đã mở tới trang nào */
+  onDaVe?: (trang: number, tong: number) => void;
 }
 
 function khoaLoiPdf(err: unknown): string {
@@ -101,13 +103,17 @@ function KhungKy({ k, onKeo }: { k: KhungHienThi; onKeo?: Props['onKeo'] }) {
   );
 }
 
-function TrangPdf({ pdf, so, rong, khung, khungDangDat, onDat, onKeo }: {
+function TrangPdf({ pdf, so, rong, khung, khungDangDat, onDat, onKeo, onDaVe }: {
   pdf: TaiLieuPdf; so: number; rong: number; khung: KhungHienThi[];
-} & Pick<Props, 'khungDangDat' | 'onDat' | 'onKeo'>) {
+} & Pick<Props, 'khungDangDat' | 'onDat' | 'onKeo' | 'onDaVe'>) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { t } = useSigningT();
   const [loiVe, setLoiVe] = useState<string | null>(null);
   const [lanVe, setLanVe] = useState(0);
+  const daVe = useRef(onDaVe);
+  useEffect(() => {
+    daVe.current = onDaVe;
+  });
   // Khung đã/chờ ký: nét đứt placeholder của PDF gốc quanh các khung này được che trên canvas (không sửa tệp gốc)
   const khoaVungChe = JSON.stringify(khung.filter((k) => k.kieu !== 'dat').map((k) => [k.x, k.y, k.w, k.h]));
   useEffect(() => {
@@ -116,7 +122,11 @@ function TrangPdf({ pdf, so, rong, khung, khungDangDat, onDat, onKeo }: {
     let huy = false;
     const vungChe = (JSON.parse(khoaVungChe) as number[][]).map(([x, y, w, h]) => ({ x, y, w, h }));
     const ve = veTrang(pdf, so, canvas.current, rong, vungChe);
-    ve.xong.then(() => !huy && setLoiVe(null), (err) => {
+    ve.xong.then(() => {
+      if (huy) return;
+      setLoiVe(null);
+      daVe.current?.(so, pdf.numPages);
+    }, (err) => {
       if (huy || laLoiHuyVe(err)) return;  // lần vẽ bị thay bằng lần mới (đổi kích thước), không phải lỗi
       console.error('Không vẽ được trang PDF', so, err);
       setLoiVe(khoaLoiPdf(err));
@@ -151,7 +161,7 @@ function TrangPdf({ pdf, so, rong, khung, khungDangDat, onDat, onKeo }: {
   );
 }
 
-export default function XemPdf({ duLieu, khung = [], khungDangDat, onDat, onKeo, onSoTrang }: Props) {
+export default function XemPdf({ duLieu, khung = [], khungDangDat, onDat, onKeo, onSoTrang, onDaVe }: Props) {
   const khungChua = useRef<HTMLDivElement>(null);
   // Kết quả mở PDF gắn với dữ liệu nguồn; đổi tệp hoặc yêu cầu tải lại sẽ bỏ kết quả cũ.
   const [mo, setMo] = useState<{ nguon: ArrayBuffer; pdf: TaiLieuPdf | null; loi: string | null } | null>(null);
@@ -213,7 +223,7 @@ export default function XemPdf({ duLieu, khung = [], khungDangDat, onDat, onKeo,
           </Button>
         </div>
         <TrangPdf key={trang} pdf={pdf} so={trang} rong={rong} khung={khung.filter((k) => k.trang === trang)}
-          khungDangDat={khungDangDat} onDat={onDat} onKeo={onKeo} />
+          khungDangDat={khungDangDat} onDat={onDat} onKeo={onKeo} onDaVe={onDaVe} />
       </>}
     </div>
   );
