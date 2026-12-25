@@ -167,6 +167,15 @@ def nguoi_nhan_chuyen_don_vi(don_vi_id):
     return [u for u in ds if MA_NHOM_LANH_DAO_DON_VI in (ma_nhom_cua(u) or ())] or ds
 
 
+def nguoi_co_quyen(codename):
+    """Tài khoản đang hoạt động được gán quyền `codename` (trực tiếp hoặc qua nhóm); không kể superuser."""
+    from django.db.models import Q
+
+    return (get_user_model().objects.filter(is_active=True)
+            .filter(Q(user_permissions__codename=codename) | Q(groups__permissions__codename=codename))
+            .distinct().order_by("pk"))
+
+
 def danh_sach_ban():
     """Danh sách Ban/Đơn vị công khai của hệ thống để chọn khi tạo hồ sơ và thống kê."""
     return list(DonVi.objects.filter(is_public=True).select_related("khoi").order_by("stt_uu_tien", "pk"))

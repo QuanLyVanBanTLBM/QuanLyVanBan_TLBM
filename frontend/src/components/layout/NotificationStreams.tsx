@@ -46,7 +46,7 @@ interface NewStaffApiItem {
   created_at: string;
 }
 
-/** Thông báo Trình ký hiện trên chuông: trao đổi mới, người ký bị thay (`/api/v1/signing/thong-bao/`). */
+/** Thông báo Trình ký hiện trên chuông: trao đổi mới, người ký bị thay, hồ sơ cần chuyển văn bản đi (`/api/v1/signing/thong-bao/`). */
 interface SigningNoticeApiItem {
   id: number;
   loai_thong_bao: string;
@@ -63,6 +63,7 @@ const SIGNING_NOTICE_REFRESH_MS = 60_000;
 const SIGNING_NOTICE_BADGES: Record<string, string> = {
   BINH_LUAN: 'notifications.signingCommentBadge',
   THAY_NGUOI_KY: 'notifications.signingReplacedBadge',
+  CAN_CHUYEN_VAN_BAN_DI: 'notifications.signingToOutgoingBadge',
 };
 const SIGNING_NOTICE_URL = `/api/v1/signing/thong-bao/?loai_thong_bao=${Object.keys(SIGNING_NOTICE_BADGES).join(',')}`;
 
@@ -378,7 +379,8 @@ export default function NotificationStreams() {
       id,
       code: t(SIGNING_NOTICE_BADGES[c.loai_thong_bao] ?? 'notifications.signingCommentBadge'),
       title: c.van_ban,
-      senderOrDept: [c.nguoi_thao_tac, c.ly_do].filter(Boolean).join(': '),
+      senderOrDept: [c.nguoi_thao_tac, c.ly_do].filter(Boolean).join(': ')
+        || (c.loai_thong_bao === 'CAN_CHUYEN_VAN_BAN_DI' ? t('notifications.signingToOutgoingHint') : ''),
       time: new Date(c.created_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }),
       isRead: readIds.has(id),
     };

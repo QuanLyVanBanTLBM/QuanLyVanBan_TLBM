@@ -210,4 +210,20 @@ describe('NotificationStreams Component (Approvals Tab Replacement)', () => {
     await waitFor(() => expect(localStorage.getItem('tlbm_read_notifications')).toContain('replaced-5'));
     expect(screen.getByText('Tờ trình mua sắm')).toBeInTheDocument();
   });
+
+  it('báo văn thư hồ sơ đã ký xong cần chuyển sang văn bản đi', async () => {
+    mockedApiClient.mockImplementation((async (url: string) => (url.includes('/signing/thong-bao/')
+      ? { results: [{ id: 6, loai_thong_bao: 'CAN_CHUYEN_VAN_BAN_DI', trinh_ky: 12, van_ban: 'Tờ trình mua sắm', nguoi_thao_tac: null, ly_do: null, created_at: '2026-12-25T08:00:00+07:00' }] }
+      : {})) as never);
+    render(
+      <MemoryRouter>
+        <NotificationStreams />
+      </MemoryRouter>
+    );
+    expect(await screen.findByLabelText('Có thông báo mới')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /thông báo/i }));
+    fireEvent.click(screen.getByText('Chờ Duyệt'));
+    expect(await screen.findByText('Cần chuyển văn bản đi')).toBeInTheDocument();
+    expect(screen.getByText('Hồ sơ đã ký xong, chờ chuyển sang văn bản đi')).toBeInTheDocument();
+  });
 });

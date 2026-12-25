@@ -31,7 +31,7 @@ from ..tich_hop import to_chuc
 from . import otp_ky, pin as pin_service, quyen_ky, tep_hoan_tat, thong_bao
 from .audit import ghi_nhat_ky
 from .bang_chung import chot_bang_chung
-from .trinh_ky import dung_cap_dang_mo, luot_hien_hanh, mo_cap, mo_nguoi_ky_trong_cap
+from .trinh_ky import dung_cap_dang_mo, luot_hien_hanh, mo_cap, mo_nguoi_ky_trong_cap, van_thu_phat_hanh
 
 logger = logging.getLogger(__name__)
 LOAI = "signing_request_step_signer"
@@ -148,6 +148,8 @@ def _hoan_tat_neu_du(luot, cap, nguoi, thoi_diem):
     chot_bang_chung(luot, nguoi, thoi_diem)
     tep_hoan_tat.bat_dau_sau_commit(luot, nguoi)
     thong_bao.su_kien(yeu_cau, luot, "HOAN_THANH", nguoi)
+    if yeu_cau.van_ban_id is None:  # hồ sơ gắn sẵn văn bản đi thì không còn bước chuyển
+        thong_bao.can_chuyen_van_ban_di(yeu_cau, luot, van_thu_phat_hanh(yeu_cau))
 
 
 def _chup_anh_chu_ky(nguoi):

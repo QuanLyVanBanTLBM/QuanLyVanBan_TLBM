@@ -59,6 +59,8 @@
   "notifications": {
     "signingCommentBadge": "Comment",
     "signingReplacedBadge": "Signer replaced",
+    "signingToOutgoingBadge": "To outgoing document",
+    "signingToOutgoingHint": "Fully signed, waiting to be moved to outgoing documents",
     "newStaff": "Staff",
     "newStaffTitle": "Welcome our new colleague: {name}",
     "newStaffBadge": "New",
