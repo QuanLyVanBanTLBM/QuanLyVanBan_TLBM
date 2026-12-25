@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Button, Card } from '@components/common';
 import { BoLocKhung, TruongLoc } from '@components/signing/BoLocTrinhKy';
 import { DangTai, LoiTai, Rong } from '@components/signing/ChungUI';
+import OChonTim from '@components/signing/OChonTim';
 import { signingApi } from '@lib/signing/api';
 import { LOP_O_NHAP } from '@lib/signing/dinhDang';
 import { useTai } from '@lib/signing/hooks';
@@ -66,19 +67,13 @@ export default function ThongKeBanPage() {
       >
         <div className="flex flex-wrap items-end gap-3">
           <TruongLoc nhan={t('thongKeBan.ban')} icon="fa-building" className="min-w-52 flex-1 sm:flex-none">
-            <select
+            <OChonTim
               aria-label={t('thongKeBan.ban')}
-              className={LOP_O_NHAP}
               value={donVi}
-              onChange={(e) => setDonVi(e.target.value)}
-            >
-              <option value="">{t('thongKeBan.tatCaBan')}</option>
-              {(dsBan.duLieu ?? []).map((b) => (
-                <option key={b.id} value={String(b.id)}>
-                  {b.ten}{b.ten_khoi ? ` (${b.ten_khoi})` : ''}
-                </option>
-              ))}
-            </select>
+              nhanRong={t('thongKeBan.tatCaBan')}
+              muc={(dsBan.duLieu ?? []).map((b) => ({ value: String(b.id), nhan: `${b.ten}${b.ten_khoi ? ` (${b.ten_khoi})` : ''}` }))}
+              onDoi={setDonVi}
+            />
           </TruongLoc>
 
           <TruongLoc nhan={t('thongKeBan.nam')} icon="fa-calendar" className="w-36">

@@ -266,7 +266,7 @@ export function KhongTimThay({ thongBao }: { thongBao: string }) {
   return (
     <div className="flex flex-col items-start gap-3 py-6">
       <ThongBao>{thongBao}</ThongBao>
-      <Link to="/approvals" className="text-sm font-semibold text-primary hover:underline">
+      <Link to="/approvals/can-toi-ky" className="text-sm font-semibold text-primary hover:underline">
         <i className="fa-solid fa-arrow-left mr-1.5" aria-hidden="true" />{t('chung.veDanhSach')}
       </Link>
     </div>

@@ -72,6 +72,31 @@ DDL/RBAC (Nhóm 7):
 Codename: `view_trinhky`, `add_trinhky`, `send_trinhky`, `sign_trinhky`, `cancel_trinhky`,
 `manage_signing_process`, `view_signing_audit`. Quyền `delegate_trinhky` đã gỡ cùng ủy quyền ký (#519).
 
+### Phạm vi xem hồ sơ (#901)
+
+Một quy tắc duy nhất ở `services/trinh_ky.py::trinh_ky_xem_duoc`, dùng cho danh sách, chi tiết, tệp, trao đổi, tài liệu và
+thống kê; ngoài phạm vi trả 404.
+
+- **Quy trình**: người tạo hồ sơ, người ký ở bất kỳ lượt trình nào.
+- **Đơn vị phòng ban**: người thuộc (chính hoặc kiêm nhiệm) đơn vị chính hoặc đơn vị phối hợp của hồ sơ, từ khi hồ sơ được
+  gửi. Hồ sơ chưa gán đơn vị thì lấy đơn vị áp dụng của quy trình. Bản nháp chỉ người tạo xem.
+- **Chuyển đơn vị**: đơn vị nhận xem được bản của các đơn vị trước; đơn vị chuyển không xem được bản của đơn vị nhận.
+  Đơn vị nhận chỉ xem nội dung văn bản của bản trước, không xem trao đổi nội bộ (`trao_doi_xem_duoc`): tin nhắn, tệp và
+  thông báo trao đổi, yêu cầu sửa, ghi chú khi ký, lý do thay người ký. API trao đổi trả 403, hồ sơ có `xem_trao_doi: false`.
+- **Giám sát**: người có `view_signing_audit` xem mọi hồ sơ.
+- **Văn thư**: người có `view_all_trinhky` xem thêm hồ sơ đã ký xong của mọi đơn vị để chuyển sang văn bản đi; hồ sơ chưa
+  ký xong của đơn vị khác vẫn ngoài phạm vi. Văn thư ở phía chuyển đi không xem được bản của đơn vị nhận dù đã ký xong.
+- Hồ sơ gắn văn bản hạn chế không mở theo đơn vị hay chuỗi chuyển nếu người dùng không xem được văn bản đó.
+
+Đơn vị phối hợp chỉ xem và trao đổi: `cancel_trinhky` chỉ hủy thay được khi là người ký, thuộc đơn vị chính hoặc có quyền
+giám sát.
+
+Hồ sơ đang có lượt chuyển đơn vị chưa thu hồi thì không chuyển sang hoặc liên kết văn bản đi được
+(`ho_so_da_chuyen_don_vi`); văn bản đi tạo từ phiên bản của đơn vị nhận.
+
+Trao đổi mới trên hồ sơ (`BINH_LUAN`) báo cho người tạo, người ký đã được mở ở lượt hiện hành và người từng trao đổi, nếu còn
+xem được trao đổi. Thông báo hiện ở tab Chờ Duyệt của chuông, không gửi email.
+
 ## 3. Cấu trúc thư mục chính
 
 ```text
@@ -100,6 +125,8 @@ frontend/src/
 | `trinh-ky/{id}/chuyen-van-ban-di-du-thao/` (POST) | Tạo văn bản đi dự thảo kèm PDF đã ký từ hồ sơ đã hoàn tất duyệt |
 | `trinh-ky/{id}/lien-ket-van-ban-di/` (POST) | Người tạo liên kết hồ sơ đã hoàn tất duyệt với văn bản đi đã đăng ký |
 | `trinh-ky/{id}/{gui,huy,trinh-lai}/` | Gửi, hủy, trình lại |
+| `trinh-ky/{id}/chuyen-don-vi/` (POST, DELETE) | Chuyển hồ sơ đã ký xong sang đơn vị phòng ban khác; thu hồi khi chưa tiếp nhận |
+| `trinh-ky/{id}/tiep-nhan/` (POST) | Đơn vị nhận tạo hồ sơ nháp phiên bản kế tiếp |
 | `trinh-ky/{id}/{ky,tu-choi,thu-hoi,yeu-cau-sua}/` | Hành động người ký |
 | `trinh-ky/{id}/{trao-doi,giai-quyet}/` | Trao đổi khi trả sửa, gửi bản sửa |
 | `trinh-ky/{id}/{tep,tep-hoan-tat,bang-chung,tao-lai-tep-hoan-tat}/` | Tệp, tệp hoàn tất, bằng chứng |
@@ -128,9 +155,17 @@ Thao tác đổi trạng thái bắt buộc header `Idempotency-Key`. Lỗi tr�
   hồ sơ. Danh sách Văn bản đi hiện nhãn "Dự thảo"; chỉ người tạo bản ghi, quản trị viên và người có `view_vanbandi` kèm
   `add_vanbandi` hoặc `change_vanbandi` thấy. Ban hành bằng tay: sửa bản ghi (cần là người tạo bản ghi, quản trị viên hoặc
   có `change_vanbandi`), kiểm tra số ký hiệu và ngày ban hành, tích "Hiển thị trên hệ thống" rồi lưu.
+  Giao diện: nút "Chuyển sang văn bản đi" ở đầu trang chi tiết và trong hộp thoại xem nhanh của danh sách (hộp thoại dẫn sang
+  trang chi tiết và mở sẵn hộp thông tin), chỉ hiện khi hồ sơ đã ký xong, chưa gắn văn bản đi và người xem có quyền nêu trên.
 - Cách còn lại: đăng ký tệp hoàn tất qua phân hệ Văn bản đi rồi người tạo hồ sơ gọi `POST trinh-ky/{id}/lien-ket-van-ban-di/` với `van_ban_id`. API chỉ cho liên kết một lần,
   kiểm người tạo, quyền xem văn bản đi, phạm vi không hạn chế, trạng thái hồ sơ và tệp hoàn tất; ghi nhật ký. Sau liên kết, số hiệu và trích yếu lấy từ
   bản ghi Văn bản đi.
+- Đơn vị phối hợp (#901): `don_vi_phoi_hop` là danh sách id đơn vị (multipart: lặp lại trường; một giá trị rỗng nghĩa là bỏ
+  hết), nhận khi tạo và sửa nháp; máy chủ bỏ trùng và bỏ đơn vị chính. Thống kê và bộ lọc đơn vị vẫn tính theo đơn vị chính.
+- Chuyển đơn vị (#901): người tạo hoặc quản trị viên gọi `chuyen-don-vi/` với `don_vi_nhan`, `ghi_chu` trên hồ sơ
+  `HOAN_THANH`; mỗi hồ sơ có tối đa một lượt chuyển hiệu lực. Người thuộc đơn vị nhận có `add_trinhky` gọi `tiep-nhan/` với
+  `quy_trinh`: sinh hồ sơ nháp mới lấy tệp đã ký làm tài liệu, `so_ban_chuyen` tăng 1, cùng `chuoi_goc`. Bản mới bị hủy
+  thì tiếp nhận lại được. Phản hồi cho đơn vị chuyển chỉ có tên đơn vị nhận và trạng thái tiếp nhận, không có mã bản mới.
 - Bộ lọc ngày `tu_ngay`/`den_ngay` (YYYY-MM-DD) của danh sách hồ sơ, `tai-lieu/` và `thong-ke/`: ngày không có trong
   lịch (tháng 13, 30/02) hoặc `tu_ngay` > `den_ngay` trả 400 `tham_so_khong_hop_le`. Từ khóa `q` bỏ ký tự NUL, cắt
   khoảng trắng, tối đa 100 ký tự.

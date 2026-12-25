@@ -140,6 +140,17 @@ class SigningRequest(models.Model):
     don_vi = models.ForeignKey(
         "organizations.DonVi", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # Đơn vị phòng ban phối hợp (#901): cùng xem hồ sơ với đơn vị chính `don_vi`, không tham gia thứ tự ký.
+    don_vi_phoi_hop = models.ManyToManyField(
+        "organizations.DonVi", through="SigningCoordinatingUnit", related_name="+"
+    )
+    # Chuyển hồ sơ giữa các đơn vị phòng ban (#901): `chuoi_goc` là hồ sơ v1 của chuỗi (rỗng khi chính nó là v1),
+    # `so_ban_chuyen` là số phiên bản trong chuỗi, `chuyen_tu` là lượt chuyển sinh ra hồ sơ này.
+    chuoi_goc = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    so_ban_chuyen = models.PositiveSmallIntegerField(db_default=1, default=1)
+    chuyen_tu = models.ForeignKey(
+        "SigningTransfer", null=True, blank=True, on_delete=models.PROTECT, related_name="ho_so_moi_set"
+    )
     # Trình lại sau từ chối tạo yêu cầu mới trỏ về yêu cầu bị từ chối (#80 Phase 7)
     ho_so_goc = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="trinh_lai_set")
     trang_thai = models.CharField(
@@ -180,6 +191,41 @@ class SigningRequest(models.Model):
                 fields=["document_type", "van_ban_id"],
                 condition=Q(trang_thai=enums.TrangThaiYeuCau.HOAN_THANH, van_ban_id__isnull=False),
                 name="uq_signing_completed_doc",
+            ),
+        ]
+
+
+class SigningCoordinatingUnit(models.Model):
+    """Đơn vị phòng ban phối hợp của hồ sơ trình ký (#901)."""
+
+    trinh_ky = models.ForeignKey(SigningRequest, on_delete=models.CASCADE, related_name="+")
+    don_vi = models.ForeignKey("organizations.DonVi", on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        db_table = "signing_coordinating_unit"
+        constraints = [
+            models.UniqueConstraint(fields=["trinh_ky", "don_vi"], name="uq_signing_coordinating_unit"),
+        ]
+
+
+class SigningTransfer(models.Model):
+    """
+    Lượt chuyển hồ sơ đã ký xong sang đơn vị phòng ban khác (#901). Đơn vị nhận tiếp nhận thì sinh hồ sơ mới
+    (`SigningRequest.chuyen_tu`) là phiên bản kế tiếp trong chuỗi. Mỗi hồ sơ có tối đa một lượt chưa thu hồi.
+    """
+
+    trinh_ky = models.ForeignKey(SigningRequest, on_delete=models.PROTECT, related_name="chuyen_don_vi_set")
+    don_vi_nhan = models.ForeignKey("organizations.DonVi", on_delete=models.PROTECT, related_name="+")
+    nguoi_chuyen = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    ghi_chu = models.TextField(blank=True, db_default="", default="")
+    thu_hoi_luc = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_default=DB_NOW)
+
+    class Meta:
+        db_table = "signing_transfer"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["trinh_ky"], condition=Q(thu_hoi_luc__isnull=True), name="uq_signing_transfer_hieu_luc"
             ),
         ]
 
@@ -616,6 +662,30 @@ class SigningComment(models.Model):
 
     def __str__(self):
         return f"Bình luận #{self.id} hồ sơ #{self.trinh_ky_id}"
+
+
+class SigningCommentFile(models.Model):
+    """Tệp đính kèm của một tin nhắn trao đổi (`SigningComment`)."""
+
+    binh_luan = models.ForeignKey(SigningComment, on_delete=models.PROTECT, related_name="tep_dinh_kem_set")
+    ten_tep = models.CharField(max_length=255)
+    vi_tri_luu_tep = models.CharField(max_length=500)
+    loai_noi_dung = models.CharField(max_length=150, blank=True, db_default="", default="")
+    kich_thuoc = models.BigIntegerField()
+    ma_bam = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True, db_default=DB_NOW)
+
+    class Meta:
+        db_table = "signing_comment_file"
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(ma_bam__regex=r"^[0-9a-f]{64}$"), name="chk_signing_comment_file_ma_bam_sha256"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.ten_tep} (bình luận #{self.binh_luan_id})"
 
 
 class SigningReferenceFile(models.Model):

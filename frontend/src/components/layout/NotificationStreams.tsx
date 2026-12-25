@@ -46,6 +46,18 @@ interface NewStaffApiItem {
   created_at: string;
 }
 
+/** Thông báo trao đổi mới trên hồ sơ trình ký (`/api/v1/signing/thong-bao/`). */
+interface SigningCommentApiItem {
+  id: number;
+  trinh_ky: number;
+  van_ban: string;
+  nguoi_thao_tac: string | null;
+  ly_do: string | null;
+  created_at: string;
+}
+
+const SIGNING_COMMENT_REFRESH_MS = 60_000;
+
 interface DashboardOverviewApiResponse {
   kpis?: {
     incomingCount?: number;
@@ -87,6 +99,22 @@ export default function NotificationStreams() {
   const [streams, setStreams] = useState<StreamData[]>(SAMPLE_STREAMS);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [newStaff, setNewStaff] = useState<NewStaffApiItem[]>([]);
+  const [signingComments, setSigningComments] = useState<SigningCommentApiItem[]>([]);
+
+  // Trao đổi mới trên hồ sơ trình ký: nạp khi vào trang, khi mở chuông và định kỳ
+  useEffect(() => {
+    const load = () => {
+      if (!(localStorage.getItem('tlbm_access_token') || localStorage.getItem('tlbm_token'))) return;
+      apiClient<{ results?: SigningCommentApiItem[] }>('/api/v1/signing/thong-bao/?loai_thong_bao=BINH_LUAN')
+        .then((data) => setSigningComments(data?.results ?? []))
+        .catch(() => {
+          // Không có quyền Trình ký hoặc lỗi mạng: giữ danh sách hiện có
+        });
+    };
+    load();
+    const timer = window.setInterval(load, SIGNING_COMMENT_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [isOpen]);
 
   // Nhân sự mới được giới thiệu trong 7 ngày (#872)
   useEffect(() => {
@@ -275,6 +303,10 @@ export default function NotificationStreams() {
 
     setIsOpen(false);
     // 2. Chuyển hướng hoặc mở xem trước
+    if (item.id.startsWith('comment-')) {
+      navigate(`/approvals/${item.id.split('-')[1]}`);
+      return;
+    }
     if (item.id.startsWith('sign-')) {
       const signingId = item.id.replace('sign-', '');
       navigate(`/approvals/${signingId}`);
@@ -331,8 +363,21 @@ export default function NotificationStreams() {
     time: new Date(person.created_at).toLocaleDateString('vi-VN'),
     isRead: readIds.has(`staff-${person.id}`),
   }));
+  const commentItems: NotificationItem[] = signingComments.map((c) => {
+    const id = `comment-${c.trinh_ky}-${c.id}`;
+    return {
+      id,
+      code: t('notifications.signingCommentBadge'),
+      title: c.van_ban,
+      senderOrDept: [c.nguoi_thao_tac, c.ly_do].filter(Boolean).join(': '),
+      time: new Date(c.created_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }),
+      isRead: readIds.has(id),
+    };
+  });
   const allStreams: StreamData[] = [
-    ...streams,
+    ...streams.map((s) => (s.type === 'approvals'
+      ? { ...s, items: [...commentItems, ...s.items], unreadCount: s.unreadCount + commentItems.filter((i) => !i.isRead).length }
+      : s)),
     {
       type: 'newStaff',
       label: 'Nhân sự',
@@ -498,8 +543,8 @@ export default function NotificationStreams() {
                       {item.title}
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-text-muted mt-1.5">
-                      <span>{item.senderOrDept}</span>
-                      <span>{item.time}</span>
+                      <span className="min-w-0 truncate" title={item.senderOrDept}>{item.senderOrDept}</span>
+                      <span className="ml-2 shrink-0">{item.time}</span>
                     </div>
                   </div>
                 ))

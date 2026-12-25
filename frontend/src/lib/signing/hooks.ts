@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { signingApi, taoKhoaChongTrung } from './api';
-import type { NguoiDungHienTai } from './types';
+import type { HoSo, NguoiDungHienTai } from './types';
 
 /**
  * Tải dữ liệu bất đồng bộ; `tai()` để tải lại. "Đang tải" suy ra từ khóa (phụ thuộc + số lần tải lại) chưa có
@@ -62,6 +62,12 @@ export function useToi() {
 
 export function coQuyen(toi: NguoiDungHienTai | null, ma: string): boolean {
   return Boolean(toi?.quyen?.[ma]);
+}
+
+/** Hồ sơ đã ký xong, chưa gắn văn bản đi và không đang chuyển sang đơn vị khác; cùng điều kiện quyền với API `chuyen-van-ban-di-du-thao/`. */
+export function coTheChuyenVanBanDi(hoSo: HoSo, toi: NguoiDungHienTai | null): boolean {
+  return hoSo.trang_thai === 'HOAN_THANH' && hoSo.van_ban_id == null && !hoSo.chuyen_don_vi
+    && Boolean(toi && (toi.id === hoSo.create_by || toi.la_quan_tri || coQuyen(toi, 'add_vanbandi')));
 }
 
 /**

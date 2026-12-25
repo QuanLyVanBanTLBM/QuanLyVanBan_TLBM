@@ -18,6 +18,7 @@ from django.contrib.auth import get_user_model
 
 from organizations.models import DonVi, KhoiKhuVuc
 from .models import Employee, EmployeeAssignment, Position, validate_company_email, vietnam_phone_regex
+from .names import has_unsupported_name_characters, normalize_job_title, normalize_person_name
 from .serializers import get_default_groups_for_position
 
 
@@ -338,20 +339,25 @@ def import_cbnv_from_excel(
                 return row[target]
             return None
 
-        ho_ten = str(_get_val("ho_ten")).strip() if _get_val("ho_ten") is not None else ""
+        ho_ten = normalize_person_name(str(_get_val("ho_ten"))) if _get_val("ho_ten") is not None else ""
         raw_birthday = _get_val("ngay_sinh")
         raw_email = str(_get_val("email")).strip().lower() if _get_val("email") is not None else ""
         sdt = str(_get_val("sdt")).strip() if _get_val("sdt") is not None else ""
         khoi_name = str(_get_val("khoi")).strip() if _get_val("khoi") is not None else ""
         don_vi_name = str(_get_val("don_vi")).strip() if _get_val("don_vi") is not None else ""
         chuc_vu_name = str(_get_val("chuc_vu")).strip() if _get_val("chuc_vu") is not None else ""
-        chuc_danh = str(_get_val("chuc_danh")).strip() if _get_val("chuc_danh") is not None else ""
+        chuc_danh = normalize_job_title(str(_get_val("chuc_danh"))) if _get_val("chuc_danh") is not None else ""
         raw_trang_thai = str(_get_val("trang_thai")).strip() if _get_val("trang_thai") is not None else "Đang làm việc"
         ghi_chu = str(_get_val("ghi_chu")).strip() if _get_val("ghi_chu") is not None else ""
 
         # 1. Validate Họ và tên
         if not ho_ten:
             add_error(idx, "ho_ten", "employees.validation.nameRequired", "", "Họ và tên không được để trống.")
+        elif has_unsupported_name_characters(ho_ten):
+            add_error(
+                idx, "ho_ten", "employees.messages.nameInvalidCharacters", ho_ten,
+                "Họ và tên có ký tự không hợp lệ, cần gõ lại bằng bảng mã Unicode.",
+            )
 
         # 2. Validate Ngày sinh
         birthday = _parse_date(raw_birthday)

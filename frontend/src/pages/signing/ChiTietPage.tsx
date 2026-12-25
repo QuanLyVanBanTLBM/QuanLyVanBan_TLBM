@@ -4,11 +4,13 @@
  * danh sách tệp mọi lượt (trang tài liệu).
  */
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button, Card } from '@components/common';
 import { DangTai, HopThoai, KhongTimThay, LoiTai, ThongBao, TrangThaiHoSo } from '@components/signing/ChungUI';
+import OChonTim from '@components/signing/OChonTim';
 import HanhDong from '@components/signing/HanhDong';
 import KetQuaPanel from '@components/signing/KetQuaPanel';
+import ChuyenDonViPanel, { NhanPhienBan } from '@components/signing/ChuyenDonViPanel';
 import ChuyenVanBanDiDialog from '@components/signing/ChuyenVanBanDiDialog';
 import SuaNhapDialog from '@components/signing/SuaNhapDialog';
 import ThayNguoiKyDialog from '@components/signing/ThayNguoiKyDialog';
@@ -18,8 +20,8 @@ import TraoDoiPanel from '@components/signing/TraoDoiPanel';
 import HoSoChatPanel from '@components/signing/HoSoChatPanel';
 import XemPdf, { type KhungHienThi } from '@components/signing/XemPdf';
 import { docLoi, signingApi } from '@lib/signing/api';
-import { chiTietNhatKy, dinhDangNgay, inPdf, moTaVanBan, tenTepTaiVe } from '@lib/signing/dinhDang';
-import { coQuyen, useTai, useToi } from '@lib/signing/hooks';
+import { chiTietNhatKy, dinhDangNgay, inPdf, luuTep, moTaVanBan, tenTepTaiVe } from '@lib/signing/dinhDang';
+import { coTheChuyenVanBanDi, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import { sha256Hex } from '@lib/signing/hash';
 import type { HoSoChiTiet } from '@lib/signing/types';
@@ -34,15 +36,6 @@ function DongThongTin({ nhan, children }: { nhan: string; children: ReactNode })
   );
 }
 
-function luuTep(blob: Blob, ten: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = ten;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 /** Mã hồ sơ trên đường dẫn phải là số nguyên dương; sai dạng thì báo không tìm thấy, không gọi API. */
 export default function ChiTietPage() {
   const { t } = useSigningT();
@@ -54,24 +47,21 @@ export default function ChiTietPage() {
 function ChiTietHoSo({ id }: { id: number }) {
   const { t, loi, lang } = useSigningT();
   const { toi, lamMoiDem } = useToi();
+  const navigate = useNavigate();
+  const viTri = useLocation();
+  const tuDanhSach = viTri.state as { hop?: string; moChuyenVanBanDi?: boolean } | null;
   const ct = useTai(() => signingApi.chiTiet(id), [id]);
   const hoSo = ct.duLieu;
   const luot = hoSo?.luot_trinh[0] || null;
   const coTheLienKet = Boolean(hoSo && toi?.id === hoSo.create_by && hoSo.van_ban_id == null
     && hoSo.trang_thai === 'HOAN_THANH' && luot?.trang_thai_tep_hoan_tat === 'THANH_CONG');
-  const coTheChuyenDuThao = Boolean(
-    hoSo
-    && (toi?.id === hoSo.create_by || toi?.la_quan_tri || coQuyen(toi, 'add_vanbandi'))
-    && hoSo.van_ban_id == null
-    && hoSo.trang_thai === 'HOAN_THANH'
-    && luot?.trang_thai === 'HOAN_THANH',
-  );
+  const coTheChuyenDuThao = Boolean(hoSo && coTheChuyenVanBanDi(hoSo, toi) && luot?.trang_thai === 'HOAN_THANH');
   const [tepTai, setTepTai] = useState<{ khoa: string; buf: ArrayBuffer | null; maBam: string | null; loi: unknown } | null>(null);
   const [anh, setAnh] = useState<Record<number, string>>({});
   const [loiTaiTep, setLoiTaiTep] = useState('');
   const [dangSua, setDangSua] = useState(false);
   const [dangThayNguoiKy, setDangThayNguoiKy] = useState(false);
-  const [moChuyenDuThao, setMoChuyenDuThao] = useState(false);
+  const [moChuyenDuThao, setMoChuyenDuThao] = useState(Boolean(tuDanhSach?.moChuyenVanBanDi));
   const [daChuyenDuThao, setDaChuyenDuThao] = useState(false);
   const [qVanBan, setQVanBan] = useState('');
   const [qVanBanTim, setQVanBanTim] = useState('');
@@ -187,6 +177,12 @@ function ChiTietHoSo({ id }: { id: number }) {
     }
   };
 
+  // Bỏ cờ trên lịch sử trình duyệt để tải lại trang không mở lại hộp thoại
+  const dongChuyenDuThao = () => {
+    setMoChuyenDuThao(false);
+    if (tuDanhSach?.moChuyenVanBanDi) navigate(viTri.pathname, { replace: true, state: { hop: tuDanhSach.hop } });
+  };
+
   const coChuKy = (luot?.cap_ky || []).some((c) => c.nguoi_ky.some((n) => n.trang_thai === 'DA_KY' && n.chu_ky));
 
   /** Lấy tệp theo trạng thái hồ sơ: hoàn tất → tệp hoàn tất; đã có chữ ký → bản đã ký tiến trình (sinh theo thời điểm
@@ -216,9 +212,7 @@ function ChiTietHoSo({ id }: { id: number }) {
         <Card className="p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-bold text-main">{t('danhSach.maHoSo')} #{hoSo.id}</h2>
-            {hoSo.van_ban_id == null && <>
-              <span className="rounded-full bg-info-subtle px-2 py-1 text-xs text-info">{t('chiTiet.taiLieuDocLap')}</span>
-            </>}
+            <NhanPhienBan hoSo={hoSo} />
             <TrangThaiHoSo hoSo={hoSo} />
           </div>
           <div className="text-base font-semibold text-main break-words">{moTaVanBan(hoSo.van_ban, t)}</div>
@@ -229,6 +223,21 @@ function ChiTietHoSo({ id }: { id: number }) {
             <Button size="sm" variant="secondary" icon="fa-user-pen" onClick={() => setDangThayNguoiKy(true)}>
               {t('thayNguoiKy.nut')}
             </Button>
+          )}
+          {coTheChuyenDuThao && (
+            <Button size="sm" icon="fa-file-export" onClick={() => setMoChuyenDuThao(true)}>{t('chuyenDuThao.nut')}</Button>
+          )}
+          {daChuyenDuThao && hoSo.van_ban_id != null && (
+            <div className="space-y-2 rounded-lg border border-success-border bg-success-subtle p-3 text-sm">
+              <p className="text-main font-medium">{t('chuyenDuThao.daChuyenThanhCong')}</p>
+              <Link
+                to={`/documents/outgoing?detail=${hoSo.van_ban_id}`}
+                className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
+              >
+                <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
+                {t('chuyenDuThao.moVanBanDiDeBanHanh')}
+              </Link>
+            </div>
           )}
           <HanhDong hoSo={hoSo} luot={luot} maBamTepDangXem={maBam} onXong={capNhat} />
           {hoSo.trang_thai === 'TU_CHOI' && hoSo.ly_do_tu_choi && (
@@ -266,6 +275,9 @@ function ChiTietHoSo({ id }: { id: number }) {
           </DongThongTin>
           <DongThongTin nhan={t('danhSach.quyTrinh')}>{hoSo.ten_quy_trinh}</DongThongTin>
           {hoSo.ten_don_vi && <DongThongTin nhan={t('danhSach.ban')}>{hoSo.ten_don_vi}</DongThongTin>}
+          {!!hoSo.don_vi_phoi_hop?.length && (
+            <DongThongTin nhan={t('phoiHop.tieuDe')}>{hoSo.don_vi_phoi_hop.map((d) => d.ten).join(', ')}</DongThongTin>
+          )}
           <DongThongTin nhan={t('danhSach.nguoiTao')}>{hoSo.ten_nguoi_tao}</DongThongTin>
           <DongThongTin nhan={t('danhSach.ngayGui')}>{dinhDangNgay(hoSo.ngay_gui, lang)}</DongThongTin>
           <DongThongTin nhan={t('danhSach.hanChot')}>{dinhDangNgay(hoSo.han_chot, lang)}</DongThongTin>
@@ -273,64 +285,38 @@ function ChiTietHoSo({ id }: { id: number }) {
             {hoSo.dang_cho.length ? hoSo.dang_cho.map((d) => d.ten_nguoi_ky).join(', ') : t('chiTiet.khongAiCho')}
           </DongThongTin>
           {hoSo.ghi_chu && <DongThongTin nhan={t('chiTiet.ghiChu')}><span className="whitespace-pre-wrap">{hoSo.ghi_chu}</span></DongThongTin>}
-          {daChuyenDuThao && hoSo.van_ban_id != null && (
-            <div className="space-y-2 rounded-lg border border-success/30 bg-success-subtle p-3 text-sm">
-              <p className="text-main font-medium">{t('chuyenDuThao.daChuyenThanhCong')}</p>
-              <Link
-                to={`/documents/outgoing?detail=${hoSo.van_ban_id}`}
-                className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
-              >
-                <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
-                {t('chuyenDuThao.moVanBanDiDeBanHanh')}
-              </Link>
-            </div>
-          )}
-          {(coTheChuyenDuThao || coTheLienKet) && (
+          {coTheLienKet && (
             <div className="space-y-2 border-t border-border-subtle pt-3">
               <h3 className="text-sm font-semibold text-main">{t('chiTiet.dangKyVanBanDi')}</h3>
-              {coTheChuyenDuThao && (
-                <Button
-                  size="sm"
-                  icon="fa-file-export"
-                  onClick={() => setMoChuyenDuThao(true)}
-                >
-                  {t('chuyenDuThao.nut')}
-                </Button>
+              <p className="text-xs text-muted">{t('chiTiet.goiYLienKetVanBan')}</p>
+              <Link to="/documents/outgoing" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+                <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
+                {t('chiTiet.moPhanVanBanDi')}
+              </Link>
+              <input className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm text-main"
+                aria-label={t('chiTiet.timVanBanDi')} placeholder={t('chiTiet.timVanBanDi')}
+                value={qVanBan} onChange={(e) => {
+                  setQVanBan(e.target.value);
+                  setVanBanDinhLienKet('');
+                  setLoiLienKet(null);
+                }} />
+              {vanBanDi.dangTai ? <DangTai /> : vanBanDi.loi ? (
+                <LoiTai thongBao={loi(vanBanDi.loi)} onThuLai={vanBanDi.tai} />
+              ) : (
+                <OChonTim
+                  aria-label={t('chiTiet.chonVanBanDi')}
+                  value={vanBanDinhLienKet}
+                  nhanRong={t('chiTiet.chonVanBanDi')}
+                  muc={(vanBanDi.duLieu || []).map((vb) => ({ value: String(vb.id), nhan: moTaVanBan(vb, t) }))}
+                  onDoi={setVanBanDinhLienKet}
+                />
               )}
-              {coTheLienKet && (
-                <>
-                  <p className="text-xs text-muted">{t('chiTiet.goiYLienKetVanBan')}</p>
-                  <Link to="/documents/outgoing" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
-                    <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
-                    {t('chiTiet.moPhanVanBanDi')}
-                  </Link>
-                  <input className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm text-main"
-                    aria-label={t('chiTiet.timVanBanDi')} placeholder={t('chiTiet.timVanBanDi')}
-                    value={qVanBan} onChange={(e) => {
-                      setQVanBan(e.target.value);
-                      setVanBanDinhLienKet('');
-                      setLoiLienKet(null);
-                    }} />
-                  {vanBanDi.dangTai ? <DangTai /> : vanBanDi.loi ? (
-                    <LoiTai thongBao={loi(vanBanDi.loi)} onThuLai={vanBanDi.tai} />
-                  ) : (
-                    <select className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm text-main"
-                      aria-label={t('chiTiet.chonVanBanDi')} value={vanBanDinhLienKet}
-                      onChange={(e) => setVanBanDinhLienKet(e.target.value)}>
-                      <option value="">{t('chiTiet.chonVanBanDi')}</option>
-                      {(vanBanDi.duLieu || []).map((vb) => (
-                        <option key={vb.id} value={vb.id}>{moTaVanBan(vb, t)}</option>
-                      ))}
-                    </select>
-                  )}
-                  {vanBanDi.duLieu?.length === 0 && !vanBanDi.dangTai && !vanBanDi.loi && (
-                    <p className="text-xs text-muted">{t('chiTiet.khongCoVanBanDi')}</p>
-                  )}
-                  {loiLienKet != null && <ThongBao>{loi(loiLienKet)}</ThongBao>}
-                  <Button size="sm" variant="secondary" icon="fa-link" disabled={!vanBanChon || vanBanDi.dangTai}
-                    onClick={() => setMoXacNhanLienKet(true)}>{t('chiTiet.lienKetVanBanDi')}</Button>
-                </>
+              {vanBanDi.duLieu?.length === 0 && !vanBanDi.dangTai && !vanBanDi.loi && (
+                <p className="text-xs text-muted">{t('chiTiet.khongCoVanBanDi')}</p>
               )}
+              {loiLienKet != null && <ThongBao>{loi(loiLienKet)}</ThongBao>}
+              <Button size="sm" variant="secondary" icon="fa-link" disabled={!vanBanChon || vanBanDi.dangTai}
+                onClick={() => setMoXacNhanLienKet(true)}>{t('chiTiet.lienKetVanBanDi')}</Button>
             </div>
           )}
           {hoSo.ho_so_goc && (
@@ -339,6 +325,7 @@ function ChiTietHoSo({ id }: { id: number }) {
             </Link>
           )}
         </Card>
+        <ChuyenDonViPanel hoSo={hoSo} onXong={capNhat} />
         {hoSo.trang_thai === 'HOAN_THANH' && luot && <KetQuaPanel hoSo={hoSo} luot={luot} onTaiLai={capNhat} />}
         <TaiLieuPanel
           hoSo={hoSo}
@@ -346,13 +333,14 @@ function ChiTietHoSo({ id }: { id: number }) {
           onCapNhat={() => capNhat()}
         />
         {coTraoDoi && luot?.trang_thai === 'YEU_CAU_SUA' && <TraoDoiPanel hoSo={hoSo} onXong={capNhat} />}
-        <HoSoChatPanel hoSoId={hoSo.id} />
         {luot && (
           <Card className="p-4 space-y-2">
             <h3 className="text-xl font-bold text-main">{t('chiTiet.tienTrinh')}</h3>
             <TienTrinh luot={luot} toiId={toi?.id} />
           </Card>
         )}
+        {/* Trao đổi đặt dưới tiến trình ký: nhiều ý kiến không đẩy phần ký xuống dưới */}
+        {hoSo.xem_trao_doi !== false && <HoSoChatPanel hoSoId={hoSo.id} />}
         {hoSo.luot_trinh.slice(1).map((l) => (
           <details key={l.id} className="rounded-xl border border-border-subtle bg-surface p-4">
             <summary className="cursor-pointer text-sm font-bold text-secondary">
@@ -396,12 +384,12 @@ function ChiTietHoSo({ id }: { id: number }) {
           onXong={(moi) => { setDangThayNguoiKy(false); capNhat(moi); }} />
       )}
       {dangSua && <SuaNhapDialog hoSo={hoSo} onDong={() => setDangSua(false)} onXong={(moi) => { setDangSua(false); capNhat(moi); }} />}
-      {moChuyenDuThao && (
+      {moChuyenDuThao && coTheChuyenDuThao && (
         <ChuyenVanBanDiDialog
           hoSo={hoSo}
-          onDong={() => setMoChuyenDuThao(false)}
+          onDong={dongChuyenDuThao}
           onXong={(moi) => {
-            setMoChuyenDuThao(false);
+            dongChuyenDuThao();
             setDaChuyenDuThao(true);
             capNhat(moi);
           }}
