@@ -141,7 +141,7 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
 
     fireEvent.change(screen.getByLabelText(/Mã tra cứu/), { target: { value: 'QT-M3' } });
     fireEvent.change(screen.getByLabelText(/Tên quy trình/), { target: { value: 'Quy trình nhóm quyền' } });
-    fireEvent.change(screen.getByLabelText(/Hạn xử lý \(ngày\)/), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText(/Hạn xử lý \(ngày làm việc\)/), { target: { value: '5' } });
 
     const chonChucVu = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
     await chonMuc(chonChucVu, 'Trưởng phòng');

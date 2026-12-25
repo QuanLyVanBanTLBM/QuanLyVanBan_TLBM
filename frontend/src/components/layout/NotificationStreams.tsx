@@ -64,6 +64,7 @@ const SIGNING_NOTICE_BADGES: Record<string, string> = {
   BINH_LUAN: 'notifications.signingCommentBadge',
   THAY_NGUOI_KY: 'notifications.signingReplacedBadge',
   CAN_CHUYEN_VAN_BAN_DI: 'notifications.signingToOutgoingBadge',
+  QUA_HAN_CAP_TREN: 'notifications.signingOverdueBadge',
 };
 const SIGNING_NOTICE_URL = `/api/v1/signing/thong-bao/?loai_thong_bao=${Object.keys(SIGNING_NOTICE_BADGES).join(',')}`;
 

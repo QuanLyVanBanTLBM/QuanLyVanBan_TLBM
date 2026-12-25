@@ -6,8 +6,6 @@ Chuyển hồ sơ đã ký xong giữa các đơn vị phòng ban (#901).
 `trinh_ky.trinh_ky_xem_duoc`). B hoàn tất rồi chuyển tiếp thì sinh v3, và tiếp tục như vậy.
 """
 
-from datetime import timedelta
-
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -19,7 +17,7 @@ from ..models import SigningProcess, SigningRequest, SigningTransfer
 from ..permissions import TAO_TRINH_KY, co_quyen
 from ..tich_hop import to_chuc
 from ..tich_hop.van_ban import mo_ta_ho_so
-from . import tep_hoan_tat, thong_bao, trinh_ky
+from . import lich_lam_viec, tep_hoan_tat, thong_bao, trinh_ky
 from .audit import ghi_nhat_ky
 
 
@@ -141,7 +139,7 @@ def tiep_nhan(yeu_cau, nguoi, *, quy_trinh, dia_chi_ip=None):
         chuoi_goc_id=yeu_cau.chuoi_goc_id or yeu_cau.pk, so_ban_chuyen=yeu_cau.so_ban_chuyen + 1,
     )
     if quy_trinh.so_ngay_xu_ly:
-        moi.han_chot = moi.created_at + timedelta(days=quy_trinh.so_ngay_xu_ly)
+        moi.han_chot = lich_lam_viec.cong_ngay(moi.created_at, quy_trinh.so_ngay_xu_ly)
         moi.save(update_fields=["han_chot"])
     trinh_ky.gan_ma_ho_so(moi)
     trinh_ky.chep_tai_lieu_tham_khao(yeu_cau, moi)

@@ -214,7 +214,7 @@ describe('Kiểm tra tệp và hạn chót phía trình duyệt', () => {
   it('hạn xử lý hiển thị tự động theo số ngày của quy trình đã chọn và lưu nháp thành công', async () => {
     const luu = await moFormNhapKhac();
     chonTep('a.pdf', 100);
-    expect(await screen.findByText('7 ngày (tính từ lúc tạo hồ sơ)')).toBeInTheDocument();
+    expect(await screen.findByText('7 ngày làm việc (tính từ lúc tạo hồ sơ)')).toBeInTheDocument();
     await waitFor(() => expect(luu).toBeEnabled());
     fireEvent.click(luu);
     await waitFor(() => expect(api.taoNhap).toHaveBeenCalledTimes(1));
@@ -331,7 +331,7 @@ describe('QuyTrinhPage: thao tác an toàn', () => {
     fireEvent.change(ma, { target: { value: 'QT_PB.2026-01' } });
     expect(within(hop).queryByText(/chỉ gồm chữ không dấu/)).not.toBeInTheDocument();
     expect(within(hop).getByLabelText(/Tên quy trình/)).toHaveAttribute('maxlength', '255');
-    const ngay = within(hop).getByLabelText(/Hạn xử lý \(ngày\)/);
+    const ngay = within(hop).getByLabelText(/Hạn xử lý \(ngày làm việc\)/);
     fireEvent.change(ngay, { target: { value: '400' } });
     expect(within(hop).getByText('Số ngày xử lý từ 1 đến 365 ngày (một năm).')).toBeInTheDocument();
     fireEvent.change(ngay, { target: { value: '7' } });

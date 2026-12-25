@@ -32,7 +32,7 @@ from ..tich_hop.van_ban import (
     tao_van_ban_di_du_thao,
 )
 from . import process as process_service
-from . import quyen_ky, thong_bao
+from . import lich_lam_viec, quyen_ky, thong_bao
 from .audit import ghi_nhat_ky
 
 LOAI = "signing_request"
@@ -546,7 +546,7 @@ def tao_nhap(nguoi_tao, *, quy_trinh, tep=None, tep_dinh_kem_id=None, document_t
         phien_ban_van_ban="1", vi_tri_luu_tep=vi_tri, ma_bam_tai_lieu=ma_bam, create_by=nguoi_tao,
     )
     if han_chot is None and quy_trinh.so_ngay_xu_ly:
-        yeu_cau.han_chot = yeu_cau.created_at + timedelta(days=quy_trinh.so_ngay_xu_ly)
+        yeu_cau.han_chot = lich_lam_viec.cong_ngay(yeu_cau.created_at, quy_trinh.so_ngay_xu_ly)
         yeu_cau.save(update_fields=["han_chot"])
     if van_ban_id is None:
         gan_ma_ho_so(yeu_cau)
@@ -722,7 +722,7 @@ def cap_nhat_nhap(yeu_cau, nguoi, *, tep=None, dia_chi_ip=None, **thay_doi):
         yeu_cau.phien_ban_quy_trinh = quy_trinh_moi.phien_ban
         fields += ["quy_trinh", "phien_ban_quy_trinh"]
         if "han_chot" not in thay_doi and quy_trinh_moi.so_ngay_xu_ly:
-            yeu_cau.han_chot = yeu_cau.created_at + timedelta(days=quy_trinh_moi.so_ngay_xu_ly)
+            yeu_cau.han_chot = lich_lam_viec.cong_ngay(yeu_cau.created_at, quy_trinh_moi.so_ngay_xu_ly)
             fields.append("han_chot")
     for ten, gia_tri in thay_doi.items():
         setattr(yeu_cau, ten, gia_tri)
@@ -821,16 +821,19 @@ def _xac_dinh_nguoi_ky(yeu_cau, cau_hinh, chon_nguoi_ky):
 
 
 def _han_xu_ly(cap, thoi_diem_mo, han_chot, so_cap_chua_mo):
-    """`so_gio_xu_ly` của cấp nếu có; không thì chia đều thời gian còn lại đến hạn chót (plan mục 3.5)."""
+    """
+    `so_gio_xu_ly` của cấp nếu có; không thì chia đều thời gian còn lại đến hạn chót (plan mục 3.5). Chỉ tính giờ làm
+    việc: không tính đêm, cuối tuần và ngày lễ.
+    """
     if cap.buoc_quy_trinh.so_gio_xu_ly:
-        han = thoi_diem_mo + timedelta(hours=cap.buoc_quy_trinh.so_gio_xu_ly)
+        han = lich_lam_viec.cong_thoi_gian(thoi_diem_mo, timedelta(hours=cap.buoc_quy_trinh.so_gio_xu_ly))
         return min(han, han_chot) if han_chot else han
     if han_chot is None:
         return None
-    con_lai = han_chot - thoi_diem_mo
-    if con_lai <= timedelta(0):
+    con_lai = lich_lam_viec.khoang_cach(thoi_diem_mo, han_chot)
+    if so_cap_chua_mo <= 1 or not con_lai:
         return han_chot
-    return thoi_diem_mo + con_lai / max(so_cap_chua_mo, 1)
+    return lich_lam_viec.cong_thoi_gian(thoi_diem_mo, con_lai / so_cap_chua_mo)
 
 
 def mo_nguoi_ky_trong_cap(cap, thoi_diem):
@@ -1101,7 +1104,7 @@ def trinh_lai(yeu_cau, nguoi, *, khoa_chong_trung, han_chot=None, dia_chi_ip=Non
     )
     dat_don_vi_phoi_hop(moi, yeu_cau.don_vi_phoi_hop.all())
     if han_chot is None and quy_trinh.so_ngay_xu_ly:
-        moi.han_chot = moi.created_at + timedelta(days=quy_trinh.so_ngay_xu_ly)
+        moi.han_chot = lich_lam_viec.cong_ngay(moi.created_at, quy_trinh.so_ngay_xu_ly)
         moi.save(update_fields=["han_chot"])
     if moi.van_ban_id is None:
         gan_ma_ho_so(moi)  # hồ sơ trình lại là hồ sơ mới, có mã riêng
