@@ -697,6 +697,156 @@ class TaskDonViOptionsApiTests(WorkTestBase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
+class TaskStatisticsApiTests(WorkTestBase):
+    """GET /api/work/tasks/thong-ke/ — số liệu trang Tổng quan công việc."""
+
+    URL = "/api/work/tasks/thong-ke/"
+
+    def setUp(self):
+        super().setUp()
+        self.cntt = self.units[7]
+        self.ke_toan = self.units[5]
+        now = timezone.now()
+
+        # Mỗi trạng thái ít nhất một việc; ghi rõ phòng ban gắn kèm.
+        self.cho_xu_ly = self.make_task(title="Sắp đến hạn", due_offset=3)               # CNTT
+        self.dang_xu_ly = self.make_task(title="Đang làm", due_offset=20, first_opened_at=now)  # CNTT
+        self.qua_han = self.make_task(title="Quá hạn chưa mở", created_offset=-12, due_offset=-2)            # Kế toán
+        self.chua_hoan_thanh = self.make_task(
+            title="Trễ đã mở", created_offset=-15, due_offset=-5, first_opened_at=now
+        )                                                                                 # không gắn
+        self.cho_duyet = self.make_task(title="Đã nộp", due_offset=1)                    # CNTT
+        self.add_evidence(self.cho_duyet)
+        self.xong_dung_han = self.make_task(title="Xong đúng hạn", due_offset=2, approved_at=now)  # CNTT + Kế toán
+        self.xong_tre_han = self.make_task(
+            title="Xong trễ hạn", created_offset=-13, due_offset=-3, approved_at=now
+        )  # không gắn
+
+        for task in (self.cho_xu_ly, self.dang_xu_ly, self.cho_duyet, self.xong_dung_han):
+            TaskDonVi.objects.create(task=task, don_vi=self.cntt)
+        for task in (self.qua_han, self.xong_dung_han):
+            TaskDonVi.objects.create(task=task, don_vi=self.ke_toan)
+
+    def get(self, user, **params):
+        self.login(user)
+        return self.client.get(self.URL, params)
+
+    def test_dem_theo_trang_thai(self):
+        response = self.get(self.member)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["total"], 7)
+        self.assertEqual(response.data["byStatus"], {
+            "CHO_XU_LY": 1,
+            "DANG_XU_LY": 1,
+            "CHO_DUYET": 1,
+            "HOAN_THANH": 2,
+            "CHUA_HOAN_THANH": 1,
+            "QUA_HAN": 1,
+        })
+
+    def test_hoan_thanh_dung_han_va_tre_han(self):
+        response = self.get(self.member)
+
+        self.assertEqual(response.data["completedOnTime"], 1)
+        self.assertEqual(response.data["completedLate"], 1)
+
+    def test_sap_den_han_chi_tinh_viec_chua_xong_trong_7_ngay(self):
+        """Việc chờ duyệt hạn ngày mai không tính (đã nộp kết quả); việc hạn +20 ngày không tính."""
+        response = self.get(self.member)
+
+        self.assertEqual(response.data["dueSoon"], 1)
+        self.assertEqual(
+            [item["title"] for item in response.data["attention"]["dueSoon"]], ["Sắp đến hạn"]
+        )
+        self.assertEqual(response.data["attention"]["dueSoon"][0]["hosts"], ["Phan Quốc Dũng"])
+
+    def test_tre_han_xep_viec_tre_lau_nhat_len_dau(self):
+        response = self.get(self.member)
+
+        self.assertEqual(
+            [item["title"] for item in response.data["attention"]["overdue"]],
+            ["Trễ đã mở", "Quá hạn chưa mở"],
+        )
+
+    def test_theo_phong_ban(self):
+        response = self.get(self.member)
+
+        by_id = {unit["id"]: unit for unit in response.data["byDonVi"]}
+        self.assertEqual(
+            {key: by_id[self.cntt.pk][key] for key in ("total", "open", "pendingApproval", "late", "completed")},
+            {"total": 4, "open": 2, "pendingApproval": 1, "late": 0, "completed": 1},
+        )
+        self.assertEqual(
+            {key: by_id[self.ke_toan.pk][key] for key in ("total", "open", "pendingApproval", "late", "completed")},
+            {"total": 2, "open": 0, "pendingApproval": 0, "late": 1, "completed": 1},
+        )
+        # Phòng nhiều việc hơn đứng trước.
+        self.assertEqual(response.data["byDonVi"][0]["id"], self.cntt.pk)
+        self.assertEqual(response.data["withoutDonVi"], 2)
+
+    def test_xu_huong_6_thang_ket_thuc_o_thang_hien_tai(self):
+        response = self.get(self.member)
+
+        monthly = response.data["monthly"]
+        self.assertEqual(len(monthly), 6)
+        self.assertEqual(monthly[-1]["month"], self.today.strftime("%Y-%m"))
+        # Việc quá hạn được tạo lùi 12-15 ngày nên có thể rơi vào tháng trước: đếm lại từ DB.
+        this_month = Task.objects.filter(
+            created_date__year=self.today.year, created_date__month=self.today.month
+        ).count()
+        self.assertEqual(monthly[-1]["created"], this_month)
+        self.assertEqual(sum(item["created"] for item in monthly), 7)
+        self.assertEqual(monthly[-1]["completed"], 2)
+
+    def test_loc_theo_phong_ban(self):
+        response = self.get(self.member, donViId=self.cntt.pk)
+
+        self.assertEqual(response.data["total"], 4)
+        self.assertEqual([unit["id"] for unit in response.data["byDonVi"]], [self.cntt.pk])
+        self.assertEqual(response.data["withoutDonVi"], 0)
+        self.assertEqual(response.data["attention"]["overdue"], [])
+
+    def test_phong_ban_sai_dinh_dang_bao_loi_kem_cach_sua(self):
+        response = self.get(self.member, donViId="abc")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Hãy chọn lại", str(response.data["donViId"][0]))
+
+    def test_chi_tinh_viec_minh_duoc_xem(self):
+        """Người ngoài không liên quan việc nào: mọi số đều bằng 0, không lộ tên việc."""
+        response = self.get(self.outsider)
+
+        self.assertEqual(response.data["total"], 0)
+        self.assertEqual(sum(response.data["byStatus"].values()), 0)
+        self.assertEqual(response.data["byDonVi"], [])
+        self.assertEqual(response.data["attention"], {"overdue": [], "dueSoon": []})
+
+    def test_viec_an_khong_lot_vao_so_lieu_theo_phong(self):
+        """Quyền xem theo phòng ban không thấy việc ẩn, dashboard cũng không đếm việc ẩn."""
+        self.make_task(title="Việc ẩn", is_public=False).don_vi_links.create(don_vi=self.cntt)
+        viewer = User.objects.create_user("xemphong", don_vi=self.cntt)
+        viewer.user_permissions.add(Permission.objects.get(codename="view_dept_congviec"))
+
+        response = self.get(viewer)
+
+        self.assertEqual(response.data["total"], 4)
+
+    def test_an_danh_bi_chan(self):
+        response = self.client.get(self.URL)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class RecentMonthsTests(TestCase):
+    def test_qua_moc_nam(self):
+        from work.services.statistics import recent_months
+
+        self.assertEqual(
+            recent_months(datetime.date(2027, 2, 10)),
+            [(2026, 9), (2026, 10), (2026, 11), (2026, 12), (2027, 1), (2027, 2)],
+        )
+
+
 class TaskDefaultOrderingTests(WorkTestBase):
     """VIỆC 3: thứ tự mặc định (trạng thái → hạn), tie-break -id, và ưu tiên ordering theo request."""
 

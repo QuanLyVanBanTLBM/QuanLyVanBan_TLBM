@@ -44,6 +44,7 @@ from work.serializers import (
     TaskWriteSerializer,
 )
 from work.services.email import send_new_task_mail
+from work.services.statistics import build_task_statistics
 
 User = get_user_model()
 
@@ -118,6 +119,18 @@ def parse_id_param(request, name, label):
             name: [f"{label} không hợp lệ. Hãy chọn lại {label.lower()} trong danh sách."]
         })
     return int(raw)
+
+
+def filter_by_don_vi(queryset, don_vi_id):
+    """
+    Giữ công việc có gắn phòng ban `don_vi_id` (bảng task_congviec_donvi); None → không lọc.
+    Dùng Exists thay vì join để việc gắn nhiều phòng ban không bị nhân dòng.
+    """
+    if don_vi_id is None:
+        return queryset
+    return queryset.filter(
+        Exists(TaskDonVi.objects.filter(task=OuterRef("pk"), don_vi_id=don_vi_id))
+    )
 
 
 class TaskViewSet(
@@ -245,6 +258,18 @@ class TaskViewSet(
         return Response(items)
 
     # ----------------------------------------------------------------------
+    # Tổng quan (dashboard): GET /api/work/tasks/thong-ke/?donViId=
+    # ----------------------------------------------------------------------
+    @action(detail=False, methods=["get"], url_path="thong-ke")
+    def thong_ke(self, request):
+        """Số liệu tổng quan trên đúng tập công việc người dùng được xem."""
+        don_vi_id = parse_id_param(request, "donViId", "Phòng ban")
+        queryset = filter_by_don_vi(
+            Task.objects.visible_to(request.user).with_status(), don_vi_id
+        )
+        return Response(build_task_statistics(queryset, don_vi_id=don_vi_id))
+
+    # ----------------------------------------------------------------------
     # API trang chủ (nhóm 1): GET /api/work/tasks/latest/?limit=5
     # ----------------------------------------------------------------------
     @action(detail=False, methods=["get"])
@@ -298,11 +323,7 @@ class TaskViewSet(
         # Dùng Exists thay vì join để một công việc gắn nhiều phòng ban không bị nhân dòng,
         # giữ số đếm phân trang đúng. Đây chỉ là bộ lọc thu hẹp trên danh sách người dùng
         # vốn đã được xem (visible_to), không mở thêm quyền xem cho ai.
-        don_vi_id = parse_id_param(self.request, "donViId", "Phòng ban")
-        if don_vi_id is not None:
-            queryset = queryset.filter(
-                Exists(TaskDonVi.objects.filter(task=OuterRef("pk"), don_vi_id=don_vi_id))
-            )
+        queryset = filter_by_don_vi(queryset, parse_id_param(self.request, "donViId", "Phòng ban"))
 
         return queryset
 

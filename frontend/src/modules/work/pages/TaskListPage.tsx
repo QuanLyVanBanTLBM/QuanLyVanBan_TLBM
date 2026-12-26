@@ -13,6 +13,7 @@ import TaskTable from '../components/TaskTable';
 import WorkAlert from '../components/WorkAlert';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { Paginated, TaskListItem } from '../types/task';
+import { ListState, readListState as readState, writeListState } from '../listState';
 
 /**
  * Danh sách nội dung công việc.
@@ -20,31 +21,6 @@ import { Paginated, TaskListItem } from '../types/task';
  * Bộ lọc và trang hiện tại được lưu vào sessionStorage: khi rê chuột qua menu bên trái,
  * layout tạm thay trang khác làm trang này bị gỡ khỏi màn hình, quay lại vẫn giữ nguyên chỗ đang xem.
  */
-
-interface ListState {
-  filters: FilterDraft;
-  page: number;
-  pageSize: number;
-}
-
-const STORAGE_KEY = 'work.listState';
-const EMPTY_FILTERS: FilterDraft = { search: '', status: '', createdFrom: '', createdTo: '', donViId: '' };
-const DEFAULT_STATE: ListState = { filters: EMPTY_FILTERS, page: 1, pageSize: 10 };
-
-function readState(): ListState {
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_STATE;
-    const parsed = JSON.parse(raw) as Partial<ListState>;
-    return {
-      filters: { ...EMPTY_FILTERS, ...(parsed.filters || {}) },
-      page: Number(parsed.page) > 0 ? Number(parsed.page) : 1,
-      pageSize: [10, 20, 50].includes(Number(parsed.pageSize)) ? Number(parsed.pageSize) : 10,
-    };
-  } catch {
-    return DEFAULT_STATE;
-  }
-}
 
 type PendingAction = { type: 'delete' | 'unapprove'; task: TaskListItem } | null;
 
@@ -74,11 +50,7 @@ export default function TaskListPage({ onOpenTask }: TaskListPageProps) {
   const [pendingBusy, setPendingBusy] = useState(false);
 
   useEffect(() => {
-    try {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Không lưu được thì chỉ mất vị trí khi quay lại, không ảnh hưởng dữ liệu.
-    }
+    writeListState(state);
   }, [state]);
 
   useEffect(() => {

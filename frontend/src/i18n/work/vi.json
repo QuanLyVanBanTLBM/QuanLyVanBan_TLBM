@@ -33,6 +33,7 @@
       "closeNotification": "Đóng thông báo",
       "back": "Quay lại",
       "backToList": "Quay lại danh sách",
+      "backToDashboard": "Quay lại tổng quan",
       "hidden": "Đang ẩn",
       "hiddenTooltip": "Chỉ người tạo và quản trị viên nhìn thấy công việc này",
       "you": "Bạn",
@@ -299,6 +300,76 @@
       "errorTitle": "Không gia hạn được",
       "successNotice": "Đã gia hạn công việc \"{title}\".",
       "successDetailNotice": "Đã gia hạn công việc."
+    },
+    "tabs": {
+      "label": "Chế độ xem công việc",
+      "list": "Danh sách",
+      "dashboard": "Tổng quan"
+    },
+    "dashboard": {
+      "title": "Tổng quan công việc",
+      "subtitle": "Số liệu tính trên các công việc bạn được xem, tính đến ngày {date}.",
+      "subtitleLoading": "Số liệu tính trên các công việc bạn được xem.",
+      "reload": "Làm mới số liệu",
+      "loading": "Đang tải số liệu...",
+      "loadError": "Không tải được số liệu tổng quan",
+      "retry": "Thử lại",
+      "empty": "Chưa có công việc nào trong phạm vi bạn được xem. Khi bạn tạo hoặc được giao công việc, số liệu sẽ hiện ở đây.",
+      "kpi": {
+        "total": "Tổng công việc",
+        "totalHint": "Trong phạm vi bạn được xem",
+        "open": "Đang thực hiện",
+        "openHint": "{count} việc đến hạn trong {days} ngày tới",
+        "openHintNone": "Không có việc đến hạn trong {days} ngày tới",
+        "pending": "Chờ duyệt",
+        "pendingHint": "Đã nộp kết quả, chờ người duyệt",
+        "late": "Trễ hạn",
+        "lateHint": "{unopened} chưa mở · {opened} đã mở nhưng chưa xong",
+        "completed": "Hoàn thành",
+        "completedHint": "{rate}% hoàn thành đúng hạn",
+        "completedHintNone": "Chưa có việc được duyệt hoàn thành"
+      },
+      "status": {
+        "title": "Phân bổ theo trạng thái",
+        "subtitle": "Bấm vào một trạng thái để mở danh sách đã lọc sẵn.",
+        "openList": "Mở danh sách công việc ở trạng thái này"
+      },
+      "trend": {
+        "title": "Xu hướng 6 tháng gần đây",
+        "subtitle": "Giao mới {created} · hoàn thành {completed} việc",
+        "created": "Giao mới",
+        "completed": "Hoàn thành"
+      },
+      "donVi": {
+        "title": "Theo phòng ban",
+        "subtitle": "Phòng ban được gắn cho công việc; một việc gắn nhiều phòng được tính ở mỗi phòng. Bấm tên phòng để xem riêng.",
+        "subtitleFiltered": "Số liệu của phòng ban đang chọn.",
+        "empty": "Chưa có công việc nào được gắn phòng ban.",
+        "colName": "Phòng ban",
+        "colTotal": "Tổng",
+        "colOpen": "Đang thực hiện",
+        "colPending": "Chờ duyệt",
+        "colLate": "Trễ hạn",
+        "colCompleted": "Hoàn thành",
+        "colRate": "Tỉ lệ hoàn thành",
+        "select": "Xem tổng quan riêng của phòng ban này",
+        "without": "{count} công việc chưa gắn phòng ban (không có trong bảng).",
+        "showAll": "Xem tất cả {count} phòng ban",
+        "collapse": "Thu gọn"
+      },
+      "attention": {
+        "overdueTitle": "Trễ hạn lâu nhất",
+        "overdueSubtitle": "Việc quá hạn mà chưa nộp kết quả, trễ lâu nhất lên đầu.",
+        "dueSoonTitle": "Sắp đến hạn ({days} ngày tới)",
+        "dueSoonSubtitle": "Việc chưa xong có hạn xử lý gần nhất.",
+        "overdueEmpty": "Không có công việc trễ hạn.",
+        "dueSoonEmpty": "Không có công việc nào sắp đến hạn.",
+        "lateDays": "Trễ {count} ngày",
+        "dueToday": "Hạn hôm nay",
+        "daysLeft": "Còn {count} ngày",
+        "due": "Hạn {date}",
+        "host": "Chủ trì: {names}"
+      }
     }
   }
 }
