@@ -807,14 +807,14 @@ HEADER_COMMENTS = {
         "• Thiếu hoặc sai sẽ bị chặn toàn bộ file."
     ),
     "don_vi_nhan": (
-        "• BẮT BUỘC (Hạn chế): Tên Đơn vị/Phòng ban nhận hoặc chủ trì xử lý.\n"
+        "• BẮT BUỘC NGUỒN PHÂN PHỐI (Hạn chế): Nhập ít nhất Đơn vị nhận / chủ trì HOẶC Nhóm quyền (hoặc nhập cả 2).\n"
         "• Đơn vị phải có sẵn trong cơ cấu tổ chức; nhiều đơn vị ngăn cách bằng dấu phẩy (,) hoặc chấm phẩy (;).\n"
-        "• Thiếu hoặc sai sẽ bị chặn toàn bộ file."
+        "• Nếu để trống cả Đơn vị nhận lẫn Nhóm quyền sẽ bị chặn toàn bộ file."
     ),
     "nguoi_nhan": (
-        "• BẮT BUỘC (Hạn chế): Cán bộ nhận / xử lý (nhập Username hoặc Họ tên).\n"
-        "• Cán bộ phải thuộc biên chế hoặc kiêm nhiệm của ít nhất 1 Đơn vị nhận đã chỉ định; nhiều cán bộ ngăn cách bằng dấu , hoặc ;.\n"
-        "• Thiếu hoặc không thuộc đơn vị sẽ bị chặn toàn bộ file."
+        "• BẮT BUỘC (Hạn chế): Cán bộ nhận / xử lý (nhập Username hoặc Họ tên). Chỉ các cán bộ liệt kê ở đây (+ người tạo) mới có quyền xem.\n"
+        "• Mỗi cán bộ phải thuộc ít nhất 1 nguồn đã nhập (Đơn vị nhận hoặc Nhóm quyền); nhiều cán bộ ngăn cách bằng dấu , hoặc ;.\n"
+        "• Thiếu hoặc không thuộc nguồn đã chọn sẽ bị chặn toàn bộ file."
     ),
     "nguoi_ky": (
         "• BẮT BUỘC: Họ và tên người ký văn bản.\n"
@@ -852,8 +852,8 @@ HEADER_COMMENTS = {
         "• Chỉ chấp nhận: 'Quan trọng' hoặc 'Không quan trọng'."
     ),
     "nhom_quyen": (
-        "• TÙY CHỌN BỔ SUNG (Chỉ Văn bản Hạn chế): Tên hoặc mã Nhóm quyền được xem thêm ngoài Đơn vị nhận/Cán bộ xử lý (VD: Ban Giám đốc; Kiểm toán).\n"
-        "• Có thể để trống.\n"
+        "• NGUỒN PHÂN PHỐI TÙY CHỌN / BẮT BUỘC KHI TRỐNG ĐƠN VỊ (Chỉ VB Hạn chế Đến/Đi): Tên hoặc mã Nhóm quyền dùng để chọn/đối chiếu cán bộ xử lý (VD: Ban Giám đốc; Kiểm toán).\n"
+        "• Có thể để trống nếu đã nhập Đơn vị nhận; nếu trống cả Đơn vị nhận lẫn Nhóm quyền sẽ bị chặn. KHÔNG tự động mở quyền xem cho các thành viên khác trong nhóm không có tên ở cột Cán bộ nhận / xử lý.\n"
         "• Nếu có nhập: mọi nhóm quyền phải tồn tại sẵn trong danh mục Phân quyền hệ thống (sai hoặc chưa có sẽ bị chặn toàn bộ file)."
     ),
 }
@@ -1068,6 +1068,39 @@ def _parse_excel_quan_trong(raw_val) -> tuple[bool, bool]:
     if norm in ("không quan trọng", "khong quan trong"):
         return False, True
     return False, False
+
+
+def _employee_belongs_to_units(emp, dv_ids: list) -> bool:
+    """Kiểm tra cán bộ có thuộc biên chế chính hoặc kiêm nhiệm của một trong các đơn vị chỉ định không."""
+    if not dv_ids:
+        return False
+    return (emp.don_vi_id in dv_ids) or emp.assignments.filter(don_vi_id__in=dv_ids).exists()
+
+
+def _employee_belongs_to_groups(emp, group_ids: list) -> bool:
+    """Kiểm tra cán bộ có là thành viên của một trong các Nhóm phân quyền chỉ định không."""
+    if not group_ids:
+        return False
+    return emp.groups.filter(id__in=group_ids).exists()
+
+
+def _find_employee_for_import(token: str, Employee, dv_ids: list | None = None, group_ids: list | None = None):
+    """
+    Tìm cán bộ từ username hoặc họ tên; nếu trùng họ tên thì ưu tiên người thuộc nguồn đơn vị/nhóm quyền đang chọn.
+    """
+    if not Employee or not token:
+        return None
+    by_username = Employee.objects.filter(username__iexact=token).first()
+    if by_username:
+        return by_username
+    candidates = list(Employee.objects.filter(ho_ten__iexact=token))
+    if not candidates:
+        return None
+    if len(candidates) > 1 and (dv_ids or group_ids):
+        for cand in candidates:
+            if _employee_belongs_to_units(cand, dv_ids or []) or _employee_belongs_to_groups(cand, group_ids or []):
+                return cand
+    return candidates[0]
 
 
 def _resolve_nhom_quyen_list(raw_val) -> tuple[list, list]:
@@ -1465,7 +1498,7 @@ def import_from_excel(file_obj, loai: str, user, pham_vi: str = None, attachment
     date_label = "Ngày ban hành" if norm_loai == LoaiVanBan.DI else "Ngày đến"
     is_restricted_target = (target_pv == PhamVi.HAN_CHE or norm_loai == LoaiVanBan.MAT)
 
-    # Văn bản Hạn chế/Mật: bắt buộc 14 trường (gồm cả Đơn vị nhận & Cán bộ xử lý).
+    # Văn bản Hạn chế: bắt buộc Cán bộ nhận / xử lý và phải có ít nhất cột Đơn vị nhận hoặc Nhóm quyền trong header.
     # Văn bản Nội bộ: cho phép chọn hoặc để trống Đơn vị nhận & Cán bộ xử lý; cột Năm luôn tùy chọn.
     MANDATORY_FIELD_SPECS = [
         ("so_hieu", "Số, ký hiệu văn bản"),
@@ -1477,10 +1510,7 @@ def import_from_excel(file_obj, loai: str, user, pham_vi: str = None, attachment
         ("ten_loai_van_ban", "Loại văn bản"),
         ("noi_ban_hanh", "Nơi ban hành"),
         *(
-            [
-                ("don_vi_nhan", "Đơn vị nhận / chủ trì"),
-                ("nguoi_nhan", "Cán bộ nhận / xử lý"),
-            ]
+            [("nguoi_nhan", "Cán bộ nhận / xử lý")]
             if is_restricted_target
             else []
         ),
@@ -1499,6 +1529,9 @@ def import_from_excel(file_obj, loai: str, user, pham_vi: str = None, attachment
                 missing_header_cols.append(f_label)
         elif f_code not in mapped_fields:
             missing_header_cols.append(f_label)
+
+    if is_restricted_target and not ("don_vi_nhan" in mapped_fields or "nhom_quyen" in mapped_fields):
+        missing_header_cols.append("Đơn vị nhận / chủ trì hoặc Nhóm quyền")
 
     if missing_header_cols:
         return {
@@ -1585,42 +1618,123 @@ def import_from_excel(file_obj, loai: str, user, pham_vi: str = None, attachment
                 "message": f"Dòng {r_idx}: Loại văn bản '{r_loaivb}' không tồn tại trong Danh mục hồ sơ '{hs_obj.ten_ho_so}' ({hs_obj.so_ky_hieu}). Vui lòng chọn loại văn bản trực thuộc đúng hồ sơ."
             })
 
-        # 4.3. Cặp 2: Phân cấp Tiếp nhận & Phân phối (Đơn vị nhận -> Cán bộ xử lý)
+        # 4.3. Cặp 2: Phân cấp Tiếp nhận & Phân phối (Đơn vị nhận / Nhóm quyền -> Cán bộ xử lý)
         r_donvi = row_dict.get("don_vi_nhan", "")
         r_nguoinhan = row_dict.get("nguoi_nhan", "")
-        if not r_donvi and r_nguoinhan:
-            pre_validation_errors.append({
-                "row": r_idx,
-                "message": (
-                    f"Dòng {r_idx}: Đã nhập Cán bộ nhận / xử lý ('{r_nguoinhan}') nhưng để trống Đơn vị nhận. "
-                    "Vui lòng nhập Đơn vị nhận tương ứng hoặc để trống cả hai (đối với văn bản Nội bộ)."
-                ),
-            })
-        elif r_donvi:
-            found_dvs, missing_dvs = _resolve_don_vi_list(r_donvi, DonVi)
-            if not DonVi or missing_dvs:
+        r_nq = row_dict.get("nhom_quyen", "")
+
+        if not is_restricted_target:
+            # Văn bản Nội bộ: cấm cột Nhóm quyền; nhập Cán bộ xử lý phải có Đơn vị nhận tương ứng
+            if r_nq:
+                pre_validation_errors.append({
+                    "row": r_idx,
+                    "message": (
+                        f"Dòng {r_idx}: Cột 'Nhóm quyền' ('{r_nq}') chỉ áp dụng cho Văn bản Hạn chế, "
+                        "không áp dụng cho Văn bản Nội bộ."
+                    ),
+                })
+
+            if not r_donvi and r_nguoinhan:
+                pre_validation_errors.append({
+                    "row": r_idx,
+                    "message": (
+                        f"Dòng {r_idx}: Đã nhập Cán bộ nhận / xử lý ('{r_nguoinhan}') nhưng để trống Đơn vị nhận. "
+                        "Vui lòng nhập Đơn vị nhận tương ứng hoặc để trống cả hai (đối với văn bản Nội bộ)."
+                    ),
+                })
+            elif r_donvi:
+                found_dvs, missing_dvs = _resolve_don_vi_list(r_donvi, DonVi)
+                if not DonVi or missing_dvs:
+                    for missing_dv in (missing_dvs or [r_donvi]):
+                        pre_validation_errors.append({
+                            "row": r_idx,
+                            "message": f"Dòng {r_idx}: Đơn vị nhận '{missing_dv}' không tồn tại trong cơ cấu tổ chức hệ thống. Vui lòng kiểm tra lại hoặc liên hệ Quản trị viên."
+                        })
+                elif Employee and r_nguoinhan:
+                    dv_ids = [dv.id for dv in found_dvs]
+                    dv_names = ", ".join(dv.ten for dv in found_dvs)
+                    raw_cbs = [u.strip() for u in re.split(r"[,;\n]+", str(r_nguoinhan)) if u.strip()]
+                    for cb in raw_cbs:
+                        emp = _find_employee_for_import(cb, Employee, dv_ids=dv_ids)
+                        if not emp:
+                            pre_validation_errors.append({
+                                "row": r_idx,
+                                "message": f"Dòng {r_idx}: Cán bộ xử lý '{cb}' không tồn tại trong hệ thống."
+                            })
+                        elif not _employee_belongs_to_units(emp, dv_ids):
+                            pre_validation_errors.append({
+                                "row": r_idx,
+                                "message": f"Dòng {r_idx}: Cán bộ '{cb}' không thuộc biên chế hoặc kiêm nhiệm của đơn vị '{dv_names}'."
+                            })
+        else:
+            # Văn bản Hạn chế (Đến/Đi): bắt buộc có ít nhất Đơn vị nhận hoặc Nhóm quyền làm nguồn đối chiếu Cán bộ xử lý
+            if not r_donvi and not r_nq:
+                pre_validation_errors.append({
+                    "row": r_idx,
+                    "message": (
+                        f"Dòng {r_idx}: Văn bản Hạn chế bắt buộc phải nhập ít nhất 'Đơn vị nhận / chủ trì' "
+                        "hoặc 'Nhóm quyền' làm nguồn chỉ định cán bộ xử lý."
+                    ),
+                })
+
+            found_dvs, missing_dvs = _resolve_don_vi_list(r_donvi, DonVi) if r_donvi else ([], [])
+            if r_donvi and (not DonVi or missing_dvs):
                 for missing_dv in (missing_dvs or [r_donvi]):
                     pre_validation_errors.append({
                         "row": r_idx,
                         "message": f"Dòng {r_idx}: Đơn vị nhận '{missing_dv}' không tồn tại trong cơ cấu tổ chức hệ thống. Vui lòng kiểm tra lại hoặc liên hệ Quản trị viên."
                     })
-            elif Employee and r_nguoinhan:
+
+            found_groups, missing_groups = _resolve_nhom_quyen_list(r_nq) if r_nq else ([], [])
+            for mg in missing_groups:
+                pre_validation_errors.append({
+                    "row": r_idx,
+                    "message": (
+                        f"Dòng {r_idx}: Nhóm quyền '{mg}' không tồn tại trong danh sách phân quyền hệ thống. "
+                        "Vui lòng kiểm tra lại hoặc liên hệ Quản trị viên bổ sung nhóm quyền trước khi import."
+                    ),
+                })
+
+            sources_valid = (
+                (found_dvs or found_groups)
+                and not (r_donvi and (not DonVi or missing_dvs))
+                and not missing_groups
+            )
+            if Employee and r_nguoinhan and sources_valid:
                 dv_ids = [dv.id for dv in found_dvs]
+                group_ids = [grp.id for grp in found_groups]
                 dv_names = ", ".join(dv.ten for dv in found_dvs)
+                group_names = ", ".join(grp.name for grp in found_groups)
                 raw_cbs = [u.strip() for u in re.split(r"[,;\n]+", str(r_nguoinhan)) if u.strip()]
                 for cb in raw_cbs:
-                    emp = Employee.objects.filter(username__iexact=cb).first() or Employee.objects.filter(ho_ten__iexact=cb).first()
+                    emp = _find_employee_for_import(cb, Employee, dv_ids=dv_ids, group_ids=group_ids)
                     if not emp:
                         pre_validation_errors.append({
                             "row": r_idx,
                             "message": f"Dòng {r_idx}: Cán bộ xử lý '{cb}' không tồn tại trong hệ thống."
                         })
                     else:
-                        belongs = (emp.don_vi_id in dv_ids) or emp.assignments.filter(don_vi_id__in=dv_ids).exists()
-                        if not belongs:
+                        in_unit = _employee_belongs_to_units(emp, dv_ids)
+                        in_group = _employee_belongs_to_groups(emp, group_ids)
+                        if dv_ids and group_ids:
+                            if not (in_unit or in_group):
+                                pre_validation_errors.append({
+                                    "row": r_idx,
+                                    "message": (
+                                        f"Dòng {r_idx}: Cán bộ '{cb}' không thuộc biên chế/kiêm nhiệm của đơn vị '{dv_names}' "
+                                        f"hoặc nhóm quyền '{group_names}'."
+                                    ),
+                                })
+                        elif dv_ids:
+                            if not in_unit:
+                                pre_validation_errors.append({
+                                    "row": r_idx,
+                                    "message": f"Dòng {r_idx}: Cán bộ '{cb}' không thuộc biên chế hoặc kiêm nhiệm của đơn vị '{dv_names}'."
+                                })
+                        elif not in_group:
                             pre_validation_errors.append({
                                 "row": r_idx,
-                                "message": f"Dòng {r_idx}: Cán bộ '{cb}' không thuộc biên chế hoặc kiêm nhiệm của đơn vị '{dv_names}'."
+                                "message": f"Dòng {r_idx}: Cán bộ '{cb}' không thuộc nhóm quyền '{group_names}' đã chỉ định."
                             })
 
         # 4.4. Kiểm tra Văn bản thay thế (link_thay_the) nếu có nhập
@@ -1673,27 +1787,7 @@ def import_from_excel(file_obj, loai: str, user, pham_vi: str = None, attachment
                     ),
                 })
 
-        # 4.7. Kiểm tra cột Nhóm quyền (chỉ áp dụng tùy chọn cho Văn bản Hạn chế; phải tồn tại trong auth_group)
-        r_nq = row_dict.get("nhom_quyen", "")
-        if r_nq:
-            if not is_restricted_target:
-                pre_validation_errors.append({
-                    "row": r_idx,
-                    "message": (
-                        f"Dòng {r_idx}: Cột 'Nhóm quyền' ('{r_nq}') chỉ áp dụng cho Văn bản Hạn chế, "
-                        "không áp dụng cho Văn bản Nội bộ."
-                    ),
-                })
-            else:
-                _, missing_groups = _resolve_nhom_quyen_list(r_nq)
-                for mg in missing_groups:
-                    pre_validation_errors.append({
-                        "row": r_idx,
-                        "message": (
-                            f"Dòng {r_idx}: Nhóm quyền '{mg}' không tồn tại trong danh sách phân quyền hệ thống. "
-                            "Vui lòng kiểm tra lại hoặc liên hệ Quản trị viên bổ sung nhóm quyền trước khi import."
-                        ),
-                    })
+        # 4.7. Kiểm tra cột Nhóm quyền đã được gộp đồng bộ vào bước 4.3 ở trên.
 
     if pre_validation_errors:
         wb.close()
@@ -1803,26 +1897,24 @@ def import_from_excel(file_obj, loai: str, user, pham_vi: str = None, attachment
             # 1. Liên kết cán bộ nhận (nguoi_nhan) từ username/họ tên trong file Excel
             raw_nguoi_nhan = doc_data.get("nguoi_nhan")
             if raw_nguoi_nhan and hasattr(created_doc, "nguoi_nhan") and Employee:
+                save_dvs, _ = _resolve_don_vi_list(doc_data.get("don_vi_nhan"), DonVi) if (doc_data.get("don_vi_nhan") and DonVi) else ([], [])
+                save_groups, _ = _resolve_nhom_quyen_list(doc_data.get("nhom_quyen")) if doc_data.get("nhom_quyen") else ([], [])
+                save_dv_ids = [dv.id for dv in save_dvs]
+                save_group_ids = [grp.id for grp in save_groups]
                 raw_cbs = [u.strip() for u in re.split(r"[,;\n]+", str(raw_nguoi_nhan)) if u.strip()]
                 for cb in raw_cbs:
-                    emp = Employee.objects.filter(username__iexact=cb).first() or Employee.objects.filter(ho_ten__iexact=cb).first()
+                    emp = _find_employee_for_import(cb, Employee, dv_ids=save_dv_ids, group_ids=save_group_ids)
                     if emp:
                         created_doc.nguoi_nhan.add(emp)
 
             # 2. Với văn bản Hạn chế hoặc Văn bản Mật: luôn đảm bảo người tạo/import được thêm vào nguoi_nhan
+            #    và KHÔNG tự động gắn M2M nhom_quyen để chỉ cán bộ được chỉ định mới có quyền xem.
             is_restricted = (
                 getattr(created_doc, "pham_vi", None) == PhamVi.HAN_CHE
                 or loai_str in ("MAT", "VANBANMAT")
             )
             if is_restricted and user and user.is_authenticated and hasattr(created_doc, "nguoi_nhan"):
                 created_doc.nguoi_nhan.add(user)
-
-            # 2b. Liên kết Nhóm quyền bổ sung (nhom_quyen) đối với Văn bản Hạn chế
-            raw_nhom_quyen = doc_data.get("nhom_quyen")
-            if is_restricted and raw_nhom_quyen and hasattr(created_doc, "nhom_quyen"):
-                found_groups, _ = _resolve_nhom_quyen_list(raw_nhom_quyen)
-                if found_groups:
-                    created_doc.nhom_quyen.add(*found_groups)
 
             # 3. Liên kết Đơn vị nhận (don_vi_nhan) nếu có (hỗ trợ nhiều đơn vị phân tách ',', ';' hoặc xuống dòng)
             raw_don_vi = doc_data.get("don_vi_nhan")

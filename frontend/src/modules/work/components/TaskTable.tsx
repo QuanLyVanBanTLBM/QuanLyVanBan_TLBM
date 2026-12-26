@@ -118,10 +118,18 @@ function TaskGridTable({
         <tbody style={{ opacity: busy ? 0.55 : 1, transition: 'opacity var(--transition-fast)' }}>
           {tasks.map((task, index) => {
             const hidden = !task.isPublic;
+            const important = Boolean(task.isImportant);
             return (
               <tr
                 key={task.id}
-                style={{ background: hidden ? 'var(--color-purple-subtle)' : 'var(--bg-surface)' }}
+                data-important={important ? 'true' : 'false'}
+                style={{
+                  background: important
+                    ? 'var(--color-danger-subtle)'
+                    : hidden
+                      ? 'var(--color-purple-subtle)'
+                      : 'var(--bg-surface)',
+                }}
               >
                 <td style={{ ...cellStyle, textAlign: 'center', color: 'var(--text-secondary)' }}>
                   {startIndex + index}
@@ -148,25 +156,47 @@ function TaskGridTable({
                   >
                     {task.title}
                   </button>
-                  {hidden && (
-                    <span
-                      title={t('work.common.hiddenTooltip')}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        marginTop: '6px',
-                        padding: '1px 8px',
-                        borderRadius: 'var(--radius-full)',
-                        border: '1px solid var(--color-purple-border)',
-                        color: 'var(--color-purple)',
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                      }}
-                    >
-                      <i className="fa-solid fa-eye-slash" />
-                      {t('work.common.hidden')}
-                    </span>
+                  {(important || hidden) && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '6px' }}>
+                      {important && (
+                        <span
+                          title={t('work.common.importantTooltip')}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '1px 8px',
+                            borderRadius: 'var(--radius-full)',
+                            border: '1px solid var(--color-danger-border)',
+                            color: 'var(--color-danger)',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                          }}
+                        >
+                          <i className="fa-solid fa-star" />
+                          {t('work.common.important')}
+                        </span>
+                      )}
+                      {hidden && (
+                        <span
+                          title={t('work.common.hiddenTooltip')}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '1px 8px',
+                            borderRadius: 'var(--radius-full)',
+                            border: '1px solid var(--color-purple-border)',
+                            color: 'var(--color-purple)',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                          }}
+                        >
+                          <i className="fa-solid fa-eye-slash" />
+                          {t('work.common.hidden')}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </td>
 
@@ -243,12 +273,18 @@ function TaskCardList({
     >
       {tasks.map((task, index) => {
         const hidden = !task.isPublic;
+        const important = Boolean(task.isImportant);
         return (
           <li
             key={task.id}
+            data-important={important ? 'true' : 'false'}
             style={{
-              background: hidden ? 'var(--color-purple-subtle)' : 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
+              background: important
+                ? 'var(--color-danger-subtle)'
+                : hidden
+                  ? 'var(--color-purple-subtle)'
+                  : 'var(--bg-surface)',
+              border: `1px solid ${important ? 'var(--color-danger-border)' : 'var(--border-subtle)'}`,
               borderRadius: 'var(--radius-md)',
               padding: '12px 14px',
               display: 'flex',
@@ -294,25 +330,47 @@ function TaskCardList({
               {task.title}
             </button>
 
-            {hidden && (
-              <span
-                title={t('work.common.hiddenTooltip')}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  padding: '1px 8px',
-                  borderRadius: 'var(--radius-full)',
-                  border: '1px solid var(--color-purple-border)',
-                  color: 'var(--color-purple)',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  alignSelf: 'flex-start',
-                }}
-              >
-                <i className="fa-solid fa-eye-slash" />
-                {t('work.common.hidden')}
-              </span>
+            {(important || hidden) && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {important && (
+                  <span
+                    title={t('work.common.importantTooltip')}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '1px 8px',
+                      borderRadius: 'var(--radius-full)',
+                      border: '1px solid var(--color-danger-border)',
+                      color: 'var(--color-danger)',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <i className="fa-solid fa-star" />
+                    {t('work.common.important')}
+                  </span>
+                )}
+                {hidden && (
+                  <span
+                    title={t('work.common.hiddenTooltip')}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '1px 8px',
+                      borderRadius: 'var(--radius-full)',
+                      border: '1px solid var(--color-purple-border)',
+                      color: 'var(--color-purple)',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <i className="fa-solid fa-eye-slash" />
+                    {t('work.common.hidden')}
+                  </span>
+                )}
+              </div>
             )}
 
             <div

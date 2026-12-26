@@ -266,14 +266,16 @@ class TaskQuerySet(models.QuerySet):
 
     def visible_to(self, user):
         """
-        Quyền xem 3 lớp:
+        Quyền xem 4 lớp:
         1. Người liên quan: người tạo, hoặc có tên trong task_participant.
         2. Quyền `view_all_congviec`: xem toàn bộ công việc.
-        3. Quyền `view_dept_congviec`: xem công việc gắn với đơn vị của chính mình.
+        3. Quyền `view_dept_congviec`: xem công việc công khai gắn với đơn vị của chính mình.
+        4. Nhóm phân quyền được xem (`task_congviec_nhomquyen`): thành viên thuộc nhóm thấy
+           công việc công khai (hien_thi = true).
 
         Công việc đang ẩn (hien_thi = false) chỉ người liên quan (người tạo và người được giao),
         quản trị viên và người có quyền xem toàn hệ thống mới thấy; quyền xem theo phòng ban
-        không thấy việc ẩn.
+        và nhóm phân quyền được xem không thấy việc ẩn.
         """
         if user is None or not user.is_authenticated:
             return self.none()
@@ -284,16 +286,29 @@ class TaskQuerySet(models.QuerySet):
             TaskParticipant.objects.filter(task=OuterRef("pk"), user=user)
         )
         condition = Q(created_by=user) | Q(is_participant=True)
+        aliases = {"is_participant": is_participant}
 
         don_vi_id = user_don_vi_id(user)
         if don_vi_id and user_has_task_permission(user, PERM_VIEW_DEPT_TASK):
             in_my_don_vi = Exists(
                 TaskDonVi.objects.filter(task=OuterRef("pk"), don_vi_id=don_vi_id)
             )
+            aliases["in_my_don_vi"] = in_my_don_vi
             condition |= Q(is_public=True) & Q(in_my_don_vi=True)
-            return self.alias(is_participant=is_participant, in_my_don_vi=in_my_don_vi).filter(condition)
 
-        return self.alias(is_participant=is_participant).filter(condition)
+        user_group_ids = (
+            list(user.groups.values_list("id", flat=True))
+            if hasattr(user, "groups")
+            else []
+        )
+        if user_group_ids:
+            in_my_nhom_quyen = Exists(
+                TaskNhomQuyen.objects.filter(task=OuterRef("pk"), group_id__in=user_group_ids)
+            )
+            aliases["in_my_nhom_quyen"] = in_my_nhom_quyen
+            condition |= Q(is_public=True) & Q(in_my_nhom_quyen=True)
+
+        return self.alias(**aliases).filter(condition)
 
 
 # ==========================================================================
@@ -318,6 +333,12 @@ class Task(models.Model):
         db_column="nguoi_tao_id",
     )
     is_public = models.BooleanField("Trạng thái hiển thị", default=True, db_column="hien_thi")
+    is_important = models.BooleanField(
+        "Công việc quan trọng",
+        default=False,
+        db_default=False,
+        db_column="quan_trong",
+    )
 
     # Văn bản liên quan (công việc phát sinh từ Văn bản đến / đi của nhóm 2).
     # TODO: doi document_id thanh FK that khi nhom 2 chot ten model van ban.
@@ -763,6 +784,52 @@ class TaskDonVi(models.Model):
 
     def __str__(self):
         return f"Công việc #{self.task_id} - đơn vị #{self.don_vi_id}"
+
+
+class TaskNhomQuyen(models.Model):
+    """
+    Bảng `task_congviec_nhomquyen`: một công việc gắn được nhiều nhóm phân quyền (`auth_group`).
+    Thành viên thuộc nhóm được xem công việc công khai (hien_thi = true) ở chế độ chỉ đọc.
+    """
+
+    task = models.ForeignKey(
+        Task,
+        verbose_name="Công việc",
+        on_delete=models.CASCADE,
+        related_name="nhom_quyen_links",
+        db_column="cong_viec",
+        db_index=False,
+    )
+    group = models.ForeignKey(
+        "auth.Group",
+        verbose_name="Nhóm quyền",
+        on_delete=models.CASCADE,
+        related_name="work_task_links",
+        db_column="group_id",
+        db_index=False,
+    )
+    created_at = models.DateTimeField("Gắn lúc", auto_now_add=True)
+
+    class Meta:
+        db_table = "task_congviec_nhomquyen"
+        verbose_name = "Nhóm quyền của công việc"
+        verbose_name_plural = "Nhóm quyền của công việc"
+        indexes = [
+            models.Index(fields=["task"], name="idx_task_nhomquyen_congviec"),
+            models.Index(fields=["group"], name="idx_task_nhomquyen_group"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["task", "group"],
+                name="uq_task_congviec_nhomquyen",
+                violation_error_message=(
+                    "Nhóm quyền này đã được gắn cho công việc. Hãy bỏ bớt nhóm quyền trùng."
+                ),
+            ),
+        ]
+
+    def __str__(self):
+        return f"Công việc #{self.task_id} - nhóm quyền #{self.group_id}"
 
 
 class TaskAttachment(models.Model):

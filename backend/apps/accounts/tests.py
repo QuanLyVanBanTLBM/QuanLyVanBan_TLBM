@@ -224,6 +224,53 @@ class AccountsAuthenticationTests(APITestCase):
         self.assertIn("chuc_vu_ten", first_item)
         self.assertIn("don_vi_id", first_item)
         self.assertIn("chuc_vu_id", first_item)
+        self.assertIn("group_ids", first_item)
+        self.assertIn("group_names", first_item)
+
+    def test_staffs_view_filter_by_group_and_combine_union(self):
+        """Lọc cán bộ theo ?group_ids= và ?combine=union giữa phòng ban + nhóm quyền."""
+        from django.contrib.auth.models import Group
+
+        UserModel = get_user_model()
+        latest_stt = DonVi.objects.order_by("-stt_uu_tien").values_list("stt_uu_tien", flat=True).first() or 0
+        other_dv = DonVi.objects.create(
+            khoi=self.don_vi.khoi,
+            stt_uu_tien=latest_stt + 1,
+            ten="Phòng Tổng Hợp",
+        )
+        group_bgd = Group.objects.create(name="Ban Giám Đốc Test")
+        group_user = UserModel.objects.create_user(
+            username="bgd_staff_test",
+            password="Password@123",
+            ho_ten="Cán bộ Nhóm BGĐ",
+            don_vi=other_dv,
+            chuc_vu=self.chuc_vu,
+            is_active=True,
+        )
+        group_user.groups.add(group_bgd)
+
+        refresh = RefreshToken.for_user(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh.access_token}")
+
+        # 1. Invalid group_id -> 400
+        bad_res = self.client.get("/api/accounts/staffs/?group_id=abc")
+        self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 2. Lọc theo group_ids
+        grp_res = self.client.get(f"/api/accounts/staffs/?group_ids={group_bgd.id}")
+        self.assertEqual(grp_res.status_code, status.HTTP_200_OK)
+        grp_usernames = [u["username"] for u in grp_res.json()]
+        self.assertEqual(grp_usernames, ["bgd_staff_test"])
+
+        # 3. Kết hợp union: Ban Pháp Chế + Ban Giám Đốc Test
+        union_res = self.client.get(
+            f"/api/accounts/staffs/?departments=Ban Pháp Chế&group_ids={group_bgd.id}&combine=union"
+        )
+        self.assertEqual(union_res.status_code, status.HTTP_200_OK)
+        union_usernames = [u["username"] for u in union_res.json()]
+        self.assertIn("canbo_test", union_usernames)
+        self.assertIn("bgd_staff_test", union_usernames)
+        self.assertEqual(len(union_usernames), len(set(union_usernames)))
 
 
 

@@ -805,14 +805,19 @@ class ExcelAutoHierarchyAndValidationTests(TestCase):
         self.assertEqual(exported_map["QT-FALSE/2026"], "Không quan trọng")
 
     def test_12_excel_nhom_quyen_han_che_fail_fast_and_dynamic_sync(self):
-        """Cột 'Nhóm quyền' cho VB Hạn chế: trống OK, sai tên -> Fail-Fast, tạo mới trong auth_group -> import thành công; VB Nội bộ cấm nhập."""
+        """
+        VB Hạn chế (Đến & Đi): hỗ trợ chọn nguồn Đơn vị nhận / Nhóm quyền / Kết hợp cả 2;
+        khóa cứng chỉ cán bộ được ghi ở cột Cán bộ nhận / xử lý (+ người tạo) mới có quyền xem.
+        """
+        from django.contrib.auth.models import Group
         from authorization.models import GroupInfo
+        from documents.selectors import la_nguoi_xem_duoc, van_ban_xem_duoc
 
-        # 1. Để trống cột Nhóm quyền cho VB hạn chế (đủ đơn vị nhận + cán bộ) -> thành công
+        # 1. Để trống cột Nhóm quyền cho VB hạn chế (chỉ nhập Đơn vị nhận + Cán bộ) -> thành công
         wb_empty = openpyxl.load_workbook(generate_excel_template("DEN", "HAN_CHE"))
         wb_empty.active.append([
             2026, "HC-NQ-EMPTY/2026", "Hạn chế", "15/10/2026 09:00:00", "15/10/2026",
-            "VB hạn chế không gán nhóm quyền", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
+            "VB hạn chế chỉ định theo đơn vị", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
             "Ban công nghệ thông tin", "chuyenvien_cntt", "Nguyễn Văn A", "Giám đốc",
             "Còn hiệu lực", "", "hc1.pdf", "", "", "Quan trọng", "",
         ])
@@ -821,13 +826,15 @@ class ExcelAutoHierarchyAndValidationTests(TestCase):
         doc_empty = VanBanDen.objects.get(so_hieu="HC-NQ-EMPTY/2026")
         self.assertTrue(doc_empty.quan_trong)
         self.assertEqual(doc_empty.nhom_quyen.count(), 0)
+        self.assertTrue(la_nguoi_xem_duoc(self.cb_cntt, doc_empty))
+        self.assertFalse(la_nguoi_xem_duoc(self.cb_hcth, doc_empty))
 
         # 2. Nhập tên nhóm quyền chưa tồn tại -> Fail-Fast chặn toàn bộ file
         wb_missing = openpyxl.load_workbook(generate_excel_template("DI", "HAN_CHE"))
         wb_missing.active.append([
             2026, "HC-NQ-MISS/2026", "Hạn chế", "15/10/2026", "15/10/2026",
             "VB hạn chế gán nhóm chưa tồn tại", "HS-HCQT", "Công văn", "Ban công nghệ thông tin",
-            "Ban công nghệ thông tin", "chuyenvien_cntt", "Nguyễn Văn A", "Giám đốc",
+            "", "chuyenvien_cntt", "Nguyễn Văn A", "Giám đốc",
             "Còn hiệu lực", "", "hc2.pdf", "", "", "", "Nhóm Kiểm Toán Đặc Biệt",
         ])
         res_missing = import_from_excel(self._to_stream(wb_missing), "DI", self.admin, pham_vi="HAN_CHE")
@@ -838,34 +845,93 @@ class ExcelAutoHierarchyAndValidationTests(TestCase):
         )
         self.assertFalse(VanBanDi.objects.filter(so_hieu="HC-NQ-MISS/2026").exists())
 
-        # 3. Admin bổ sung nhóm quyền mới -> import lại khớp và liên kết tự động (cả theo tên lẫn ma_nhom_quyen)
-        grp_kt = GroupInfo.objects.create(name="Nhóm Kiểm Toán Đặc Biệt", ma_nhom_quyen="KT_DAC_BIET")
-        grp_bgd = GroupInfo.objects.create(name="Nhóm Lãnh Đạo Dự Án", ma_nhom_quyen="LD_DU_AN")
+        # 3. Admin bổ sung nhóm quyền mới -> import VB Đi Hạn chế CHỈ theo Nhóm quyền (trống Đơn vị nhận)
+        grp_kt_info = GroupInfo.objects.create(name="Nhóm Kiểm Toán Đặc Biệt", ma_nhom_quyen="KT_DAC_BIET")
+        grp_ld_info = GroupInfo.objects.create(name="Nhóm Lãnh Đạo Dự Án", ma_nhom_quyen="LD_DU_AN")
+        grp_kt = Group.objects.get(pk=grp_kt_info.pk)
+        grp_ld = Group.objects.get(pk=grp_ld_info.pk)
 
-        wb_ok = openpyxl.load_workbook(generate_excel_template("DI", "HAN_CHE"))
-        wb_ok.active.append([
-            2026, "HC-NQ-OK/2026", "Hạn chế", "15/10/2026", "15/10/2026",
-            "VB hạn chế gán 2 nhóm quyền", "HS-HCQT", "Công văn", "Ban công nghệ thông tin",
-            "Ban công nghệ thông tin", "chuyenvien_cntt", "Nguyễn Văn A", "Giám đốc",
-            "Còn hiệu lực", "", "hc3.pdf", "", "", "Quan trọng", "Nhóm Kiểm Toán Đặc Biệt; LD_DU_AN",
+        member_not_picked = User.objects.create_user(
+            username="kt_khong_duoc_chon",
+            password="password123",
+            email="kt_nope@test.com",
+            ho_ten="Cán bộ Không Được Chọn",
+            don_vi=self.dv_hcth,
+        )
+        self.cb_cntt.groups.add(grp_kt)
+        member_not_picked.groups.add(grp_kt, grp_ld)
+        self.cb_hcth.groups.add(grp_ld)
+
+        wb_group_only = openpyxl.load_workbook(generate_excel_template("DI", "HAN_CHE"))
+        wb_group_only.active.append([
+            2026, "HC-NQ-ONLY/2026", "Hạn chế", "15/10/2026", "15/10/2026",
+            "VB Đi hạn chế chọn theo nhóm quyền", "HS-HCQT", "Công văn", "Ban công nghệ thông tin",
+            "", "chuyenvien_cntt", "Nguyễn Văn A", "Giám đốc",
+            "Còn hiệu lực", "", "hc3.pdf", "", "", "Quan trọng", "Nhóm Kiểm Toán Đặc Biệt",
         ])
-        res_ok = import_from_excel(self._to_stream(wb_ok), "DI", self.admin, pham_vi="HAN_CHE")
-        self.assertEqual(res_ok["created"], 1, res_ok)
-        doc_ok = VanBanDi.objects.get(so_hieu="HC-NQ-OK/2026")
-        self.assertEqual(set(doc_ok.nhom_quyen.values_list("id", flat=True)), {grp_kt.id, grp_bgd.id})
+        res_group_only = import_from_excel(self._to_stream(wb_group_only), "DI", self.admin, pham_vi="HAN_CHE")
+        self.assertEqual(res_group_only["created"], 1, res_group_only)
+        doc_group_only = VanBanDi.objects.get(so_hieu="HC-NQ-ONLY/2026")
+        # Tuyệt đối không gắn M2M nhom_quyen để người cùng nhóm không được chọn không xem được
+        self.assertEqual(doc_group_only.nhom_quyen.count(), 0)
+        self.assertTrue(la_nguoi_xem_duoc(self.admin, doc_group_only))
+        self.assertTrue(la_nguoi_xem_duoc(self.cb_cntt, doc_group_only))
+        self.assertTrue(van_ban_xem_duoc(self.cb_cntt, "vanbandi").filter(pk=doc_group_only.pk).exists())
+        self.assertFalse(la_nguoi_xem_duoc(member_not_picked, doc_group_only))
+        self.assertFalse(van_ban_xem_duoc(member_not_picked, "vanbandi").filter(pk=doc_group_only.pk).exists())
 
-        # 4. Vẫn khóa cứng quy tắc bắt buộc Đơn vị nhận & Cán bộ xử lý kể cả khi đã nhập Nhóm quyền
-        wb_no_unit = openpyxl.load_workbook(generate_excel_template("DEN", "HAN_CHE"))
-        wb_no_unit.active.append([
-            2026, "HC-NQ-NOUNIT/2026", "Hạn chế", "15/10/2026 09:00:00", "15/10/2026",
-            "Thiếu đơn vị nhận nhưng có nhóm quyền", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
+        # 4. Kết hợp cả Đơn vị nhận + Nhóm quyền trên VB Đến Hạn chế (cán bộ thuộc 1 trong 2 nguồn đều hợp lệ)
+        wb_both = openpyxl.load_workbook(generate_excel_template("DEN", "HAN_CHE"))
+        wb_both.active.append([
+            2026, "HC-NQ-BOTH/2026", "Hạn chế", "15/10/2026 09:30:00", "15/10/2026",
+            "VB Đến hạn chế kết hợp đơn vị và nhóm quyền", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
+            "Ban công nghệ thông tin", "chuyenvien_cntt; vanthu_hcth", "Nguyễn Văn A", "Giám đốc",
+            "Còn hiệu lực", "", "hc_both.pdf", "", "", "Quan trọng", "LD_DU_AN",
+        ])
+        res_both = import_from_excel(self._to_stream(wb_both), "DEN", self.admin, pham_vi="HAN_CHE")
+        self.assertEqual(res_both["created"], 1, res_both)
+        doc_both = VanBanDen.objects.get(so_hieu="HC-NQ-BOTH/2026")
+        self.assertEqual(doc_both.nhom_quyen.count(), 0)
+        self.assertTrue(la_nguoi_xem_duoc(self.cb_cntt, doc_both))
+        self.assertTrue(la_nguoi_xem_duoc(self.cb_hcth, doc_both))
+        self.assertFalse(la_nguoi_xem_duoc(member_not_picked, doc_both))
+
+        # 5. Chặn Fail-Fast:
+        # 5a. Nhập Nhóm quyền hợp lệ nhưng cán bộ KHÔNG thuộc nhóm quyền (và để trống Đơn vị nhận) -> chặn
+        wb_wrong_member = openpyxl.load_workbook(generate_excel_template("DEN", "HAN_CHE"))
+        wb_wrong_member.active.append([
+            2026, "HC-NQ-WRONGCB/2026", "Hạn chế", "15/10/2026 09:00:00", "15/10/2026",
+            "Cán bộ không thuộc nhóm quyền", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
+            "", "vanthu_hcth", "Nguyễn Văn A", "Giám đốc",
+            "Còn hiệu lực", "", "hc4a.pdf", "", "", "", "Nhóm Kiểm Toán Đặc Biệt",
+        ])
+        res_wrong_member = import_from_excel(self._to_stream(wb_wrong_member), "DEN", self.admin, pham_vi="HAN_CHE")
+        self.assertEqual(res_wrong_member["created"], 0, res_wrong_member)
+        self.assertTrue(any("không thuộc nhóm quyền" in e["message"] for e in res_wrong_member["errors"]), res_wrong_member)
+
+        # 5b. Nhập Nhóm quyền hợp lệ nhưng để trống Cán bộ nhận / xử lý -> chặn
+        wb_no_cb = openpyxl.load_workbook(generate_excel_template("DEN", "HAN_CHE"))
+        wb_no_cb.active.append([
+            2026, "HC-NQ-NOCB/2026", "Hạn chế", "15/10/2026 09:00:00", "15/10/2026",
+            "Có nhóm quyền nhưng thiếu cán bộ xử lý", "HS-HCQT", "Công văn", "Bộ GD&ĐT",
             "", "", "Nguyễn Văn A", "Giám đốc",
-            "Còn hiệu lực", "", "hc4.pdf", "", "", "", "Nhóm Kiểm Toán Đặc Biệt",
+            "Còn hiệu lực", "", "hc4b.pdf", "", "", "", "Nhóm Kiểm Toán Đặc Biệt",
         ])
-        res_no_unit = import_from_excel(self._to_stream(wb_no_unit), "DEN", self.admin, pham_vi="HAN_CHE")
-        self.assertEqual(res_no_unit["created"], 0, res_no_unit)
+        res_no_cb = import_from_excel(self._to_stream(wb_no_cb), "DEN", self.admin, pham_vi="HAN_CHE")
+        self.assertEqual(res_no_cb["created"], 0, res_no_cb)
 
-        # 5. Văn bản Nội bộ KHÔNG được phép nhập giá trị vào cột Nhóm quyền
+        # 5c. Để trống cả Đơn vị nhận lẫn Nhóm quyền dù có Cán bộ nhận / xử lý -> chặn
+        wb_no_source = openpyxl.load_workbook(generate_excel_template("DI", "HAN_CHE"))
+        wb_no_source.active.append([
+            2026, "HC-NQ-NOSRC/2026", "Hạn chế", "15/10/2026", "15/10/2026",
+            "Có cán bộ nhưng thiếu cả đơn vị lẫn nhóm quyền", "HS-HCQT", "Công văn", "Ban công nghệ thông tin",
+            "", "chuyenvien_cntt", "Nguyễn Văn A", "Giám đốc",
+            "Còn hiệu lực", "", "hc4c.pdf", "", "", "", "",
+        ])
+        res_no_source = import_from_excel(self._to_stream(wb_no_source), "DI", self.admin, pham_vi="HAN_CHE")
+        self.assertEqual(res_no_source["created"], 0, res_no_source)
+
+        # 6. Văn bản Nội bộ KHÔNG được phép nhập giá trị vào cột Nhóm quyền
         wb_noibo = openpyxl.load_workbook(generate_excel_template("DEN", "NOI_BO"))
         ws_nb = wb_noibo.active
         ws_nb.cell(row=1, column=20, value="Nhóm quyền")
@@ -879,13 +945,9 @@ class ExcelAutoHierarchyAndValidationTests(TestCase):
         self.assertEqual(res_nb["created"], 0, res_nb)
         self.assertTrue(any("Nhóm quyền" in e["message"] for e in res_nb["errors"]), res_nb)
 
-        # 6. Export Excel cho HAN_CHE có cột Nhóm quyền chứa tên các nhóm đã gán
-        exported_hc = export_to_excel(VanBanDi.objects.filter(pk=doc_ok.pk), "DI", pham_vi="HAN_CHE")
+        # 7. Export Excel cho HAN_CHE vẫn giữ cột Nhóm quyền (trống khi không gắn M2M đại trà)
+        exported_hc = export_to_excel(VanBanDi.objects.filter(pk=doc_group_only.pk), "DI", pham_vi="HAN_CHE")
         ewb_hc = openpyxl.load_workbook(exported_hc)
         ews_hc = ewb_hc.active
         hc_headers = [c.value for c in ews_hc[1] if c.value]
         self.assertIn("Nhóm quyền", hc_headers)
-        nq_col = hc_headers.index("Nhóm quyền") + 1
-        exported_groups = ews_hc.cell(row=2, column=nq_col).value or ""
-        self.assertIn("Nhóm Kiểm Toán Đặc Biệt", exported_groups)
-        self.assertIn("Nhóm Lãnh Đạo Dự Án", exported_groups)

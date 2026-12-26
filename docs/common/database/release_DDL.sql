@@ -1882,6 +1882,7 @@ CREATE TABLE task_congviec (
     document_type document_kind, -- văn bản liên quan (có thể trống)
     document_id BIGINT,
     hien_thi BOOLEAN NOT NULL DEFAULT TRUE,
+    quan_trong BOOLEAN NOT NULL DEFAULT FALSE,
     opened_at TIMESTAMPTZ,
     opened_by BIGINT REFERENCES accounts_employee (id) ON DELETE SET NULL,
     approved_at TIMESTAMPTZ,
@@ -1942,6 +1943,18 @@ CREATE TABLE task_congviec_donvi (
 CREATE INDEX idx_task_donvi_congviec ON task_congviec_donvi (cong_viec);
 
 CREATE INDEX idx_task_donvi_donvi ON task_congviec_donvi (don_vi);
+
+CREATE TABLE task_congviec_nhomquyen (
+    id BIGSERIAL PRIMARY KEY,
+    cong_viec BIGINT NOT NULL REFERENCES task_congviec (id) ON DELETE CASCADE,
+    group_id BIGINT NOT NULL REFERENCES auth_group (id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_task_congviec_nhomquyen UNIQUE (cong_viec, group_id)
+);
+
+CREATE INDEX idx_task_nhomquyen_congviec ON task_congviec_nhomquyen (cong_viec);
+
+CREATE INDEX idx_task_nhomquyen_group ON task_congviec_nhomquyen (group_id);
 
 CREATE TABLE task_comment (
     id BIGSERIAL PRIMARY KEY,

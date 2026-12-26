@@ -25,7 +25,11 @@ interface UserOption {
   department?: string;
   chuc_vu_id?: number;
   chuc_vu_ten?: string;
+  group_ids?: number[];
+  group_names?: string[];
 }
+
+type RecipientSourceMode = 'unit' | 'group' | 'both';
 
 interface ExistingAttachment {
   id: number;
@@ -522,11 +526,13 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
   const [staffSearch, setStaffSearch] = useState('');
   const staffDropdownRef = useRef<HTMLDivElement | null>(null);
 
-  // Bộ chọn Nhóm quyền được xem cho Văn bản Hạn chế (đồng bộ động từ danh mục phân quyền auth_group)
+  // Bộ chọn Nhóm phân quyền để lọc cán bộ cho Văn bản Hạn chế (đồng bộ động từ auth_group)
   const [recipientGroups, setRecipientGroups] = useState<DocumentRecipientGroup[]>([]);
   const [isRecipientGroupsLoading, setIsRecipientGroupsLoading] = useState(false);
   const [isRecipientGroupDropdownOpen, setIsRecipientGroupDropdownOpen] = useState(false);
   const [recipientGroupSearch, setRecipientGroupSearch] = useState('');
+  const [recipientSourceMode, setRecipientSourceMode] = useState<RecipientSourceMode>('unit');
+  const [selectedFilterGroupIds, setSelectedFilterGroupIds] = useState<number[]>([]);
   const recipientGroupDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const filePattern = /\.(pdf|docx?|png|jpe?g)$/i;
@@ -556,6 +562,8 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
       }
       const initialUnits = parseUnitList(initDoc?.don_vi_nhan);
       setSelectedRecipientUnits(initialUnits);
+      setSelectedFilterGroupIds([]);
+      setRecipientSourceMode('unit');
       setIsScopeDropdownOpen(false);
       setPreviewingName(null);
       setStaff([]);
@@ -630,36 +638,71 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
 
   async function fetchStaffByUnits(unitList: string[]) {
     if (!unitList || unitList.length === 0) {
+      return [];
+    }
+    const results = await Promise.all(
+      unitList.map(async (unit) => {
+        const cleanUnit = unit.replace(/\s*\([^)]*\)$/, '').trim();
+        try {
+          const data = await apiClient.get<UserOption[] | PaginatedResponse<UserOption>>(
+            `/api/accounts/staffs/?department=${encodeURIComponent(cleanUnit)}`
+          );
+          const list: UserOption[] = Array.isArray(data) ? data : data?.results || [];
+          if (list.length > 0) return list;
+        } catch {
+          // Use fallback
+        }
+        return MOCK_STAFF_BY_UNIT[cleanUnit] || MOCK_STAFF_BY_UNIT[unit] || [];
+      })
+    );
+    return results.flat();
+  }
+
+  async function fetchStaffByGroups(groupIds: number[]) {
+    if (!groupIds || groupIds.length === 0) {
+      return [];
+    }
+    try {
+      const data = await apiClient.get<UserOption[] | PaginatedResponse<UserOption>>(
+        `/api/accounts/staffs/?group_ids=${encodeURIComponent(groupIds.join(','))}`
+      );
+      return Array.isArray(data) ? data : data?.results || [];
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchStaffBySources(
+    mode: RecipientSourceMode,
+    unitList: string[],
+    groupIdList: number[],
+  ) {
+    const useUnits = mode === 'unit' || mode === 'both';
+    const useGroups = mode === 'group' || mode === 'both';
+    const hasUnits = useUnits && unitList.length > 0;
+    const hasGroups = useGroups && groupIdList.length > 0;
+
+    if (!hasUnits && !hasGroups) {
       setStaff([]);
       setIsStaffLoading(false);
       return;
     }
+
     setIsStaffLoading(true);
     try {
-      const results = await Promise.all(
-        unitList.map(async (unit) => {
-          const cleanUnit = unit.replace(/\s*\([^)]*\)$/, '').trim();
-          try {
-            const data = await apiClient.get<UserOption[] | PaginatedResponse<UserOption>>(
-              `/api/accounts/staffs/?department=${encodeURIComponent(cleanUnit)}`
-            );
-            const list: UserOption[] = Array.isArray(data) ? data : data?.results || [];
-            if (list.length > 0) return list;
-          } catch {
-            // Use fallback
-          }
-          return MOCK_STAFF_BY_UNIT[cleanUnit] || MOCK_STAFF_BY_UNIT[unit] || [];
-        })
-      );
+      const [unitStaff, groupStaff] = await Promise.all([
+        hasUnits ? fetchStaffByUnits(unitList) : Promise.resolve([] as UserOption[]),
+        hasGroups ? fetchStaffByGroups(groupIdList) : Promise.resolve([] as UserOption[]),
+      ]);
       const staffMap = new Map<number, UserOption>();
-      results.flat().forEach((u) => {
+      [...unitStaff, ...groupStaff].forEach((u) => {
         if (!staffMap.has(u.id)) {
           staffMap.set(u.id, u);
         }
       });
       setStaff(Array.from(staffMap.values()));
     } catch {
-      // Fallback
+      setStaff([]);
     } finally {
       setIsStaffLoading(false);
     }
@@ -703,9 +746,9 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
         if (cancelled) return;
         void fetchUnits();
         if (initialUnits.length > 0) {
-          void fetchStaffByUnits(initialUnits);
+          void fetchStaffBySources('unit', initialUnits, []);
         } else {
-          // Bắt buộc chọn đơn vị trước, không nạp trước tất cả cán bộ khi chưa chọn đơn vị
+          // Bắt buộc chọn nguồn phân phối (đơn vị hoặc nhóm quyền) trước khi nạp cán bộ
           setStaff([]);
         }
       });
@@ -802,8 +845,8 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
                 })
               );
             }
-            // 2. Tự động xác định danh sách các đơn vị nhận và nạp/tích chọn đúng cán bộ nhận đã phân công
-            const resolvedUnits = parseUnitList(detail.don_vi_nhan);
+            // 2. Tự động xác định danh sách các đơn vị nhận / nhóm quyền và nạp đúng cán bộ đã phân công
+            const explicitUnits = parseUnitList(detail.don_vi_nhan);
             const recipientList = (detail.nguoi_nhan_list || []) as Array<{
               id: number;
               username?: string;
@@ -812,16 +855,25 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
               department?: string;
               don_vi_ten?: string;
             }>;
-            recipientList.forEach((r) => {
-              const d = r.don_vi_ten || r.department;
-              if (d && !resolvedUnits.includes(d)) {
-                resolvedUnits.push(d);
-              }
-            });
 
-            if (resolvedUnits.length > 0) {
-              setSelectedRecipientUnits(resolvedUnits);
-              void fetchStaffByUnits(resolvedUnits);
+            if (explicitUnits.length > 0) {
+              setSelectedRecipientUnits(explicitUnits);
+              setRecipientSourceMode('unit');
+              void fetchStaffBySources('unit', explicitUnits, []);
+            } else if (recipientList.length > 0) {
+              // Trường hợp văn bản hạn chế tạo theo Nhóm phân quyền (không gắn đơn vị) -> vẫn nạp sẵn cán bộ đã chọn
+              setSelectedRecipientUnits([]);
+              setRecipientSourceMode('group');
+              setStaff(
+                recipientList.map((r) => ({
+                  id: r.id,
+                  username: r.username || String(r.id),
+                  ho_ten: r.ho_ten || r.full_name,
+                  full_name: r.full_name || r.ho_ten,
+                  don_vi_ten: r.don_vi_ten || r.department,
+                  department: r.department || r.don_vi_ten,
+                }))
+              );
             } else if ('don_vi_nhan' in detail) {
               setSelectedRecipientUnits([]);
               setStaff([]);
@@ -872,26 +924,64 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initDoc?.don_vi_nhan, initDoc?.linkThayThe, initDoc?.link_thay_the, initial?.id]);
 
+  function handleChangeRecipientSourceMode(nextMode: RecipientSourceMode) {
+    setRecipientSourceMode(nextMode);
+    setIsRecipientUnitDropdownOpen(false);
+    setIsRecipientGroupDropdownOpen(false);
+    setIsStaffDropdownOpen(false);
+    void fetchStaffBySources(nextMode, selectedRecipientUnits, selectedFilterGroupIds);
+  }
+
   function handleToggleRecipientUnit(unit: string) {
-    let nextUnits: string[];
-    if (selectedRecipientUnits.includes(unit)) {
-      nextUnits = selectedRecipientUnits.filter((u) => u !== unit);
-    } else {
-      nextUnits = [...selectedRecipientUnits, unit];
-    }
+    const nextUnits = selectedRecipientUnits.includes(unit)
+      ? selectedRecipientUnits.filter((u) => u !== unit)
+      : [...selectedRecipientUnits, unit];
     setSelectedRecipientUnits(nextUnits);
-    if (nextUnits.length === 0) {
+    const hasRemainingSource =
+      nextUnits.length > 0 || (recipientSourceMode === 'both' && selectedFilterGroupIds.length > 0);
+    if (!hasRemainingSource) {
       setStaff([]);
       setForm((prev) => ({ ...prev, nguoi_nhan: [] }));
     } else {
-      void fetchStaffByUnits(nextUnits);
+      void fetchStaffBySources(recipientSourceMode, nextUnits, selectedFilterGroupIds);
     }
   }
 
   function handleClearAllRecipientUnits() {
     setSelectedRecipientUnits([]);
-    setStaff([]);
-    setForm((prev) => ({ ...prev, nguoi_nhan: [] }));
+    const hasRemainingGroup = recipientSourceMode === 'both' && selectedFilterGroupIds.length > 0;
+    if (!hasRemainingGroup) {
+      setStaff([]);
+      setForm((prev) => ({ ...prev, nguoi_nhan: [] }));
+    } else {
+      void fetchStaffBySources(recipientSourceMode, [], selectedFilterGroupIds);
+    }
+  }
+
+  function handleToggleFilterGroup(groupId: number) {
+    const nextGroupIds = selectedFilterGroupIds.includes(groupId)
+      ? selectedFilterGroupIds.filter((id) => id !== groupId)
+      : [...selectedFilterGroupIds, groupId];
+    setSelectedFilterGroupIds(nextGroupIds);
+    const hasRemainingSource =
+      nextGroupIds.length > 0 || (recipientSourceMode === 'both' && selectedRecipientUnits.length > 0);
+    if (!hasRemainingSource) {
+      setStaff([]);
+      setForm((prev) => ({ ...prev, nguoi_nhan: [] }));
+    } else {
+      void fetchStaffBySources(recipientSourceMode, selectedRecipientUnits, nextGroupIds);
+    }
+  }
+
+  function handleClearAllFilterGroups() {
+    setSelectedFilterGroupIds([]);
+    const hasRemainingUnit = recipientSourceMode === 'both' && selectedRecipientUnits.length > 0;
+    if (!hasRemainingUnit) {
+      setStaff([]);
+      setForm((prev) => ({ ...prev, nguoi_nhan: [] }));
+    } else {
+      void fetchStaffBySources(recipientSourceMode, selectedRecipientUnits, []);
+    }
   }
 
   // Quản lý ManyToMany đơn vị phòng ban nội bộ (chỉ chọn từ CSDL, không tự tạo)
@@ -934,7 +1024,8 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
       const name = (s.ho_ten || s.full_name || '').toLowerCase();
       const username = (s.username || '').toLowerCase();
       const dept = (s.don_vi_ten || s.department || '').toLowerCase();
-      return name.includes(term) || username.includes(term) || dept.includes(term);
+      const groupsText = (s.group_names || []).join(' ').toLowerCase();
+      return name.includes(term) || username.includes(term) || dept.includes(term) || groupsText.includes(term);
     });
   }, [staff, staffSearch]);
 
@@ -982,15 +1073,6 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
       return name.includes(term) || code.includes(term);
     });
   }, [recipientGroups, recipientGroupSearch]);
-
-  function handleToggleRecipientGroup(groupId: number) {
-    setForm((prev) => ({
-      ...prev,
-      nhom_quyen: prev.nhom_quyen.includes(groupId)
-        ? prev.nhom_quyen.filter((id) => id !== groupId)
-        : [...prev.nhom_quyen, groupId],
-    }));
-  }
 
   // Đóng dropdown gợi ý khi click ra ngoài
   useEffect(() => {
@@ -1428,10 +1510,22 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
       setAlertOpen(true);
       return;
     }
-    if (isRestrictedRecipients && selectedRecipientUnits.length === 0) {
-      setAlertMsg('Vui lòng chọn Đơn vị nhận / chủ trì xử lý (*)');
-      setAlertOpen(true);
-      return;
+    if (isRestrictedRecipients) {
+      if (recipientSourceMode === 'unit' && selectedRecipientUnits.length === 0) {
+        setAlertMsg('Vui lòng chọn Đơn vị nhận / chủ trì xử lý (*)');
+        setAlertOpen(true);
+        return;
+      }
+      if (recipientSourceMode === 'group' && selectedFilterGroupIds.length === 0) {
+        setAlertMsg('Vui lòng chọn ít nhất một Nhóm phân quyền (*)');
+        setAlertOpen(true);
+        return;
+      }
+      if (recipientSourceMode === 'both' && selectedRecipientUnits.length === 0 && selectedFilterGroupIds.length === 0) {
+        setAlertMsg('Vui lòng chọn ít nhất một Đơn vị nhận hoặc Nhóm phân quyền (*)');
+        setAlertOpen(true);
+        return;
+      }
     }
     if (isRestrictedRecipients && (!form.nguoi_nhan || form.nguoi_nhan.length === 0)) {
       setAlertMsg('Vui lòng chọn ít nhất một Cán bộ nhận / xử lý (*)');
@@ -1516,7 +1610,10 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
         payload.append('nguoi_nhan', '');
       }
 
-      payload.append('don_vi_nhan', selectedRecipientUnits.join(', '));
+      payload.append(
+        'don_vi_nhan',
+        recipientSourceMode === 'group' ? '' : selectedRecipientUnits.join(', ')
+      );
 
       if (isRestrictedRecipients) {
         const validGroupIds = Array.isArray(form.nhom_quyen)
@@ -2746,566 +2843,603 @@ export default function DocumentFormModal({ open, onClose, initial, onSaved, def
               </div>
             )}
 
-            {/* Phân phối đơn vị & cán bộ */}
-            <div className="grid grid-cols-12 gap-3.5">
-              <div className="col-span-12 sm:col-span-6">
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-secondary flex items-center gap-1">
-                    <span>{t('documents_ui.formModal.receivingUnit') || 'Đơn vị nhận / chủ trì xử lý'}</span>
-                    {isRestrictedRecipients && <span className="text-rose-500">*</span>}
-                    {selectedRecipientUnits.length > 0 && (
-                      <span className="text-[11px] text-primary font-medium">
-                        ({selectedRecipientUnits.length} đơn vị)
-                      </span>
-                    )}
-                  </label>
-                  {selectedRecipientUnits.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleClearAllRecipientUnits}
-                      className="text-[11px] text-muted hover:text-rose-500 transition-colors cursor-pointer"
-                    >
-                      Bỏ chọn tất cả
-                    </button>
-                  )}
-                </div>
-
-                <div className="relative" ref={recipientUnitDropdownRef}>
-                  <button
-                    type="button"
-                    onClick={() => setIsRecipientUnitDropdownOpen(prev => !prev)}
-                    className="w-full h-10 text-sm bg-surface border border-border-subtle rounded-xl px-3 py-2 text-main flex items-center justify-between text-left focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-fast cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 truncate min-w-0">
-                      {selectedRecipientUnits.length === 0 ? (
-                        <span className="text-muted text-xs truncate">
-                          {t('documents_ui.formModal.selectReceivingUnit') || '-- Chọn đơn vị nhận --'}
-                        </span>
-                      ) : selectedRecipientUnits.length === 1 ? (
-                        <span className="truncate font-medium text-main text-xs">{selectedRecipientUnits[0]}</span>
-                      ) : (
-                        <>
-                          <span className="inline-flex items-center justify-center bg-primary/10 text-primary font-semibold text-xs px-2 py-0.5 rounded-full shrink-0">
-                            {selectedRecipientUnits.length} đơn vị
-                          </span>
-                          <span className="truncate font-medium text-main text-xs">
-                            {selectedRecipientUnits.join(', ')}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5 ml-2 shrink-0">
-                      {selectedRecipientUnits.length > 0 && (
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleClearAllRecipientUnits();
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.stopPropagation();
-                              handleClearAllRecipientUnits();
-                            }
-                          }}
-                          className="w-4 h-4 rounded-full flex items-center justify-center hover:bg-rose-500/20 text-muted hover:text-rose-500 transition-fast text-[11px] cursor-pointer"
-                          title="Bỏ chọn đơn vị"
-                        >
-                          <i className="fa-solid fa-xmark text-[10px]" />
-                        </span>
-                      )}
-                      <i className={`fa-solid fa-chevron-down text-muted text-xs transition-transform duration-200 ${isRecipientUnitDropdownOpen ? 'rotate-180' : ''}`} />
-                    </div>
-                  </button>
-
-                  {isRecipientUnitDropdownOpen && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-surface border border-border-subtle rounded-xl shadow-2xl z-30 overflow-hidden animate-fadeIn">
-                      <div className="p-2 border-b border-border-subtle/70 bg-canvas/40">
-                        <div className="relative">
-                          <i className="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-muted text-xs pointer-events-none" />
-                          <input
-                            type="text"
-                            value={recipientUnitSearch}
-                            onChange={e => setRecipientUnitSearch(e.target.value)}
-                            placeholder={t('documents_ui.formModal.searchUnitPlaceholder') || 'Gõ để tìm nhanh đơn vị...'}
-                            autoFocus
-                            className="w-full text-xs bg-surface border border-border-subtle rounded-lg pl-7 pr-7 py-1.5 text-main placeholder:text-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-fast"
-                          />
-                          {recipientUnitSearch && (
-                            <button
-                              type="button"
-                              onClick={() => setRecipientUnitSearch('')}
-                              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-main text-xs cursor-pointer"
-                            >
-                              <i className="fa-solid fa-xmark text-[10px]" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="max-h-52 overflow-y-auto p-1 space-y-0.5 custom-scrollbar">
-                        {filteredRecipientUnits.map(u => {
-                          const isSelected = selectedRecipientUnits.includes(u);
-                          return (
-                            <button
-                              type="button"
-                              key={u}
-                              onClick={() => handleToggleRecipientUnit(u)}
-                              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-fast cursor-pointer text-left ${
-                                isSelected ? 'bg-primary/10 text-primary font-semibold' : 'hover:bg-hover text-secondary hover:text-main'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2 truncate pr-2">
-                                <input
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  readOnly
-                                  tabIndex={-1}
-                                  aria-label={u}
-                                  className="rounded border-border-subtle text-primary focus:ring-primary pointer-events-none shrink-0"
-                                />
-                                <span className="truncate">{u}</span>
-                              </div>
-                              {isSelected && <i className="fa-solid fa-check text-xs text-primary shrink-0" />}
-                            </button>
-                          );
-                        })}
-
-                        {filteredRecipientUnits.length === 0 && (
-                          <div className="px-3 py-4 text-center text-xs text-muted">
-                            <i className="fa-solid fa-folder-open text-base mb-1 block opacity-50" />
-                            Không tìm thấy đơn vị nào khớp với "{recipientUnitSearch}"
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="p-2 border-t border-border-subtle/70 bg-canvas/40 flex items-center justify-between">
-                        <span className="text-[11px] text-muted">
-                          Đã chọn: <strong className="text-main font-semibold">{selectedRecipientUnits.length}</strong> đơn vị
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsRecipientUnitDropdownOpen(false);
-                            setRecipientUnitSearch('');
-                          }}
-                          className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-fast cursor-pointer shadow-xs"
-                        >
-                          Xong
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="col-span-12 sm:col-span-6">
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-secondary flex items-center gap-1">
-                    <span>Cán bộ nhận / xử lý</span>
-                    {isRestrictedRecipients && <span className="text-rose-500">*</span>}
-                    {selectedRecipientUnits.length === 0 ? (
-                      <span className="text-[11px] text-muted font-normal">(Chưa chọn đơn vị)</span>
-                    ) : (
-                      <span className="text-[11px] text-primary font-medium">
-                        ({form.nguoi_nhan.length > 0 ? `Đã chọn ${form.nguoi_nhan.length}/${staff.length}` : `${staff.length} cán bộ`})
-                      </span>
-                    )}
-                  </label>
-                  {selectedRecipientUnits.length > 0 && staff.length > 0 && form.nguoi_nhan.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setForm(prev => ({ ...prev, nguoi_nhan: [] }))}
-                      className="text-[11px] text-muted hover:text-rose-500 transition-colors cursor-pointer"
-                    >
-                      Bỏ chọn tất cả
-                    </button>
-                  )}
-                </div>
-
-                {selectedRecipientUnits.length === 0 ? (
-                  <div
-                    className="w-full h-10 text-sm bg-slate-100/70 dark:bg-slate-800/60 border border-border-subtle rounded-xl px-3 py-2 text-muted flex items-center justify-between cursor-not-allowed select-none opacity-80"
-                    title="Vui lòng chọn đơn vị nhận trước"
-                  >
-                    <div className="flex items-center gap-2 truncate">
-                      <i className="fa-solid fa-lock text-xs text-muted/80" />
-                      <span className="text-xs truncate">Vui lòng chọn đơn vị nhận trước</span>
-                    </div>
-                    <i className="fa-solid fa-chevron-down text-muted/60 text-xs shrink-0" />
-                  </div>
-                ) : isStaffLoading ? (
-                  <div className="w-full h-10 text-sm bg-surface border border-border-subtle rounded-xl px-3 py-2 text-muted flex items-center justify-between select-none">
-                    <div className="flex items-center gap-2">
-                      <i className="fa-solid fa-circle-notch fa-spin text-primary text-xs" />
-                      <span className="text-xs">Đang tải danh sách cán bộ...</span>
-                    </div>
-                    <i className="fa-solid fa-chevron-down text-muted/60 text-xs shrink-0" />
-                  </div>
-                ) : staff.length === 0 ? (
-                  <div className="w-full h-10 text-sm bg-surface border border-border-subtle rounded-xl px-3 py-2 text-muted flex items-center justify-between select-none">
-                    <div className="flex items-center gap-2">
-                      <i className="fa-solid fa-user-slash text-xs text-muted/70" />
-                      <span className="text-xs">Các đơn vị này hiện chưa có cán bộ nào</span>
-                    </div>
-                    <i className="fa-solid fa-chevron-down text-muted/60 text-xs shrink-0" />
-                  </div>
-                ) : (
-                  <div className="relative" ref={staffDropdownRef}>
-                    <button
-                      type="button"
-                      onClick={() => setIsStaffDropdownOpen(prev => !prev)}
-                      className={`w-full h-10 text-sm bg-surface border rounded-xl px-3 py-2 flex items-center justify-between text-left focus:outline-none transition-fast cursor-pointer ${
-                        isStaffDropdownOpen
-                          ? 'border-primary ring-1 ring-primary'
-                          : 'border-border-subtle hover:border-border-subtle/80'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate min-w-0">
-                        {form.nguoi_nhan.length > 0 ? (
-                          <>
-                            <span className="inline-flex items-center justify-center bg-primary/10 text-primary font-semibold text-xs px-2 py-0.5 rounded-full shrink-0">
-                              {form.nguoi_nhan.length}/{staff.length}
-                            </span>
-                            <span className="truncate text-main text-xs font-medium">
-                              {form.nguoi_nhan.length === staff.length
-                                ? 'Tất cả cán bộ của các đơn vị đã chọn'
-                                : staff
-                                    .filter(s => form.nguoi_nhan.includes(s.id))
-                                    .map(s => s.ho_ten || s.full_name || s.username)
-                                    .join(', ')}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="text-muted text-xs truncate">
-                            -- Chọn cán bộ xử lý ({staff.length} cán bộ) --
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 ml-2 shrink-0">
-                        {form.nguoi_nhan.length > 0 && (
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setForm(prev => ({ ...prev, nguoi_nhan: [] }));
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.stopPropagation();
-                                setForm(prev => ({ ...prev, nguoi_nhan: [] }));
-                              }
-                            }}
-                            className="w-4 h-4 rounded-full flex items-center justify-center hover:bg-rose-500/20 text-muted hover:text-rose-500 transition-fast text-[11px] cursor-pointer"
-                            title="Bỏ chọn tất cả cán bộ"
-                          >
-                            <i className="fa-solid fa-xmark text-[10px]" />
-                          </span>
-                        )}
-                        <i className={`fa-solid fa-chevron-down text-muted text-xs transition-transform duration-200 ${isStaffDropdownOpen ? 'rotate-180' : ''}`} />
-                      </div>
-                    </button>
-
-                    {isStaffDropdownOpen && (
-                      <div className="absolute left-0 right-0 top-full mt-1 bg-surface border border-border-subtle rounded-xl shadow-2xl z-30 overflow-hidden animate-fadeIn">
-                        {/* 1 nút Chọn tất cả duy nhất */}
-                        <div className="flex items-center justify-between px-3 py-2 border-b border-border-subtle/70 bg-canvas/40">
-                          <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-main hover:text-primary transition-fast">
-                            <input
-                              type="checkbox"
-                              checked={isAllStaffSelected}
-                              onChange={handleToggleSelectAllStaff}
-                              className="rounded border-border-subtle text-primary focus:ring-primary cursor-pointer w-3.5 h-3.5"
-                            />
-                            <span>Chọn tất cả</span>
-                            <span className="text-[11px] text-muted font-normal">({staff.length} cán bộ)</span>
-                          </label>
-                          {form.nguoi_nhan.length > 0 && (
-                            <span className="text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                              Đã chọn {form.nguoi_nhan.length}/{staff.length}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Ô tìm kiếm nhanh nếu có trên 4 cán bộ */}
-                        {staff.length > 4 && (
-                          <div className="p-2 border-b border-border-subtle/70 bg-canvas/20">
-                            <div className="relative">
-                              <i className="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-muted text-xs pointer-events-none" />
-                              <input
-                                type="text"
-                                value={staffSearch}
-                                onChange={e => setStaffSearch(e.target.value)}
-                                placeholder="Gõ tên, @username hoặc đơn vị để lọc..."
-                                className="w-full text-xs bg-surface border border-border-subtle rounded-lg pl-7 pr-7 py-1.5 text-main placeholder:text-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-fast"
-                              />
-                              {staffSearch && (
-                                <button
-                                  type="button"
-                                  onClick={() => setStaffSearch('')}
-                                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-main text-xs cursor-pointer"
-                                >
-                                  <i className="fa-solid fa-xmark text-[10px]" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Danh sách cuộn chọn từng người */}
-                        <div className="max-h-56 overflow-y-auto p-1 space-y-0.5 custom-scrollbar">
-                          {filteredStaff.map(s => {
-                            const isSelected = form.nguoi_nhan.includes(s.id);
-                            const deptName = s.don_vi_ten || s.department || '';
-                            return (
-                              <label
-                                key={s.id}
-                                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-fast cursor-pointer ${
-                                  isSelected ? 'bg-primary/10 text-primary font-medium' : 'hover:bg-hover text-secondary hover:text-main'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2 min-w-0 pr-2">
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    aria-label={s.ho_ten || s.full_name || s.username}
-                                    onChange={e => {
-                                      const checked = e.target.checked;
-                                      setForm(prev => ({
-                                        ...prev,
-                                        nguoi_nhan: checked
-                                          ? [...prev.nguoi_nhan, s.id]
-                                          : prev.nguoi_nhan.filter(id => id !== s.id),
-                                      }));
-                                    }}
-                                    className="rounded border-border-subtle text-primary focus:ring-primary cursor-pointer shrink-0"
-                                  />
-                                  <span className="truncate">{s.ho_ten || s.full_name || s.username}</span>
-                                  <span className="text-[11px] text-muted shrink-0">(@{s.username})</span>
-                                  {deptName && (
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface border border-border-subtle text-muted shrink-0 truncate max-w-[120px]" title={deptName}>
-                                      {deptName}
-                                    </span>
-                                  )}
-                                </div>
-                                {isSelected && <i className="fa-solid fa-check text-xs text-primary shrink-0" />}
-                              </label>
-                            );
-                          })}
-                          {filteredStaff.length === 0 && (
-                            <div className="px-3 py-3 text-center text-xs text-muted">
-                              Không tìm thấy cán bộ nào khớp với "{staffSearch}"
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Footer bar */}
-                        <div className="p-2 border-t border-border-subtle/70 bg-canvas/40 flex items-center justify-between">
-                          <span className="text-[11px] text-muted">
-                            Đã chọn: <strong className="text-main font-semibold">{form.nguoi_nhan.length}</strong> / {staff.length}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setIsStaffDropdownOpen(false)}
-                            className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-fast cursor-pointer shadow-xs"
-                          >
-                            Xong
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Nhóm quyền được xem (Tùy chọn bổ sung — chỉ áp dụng cho Văn bản Hạn chế) */}
+            {/* Thanh chọn chế độ nguồn cán bộ (chỉ hiện cho Văn bản Hạn chế) */}
             {isRestrictedRecipients && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-secondary flex items-center gap-1.5">
-                    <i className="fa-solid fa-users-gear text-primary text-xs" />
-                    <span>{t('documents_ui.formModal.recipientGroups') || 'Nhóm quyền được xem'}</span>
-                    <span className="text-[11px] text-muted font-normal">
-                      {t('documents_ui.formModal.recipientGroupsOptional') || '(Tùy chọn bổ sung)'}
-                    </span>
-                    {form.nhom_quyen.length > 0 && (
-                      <span className="text-[11px] text-primary font-medium">
-                        ({t('documents_ui.formModal.selectedRecipientGroupsCount', { count: String(form.nhom_quyen.length) }) || `${form.nhom_quyen.length} nhóm quyền`})
-                      </span>
-                    )}
-                  </label>
-                  {form.nhom_quyen.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setForm((prev) => ({ ...prev, nhom_quyen: [] }))}
-                      className="text-[11px] text-muted hover:text-rose-500 transition-colors cursor-pointer"
-                    >
-                      {t('documents_ui.formModal.deselectAll') || 'Bỏ chọn tất cả'}
-                    </button>
-                  )}
-                </div>
-
-                {isRecipientGroupsLoading ? (
-                  <div className="w-full h-10 text-sm bg-surface border border-border-subtle rounded-xl px-3 py-2 text-muted flex items-center justify-between select-none">
-                    <div className="flex items-center gap-2">
-                      <i className="fa-solid fa-circle-notch fa-spin text-primary text-xs" />
-                      <span className="text-xs">{t('documents_ui.formModal.loadingRecipientGroups') || 'Đang tải danh sách nhóm quyền...'}</span>
-                    </div>
-                    <i className="fa-solid fa-chevron-down text-muted/60 text-xs shrink-0" />
-                  </div>
-                ) : (
-                  <div className="relative" ref={recipientGroupDropdownRef}>
-                    <button
-                      type="button"
-                      data-testid="recipient-groups-trigger"
-                      onClick={() => setIsRecipientGroupDropdownOpen((prev) => !prev)}
-                      className={`w-full h-10 text-sm bg-surface border rounded-xl px-3 py-2 flex items-center justify-between text-left focus:outline-none transition-fast cursor-pointer ${
-                        isRecipientGroupDropdownOpen
-                          ? 'border-primary ring-1 ring-primary'
-                          : 'border-border-subtle hover:border-border-subtle/80'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 truncate min-w-0">
-                        {form.nhom_quyen.length > 0 ? (
-                          <>
-                            <span className="inline-flex items-center justify-center bg-primary/10 text-primary font-semibold text-xs px-2 py-0.5 rounded-full shrink-0">
-                              {form.nhom_quyen.length}
-                            </span>
-                            <span className="truncate text-main text-xs font-medium">
-                              {recipientGroups
-                                .filter((g) => form.nhom_quyen.includes(g.id))
-                                .map((g) => g.name)
-                                .join(', ') || `${form.nhom_quyen.length} nhóm quyền`}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="text-muted text-xs truncate">
-                            {t('documents_ui.formModal.selectRecipientGroups') || '-- Chọn nhóm quyền được xem (tùy chọn) --'}
-                          </span>
-                        )}
-                      </div>
-                      <i
-                        className={`fa-solid fa-chevron-down text-muted text-xs transition-transform duration-200 ml-2 shrink-0 ${
-                          isRecipientGroupDropdownOpen ? 'rotate-180' : ''
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-surface border border-border-subtle rounded-xl">
+                <span className="text-xs font-semibold text-secondary flex items-center gap-1.5 pl-1">
+                  <i className="fa-solid fa-sliders text-primary text-xs" />
+                  <span>Nguồn chọn cán bộ:</span>
+                </span>
+                <div className="inline-flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-lg border border-border-subtle">
+                  {([
+                    { mode: 'unit' as RecipientSourceMode, label: 'Theo Đơn vị', icon: 'fa-building' },
+                    { mode: 'group' as RecipientSourceMode, label: 'Theo Nhóm phân quyền', icon: 'fa-users-gear' },
+                    { mode: 'both' as RecipientSourceMode, label: 'Kết hợp cả 2', icon: 'fa-layer-group' },
+                  ]).map((opt) => {
+                    const active = recipientSourceMode === opt.mode;
+                    return (
+                      <button
+                        key={opt.mode}
+                        type="button"
+                        data-testid={`recipient-mode-${opt.mode}`}
+                        onClick={() => handleChangeRecipientSourceMode(opt.mode)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-fast cursor-pointer ${
+                          active
+                            ? 'bg-primary text-white shadow-xs'
+                            : 'text-secondary hover:text-main hover:bg-hover'
                         }`}
-                      />
-                    </button>
-
-                    {isRecipientGroupDropdownOpen && (
-                      <div className="absolute left-0 right-0 top-full mt-1 bg-surface border border-border-subtle rounded-xl shadow-2xl z-30 overflow-hidden animate-fadeIn">
-                        <div className="p-2 border-b border-border-subtle/70 bg-canvas/40">
-                          <div className="relative">
-                            <i className="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-muted text-xs pointer-events-none" />
-                            <input
-                              type="text"
-                              value={recipientGroupSearch}
-                              onChange={(e) => setRecipientGroupSearch(e.target.value)}
-                              placeholder={t('documents_ui.formModal.searchRecipientGroupsPlaceholder') || 'Gõ tên hoặc mã nhóm quyền để tìm...'}
-                              className="w-full text-xs bg-surface border border-border-subtle rounded-lg pl-7 pr-7 py-1.5 text-main placeholder:text-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-fast"
-                            />
-                            {recipientGroupSearch && (
-                              <button
-                                type="button"
-                                onClick={() => setRecipientGroupSearch('')}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-main text-xs cursor-pointer"
-                              >
-                                <i className="fa-solid fa-xmark text-[10px]" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="max-h-52 overflow-y-auto p-1 space-y-0.5 custom-scrollbar">
-                          {filteredRecipientGroups.map((group) => {
-                            const isSelected = form.nhom_quyen.includes(group.id);
-                            return (
-                              <label
-                                key={group.id}
-                                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-fast cursor-pointer ${
-                                  isSelected ? 'bg-primary/10 text-primary font-semibold' : 'hover:bg-hover text-secondary hover:text-main'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2 min-w-0 pr-2">
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    aria-label={group.name}
-                                    onChange={() => handleToggleRecipientGroup(group.id)}
-                                    className="rounded border-border-subtle text-primary focus:ring-primary cursor-pointer shrink-0"
-                                  />
-                                  <i className="fa-solid fa-users-gear text-[11px] text-primary/70 shrink-0" />
-                                  <span className="truncate">{group.name}</span>
-                                  {group.ma_nhom_quyen && (
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface border border-border-subtle text-muted shrink-0">
-                                      {group.ma_nhom_quyen}
-                                    </span>
-                                  )}
-                                </div>
-                                {isSelected && <i className="fa-solid fa-check text-xs text-primary shrink-0" />}
-                              </label>
-                            );
-                          })}
-                          {filteredRecipientGroups.length === 0 && (
-                            <div className="px-3 py-3 text-center text-xs text-muted">
-                              {recipientGroups.length === 0
-                                ? (t('documents_ui.formModal.noRecipientGroups') || 'Chưa có nhóm quyền nào trong hệ thống')
-                                : (t('documents_ui.formModal.noMatchingRecipientGroups') || 'Không tìm thấy nhóm quyền nào khớp')}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="p-2 border-t border-border-subtle/70 bg-canvas/40 flex items-center justify-between">
-                          <span className="text-[11px] text-muted">
-                            {t('documents_ui.formModal.selectedRecipientGroupsCount', { count: String(form.nhom_quyen.length) }) || `${form.nhom_quyen.length} nhóm quyền`}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsRecipientGroupDropdownOpen(false);
-                              setRecipientGroupSearch('');
-                            }}
-                            className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-fast cursor-pointer shadow-xs"
-                          >
-                            Xong
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Selected role group chips */}
-                {form.nhom_quyen.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {form.nhom_quyen.map((groupId) => {
-                      const matched = recipientGroups.find((g) => g.id === groupId);
-                      const label = matched ? matched.name : `#${groupId}`;
-                      return (
-                        <span
-                          key={groupId}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-primary-subtle text-primary border border-primary/25"
-                        >
-                          <i className="fa-solid fa-users-gear text-[10px]" />
-                          <span>{label}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleRecipientGroup(groupId)}
-                            className="hover:text-rose-600 transition-colors cursor-pointer"
-                            aria-label={`Remove ${label}`}
-                          >
-                            <i className="fa-solid fa-xmark text-[10px]" />
-                          </button>
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
+                      >
+                        <i className={`fa-solid ${opt.icon} text-[11px]`} />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
+
+            {/* Phân phối đơn vị / nhóm quyền & cán bộ */}
+            {(() => {
+              const showUnitPicker = !isRestrictedRecipients || recipientSourceMode === 'unit' || recipientSourceMode === 'both';
+              const showGroupPicker = isRestrictedRecipients && (recipientSourceMode === 'group' || recipientSourceMode === 'both');
+              const isCombined = isRestrictedRecipients && recipientSourceMode === 'both';
+              const hasActiveStaffSource = !isRestrictedRecipients
+                ? selectedRecipientUnits.length > 0
+                : recipientSourceMode === 'unit'
+                ? selectedRecipientUnits.length > 0
+                : recipientSourceMode === 'group'
+                ? selectedFilterGroupIds.length > 0
+                : (selectedRecipientUnits.length > 0 || selectedFilterGroupIds.length > 0);
+              const lockStaffMessage =
+                recipientSourceMode === 'group'
+                  ? 'Vui lòng chọn nhóm phân quyền trước'
+                  : recipientSourceMode === 'both'
+                  ? 'Vui lòng chọn đơn vị hoặc nhóm phân quyền trước'
+                  : 'Vui lòng chọn đơn vị nhận trước';
+
+              return (
+                <div className="grid grid-cols-12 gap-3.5">
+                  {showUnitPicker && (
+                    <div className="col-span-12 sm:col-span-6">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-semibold text-secondary flex items-center gap-1">
+                          <span>{t('documents_ui.formModal.receivingUnit') || 'Đơn vị nhận / chủ trì xử lý'}</span>
+                          {isRestrictedRecipients && recipientSourceMode === 'unit' && <span className="text-rose-500">*</span>}
+                          {selectedRecipientUnits.length > 0 && (
+                            <span className="text-[11px] text-primary font-medium">
+                              ({selectedRecipientUnits.length} đơn vị)
+                            </span>
+                          )}
+                        </label>
+                        {selectedRecipientUnits.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleClearAllRecipientUnits}
+                            className="text-[11px] text-muted hover:text-rose-500 transition-colors cursor-pointer"
+                          >
+                            Bỏ chọn tất cả
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="relative" ref={recipientUnitDropdownRef}>
+                        <button
+                          type="button"
+                          onClick={() => setIsRecipientUnitDropdownOpen(prev => !prev)}
+                          className="w-full h-10 text-sm bg-surface border border-border-subtle rounded-xl px-3 py-2 text-main flex items-center justify-between text-left focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-fast cursor-pointer"
+                        >
+                          <div className="flex items-center gap-1.5 truncate min-w-0">
+                            {selectedRecipientUnits.length === 0 ? (
+                              <span className="text-muted text-xs truncate">
+                                {t('documents_ui.formModal.selectReceivingUnit') || '-- Chọn đơn vị nhận --'}
+                              </span>
+                            ) : selectedRecipientUnits.length === 1 ? (
+                              <span className="truncate font-medium text-main text-xs">{selectedRecipientUnits[0]}</span>
+                            ) : (
+                              <>
+                                <span className="inline-flex items-center justify-center bg-primary/10 text-primary font-semibold text-xs px-2 py-0.5 rounded-full shrink-0">
+                                  {selectedRecipientUnits.length} đơn vị
+                                </span>
+                                <span className="truncate font-medium text-main text-xs">
+                                  {selectedRecipientUnits.join(', ')}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 ml-2 shrink-0">
+                            {selectedRecipientUnits.length > 0 && (
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleClearAllRecipientUnits();
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.stopPropagation();
+                                    handleClearAllRecipientUnits();
+                                  }
+                                }}
+                                className="w-4 h-4 rounded-full flex items-center justify-center hover:bg-rose-500/20 text-muted hover:text-rose-500 transition-fast text-[11px] cursor-pointer"
+                                title="Bỏ chọn đơn vị"
+                              >
+                                <i className="fa-solid fa-xmark text-[10px]" />
+                              </span>
+                            )}
+                            <i className={`fa-solid fa-chevron-down text-muted text-xs transition-transform duration-200 ${isRecipientUnitDropdownOpen ? 'rotate-180' : ''}`} />
+                          </div>
+                        </button>
+
+                        {isRecipientUnitDropdownOpen && (
+                          <div className="absolute left-0 right-0 top-full mt-1 bg-surface border border-border-subtle rounded-xl shadow-2xl z-30 overflow-hidden animate-fadeIn">
+                            <div className="p-2 border-b border-border-subtle/70 bg-canvas/40">
+                              <div className="relative">
+                                <i className="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-muted text-xs pointer-events-none" />
+                                <input
+                                  type="text"
+                                  value={recipientUnitSearch}
+                                  onChange={e => setRecipientUnitSearch(e.target.value)}
+                                  placeholder={t('documents_ui.formModal.searchUnitPlaceholder') || 'Gõ để tìm nhanh đơn vị...'}
+                                  autoFocus
+                                  className="w-full text-xs bg-surface border border-border-subtle rounded-lg pl-7 pr-7 py-1.5 text-main placeholder:text-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-fast"
+                                />
+                                {recipientUnitSearch && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRecipientUnitSearch('')}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-main text-xs cursor-pointer"
+                                  >
+                                    <i className="fa-solid fa-xmark text-[10px]" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="max-h-52 overflow-y-auto p-1 space-y-0.5 custom-scrollbar">
+                              {filteredRecipientUnits.map(u => {
+                                const isSelected = selectedRecipientUnits.includes(u);
+                                return (
+                                  <button
+                                    type="button"
+                                    key={u}
+                                    onClick={() => handleToggleRecipientUnit(u)}
+                                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-fast cursor-pointer text-left ${
+                                      isSelected ? 'bg-primary/10 text-primary font-semibold' : 'hover:bg-hover text-secondary hover:text-main'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 truncate pr-2">
+                                      <input
+                                        type="checkbox"
+                                        checked={isSelected}
+                                        readOnly
+                                        tabIndex={-1}
+                                        aria-label={u}
+                                        className="rounded border-border-subtle text-primary focus:ring-primary pointer-events-none shrink-0"
+                                      />
+                                      <span className="truncate">{u}</span>
+                                    </div>
+                                    {isSelected && <i className="fa-solid fa-check text-xs text-primary shrink-0" />}
+                                  </button>
+                                );
+                              })}
+
+                              {filteredRecipientUnits.length === 0 && (
+                                <div className="px-3 py-4 text-center text-xs text-muted">
+                                  <i className="fa-solid fa-folder-open text-base mb-1 block opacity-50" />
+                                  Không tìm thấy đơn vị nào khớp với "{recipientUnitSearch}"
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="p-2 border-t border-border-subtle/70 bg-canvas/40 flex items-center justify-between">
+                              <span className="text-[11px] text-muted">
+                                Đã chọn: <strong className="text-main font-semibold">{selectedRecipientUnits.length}</strong> đơn vị
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsRecipientUnitDropdownOpen(false);
+                                  setRecipientUnitSearch('');
+                                }}
+                                className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-fast cursor-pointer shadow-xs"
+                              >
+                                Xong
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {showGroupPicker && (
+                    <div className="col-span-12 sm:col-span-6">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-semibold text-secondary flex items-center gap-1.5">
+                          <i className="fa-solid fa-users-gear text-primary text-xs" />
+                          <span>Nhóm phân quyền lọc cán bộ</span>
+                          {recipientSourceMode === 'group' && <span className="text-rose-500">*</span>}
+                          {selectedFilterGroupIds.length > 0 && (
+                            <span className="text-[11px] text-primary font-medium">
+                              ({selectedFilterGroupIds.length} nhóm quyền)
+                            </span>
+                          )}
+                        </label>
+                        {selectedFilterGroupIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleClearAllFilterGroups}
+                            className="text-[11px] text-muted hover:text-rose-500 transition-colors cursor-pointer"
+                          >
+                            {t('documents_ui.formModal.deselectAll') || 'Bỏ chọn tất cả'}
+                          </button>
+                        )}
+                      </div>
+
+                      {isRecipientGroupsLoading ? (
+                        <div className="w-full h-10 text-sm bg-surface border border-border-subtle rounded-xl px-3 py-2 text-muted flex items-center justify-between select-none">
+                          <div className="flex items-center gap-2">
+                            <i className="fa-solid fa-circle-notch fa-spin text-primary text-xs" />
+                            <span className="text-xs">{t('documents_ui.formModal.loadingRecipientGroups') || 'Đang tải danh sách nhóm quyền...'}</span>
+                          </div>
+                          <i className="fa-solid fa-chevron-down text-muted/60 text-xs shrink-0" />
+                        </div>
+                      ) : (
+                        <div className="relative" ref={recipientGroupDropdownRef}>
+                          <button
+                            type="button"
+                            data-testid="recipient-groups-trigger"
+                            onClick={() => setIsRecipientGroupDropdownOpen((prev) => !prev)}
+                            className={`w-full h-10 text-sm bg-surface border rounded-xl px-3 py-2 flex items-center justify-between text-left focus:outline-none transition-fast cursor-pointer ${
+                              isRecipientGroupDropdownOpen
+                                ? 'border-primary ring-1 ring-primary'
+                                : 'border-border-subtle hover:border-border-subtle/80'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 truncate min-w-0">
+                              {selectedFilterGroupIds.length > 0 ? (
+                                <>
+                                  <span className="inline-flex items-center justify-center bg-primary/10 text-primary font-semibold text-xs px-2 py-0.5 rounded-full shrink-0">
+                                    {selectedFilterGroupIds.length}
+                                  </span>
+                                  <span className="truncate text-main text-xs font-medium">
+                                    {recipientGroups
+                                      .filter((g) => selectedFilterGroupIds.includes(g.id))
+                                      .map((g) => g.name)
+                                      .join(', ') || `${selectedFilterGroupIds.length} nhóm quyền`}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-muted text-xs truncate">
+                                  -- Chọn nhóm phân quyền để xổ cán bộ --
+                                </span>
+                              )}
+                            </div>
+                            <i
+                              className={`fa-solid fa-chevron-down text-muted text-xs transition-transform duration-200 ml-2 shrink-0 ${
+                                isRecipientGroupDropdownOpen ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {isRecipientGroupDropdownOpen && (
+                            <div className="absolute left-0 right-0 top-full mt-1 bg-surface border border-border-subtle rounded-xl shadow-2xl z-30 overflow-hidden animate-fadeIn">
+                              <div className="p-2 border-b border-border-subtle/70 bg-canvas/40">
+                                <div className="relative">
+                                  <i className="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-muted text-xs pointer-events-none" />
+                                  <input
+                                    type="text"
+                                    value={recipientGroupSearch}
+                                    onChange={(e) => setRecipientGroupSearch(e.target.value)}
+                                    placeholder={t('documents_ui.formModal.searchRecipientGroupsPlaceholder') || 'Gõ tên hoặc mã nhóm quyền để tìm...'}
+                                    className="w-full text-xs bg-surface border border-border-subtle rounded-lg pl-7 pr-7 py-1.5 text-main placeholder:text-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-fast"
+                                  />
+                                  {recipientGroupSearch && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setRecipientGroupSearch('')}
+                                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-main text-xs cursor-pointer"
+                                    >
+                                      <i className="fa-solid fa-xmark text-[10px]" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="max-h-52 overflow-y-auto p-1 space-y-0.5 custom-scrollbar">
+                                {filteredRecipientGroups.map((group) => {
+                                  const isSelected = selectedFilterGroupIds.includes(group.id);
+                                  return (
+                                    <label
+                                      key={group.id}
+                                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-fast cursor-pointer ${
+                                        isSelected ? 'bg-primary/10 text-primary font-semibold' : 'hover:bg-hover text-secondary hover:text-main'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-2 min-w-0 pr-2">
+                                        <input
+                                          type="checkbox"
+                                          checked={isSelected}
+                                          aria-label={group.name}
+                                          onChange={() => handleToggleFilterGroup(group.id)}
+                                          className="rounded border-border-subtle text-primary focus:ring-primary cursor-pointer shrink-0"
+                                        />
+                                        <i className="fa-solid fa-users-gear text-[11px] text-primary/70 shrink-0" />
+                                        <span className="truncate">{group.name}</span>
+                                        {group.ma_nhom_quyen && (
+                                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface border border-border-subtle text-muted shrink-0">
+                                            {group.ma_nhom_quyen}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {isSelected && <i className="fa-solid fa-check text-xs text-primary shrink-0" />}
+                                    </label>
+                                  );
+                                })}
+                                {filteredRecipientGroups.length === 0 && (
+                                  <div className="px-3 py-3 text-center text-xs text-muted">
+                                    {recipientGroups.length === 0
+                                      ? (t('documents_ui.formModal.noRecipientGroups') || 'Chưa có nhóm quyền nào trong hệ thống')
+                                      : (t('documents_ui.formModal.noMatchingRecipientGroups') || 'Không tìm thấy nhóm quyền nào khớp')}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="p-2 border-t border-border-subtle/70 bg-canvas/40 flex items-center justify-between">
+                                <span className="text-[11px] text-muted">
+                                  {selectedFilterGroupIds.length} nhóm quyền
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setIsRecipientGroupDropdownOpen(false);
+                                    setRecipientGroupSearch('');
+                                  }}
+                                  className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-fast cursor-pointer shadow-xs"
+                                >
+                                  Xong
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className={isCombined ? 'col-span-12' : 'col-span-12 sm:col-span-6'}>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-secondary flex items-center gap-1">
+                        <span>Cán bộ nhận / xử lý</span>
+                        {isRestrictedRecipients && <span className="text-rose-500">*</span>}
+                        {!hasActiveStaffSource && staff.length === 0 ? (
+                          <span className="text-[11px] text-muted font-normal">
+                            {recipientSourceMode === 'group'
+                              ? '(Chưa chọn nhóm quyền)'
+                              : recipientSourceMode === 'both'
+                              ? '(Chưa chọn nguồn lọc)'
+                              : '(Chưa chọn đơn vị)'}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-primary font-medium">
+                            ({form.nguoi_nhan.length > 0 ? `Đã chọn ${form.nguoi_nhan.length}/${staff.length}` : `${staff.length} cán bộ`})
+                          </span>
+                        )}
+                      </label>
+                      {staff.length > 0 && form.nguoi_nhan.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setForm(prev => ({ ...prev, nguoi_nhan: [] }))}
+                          className="text-[11px] text-muted hover:text-rose-500 transition-colors cursor-pointer"
+                        >
+                          Bỏ chọn tất cả
+                        </button>
+                      )}
+                    </div>
+
+                    {!hasActiveStaffSource && staff.length === 0 ? (
+                      <div
+                        className="w-full h-10 text-sm bg-slate-100/70 dark:bg-slate-800/60 border border-border-subtle rounded-xl px-3 py-2 text-muted flex items-center justify-between cursor-not-allowed select-none opacity-80"
+                        title={lockStaffMessage}
+                      >
+                        <div className="flex items-center gap-2 truncate">
+                          <i className="fa-solid fa-lock text-xs text-muted/80" />
+                          <span className="text-xs truncate">{lockStaffMessage}</span>
+                        </div>
+                        <i className="fa-solid fa-chevron-down text-muted/60 text-xs shrink-0" />
+                      </div>
+                    ) : isStaffLoading ? (
+                      <div className="w-full h-10 text-sm bg-surface border border-border-subtle rounded-xl px-3 py-2 text-muted flex items-center justify-between select-none">
+                        <div className="flex items-center gap-2">
+                          <i className="fa-solid fa-circle-notch fa-spin text-primary text-xs" />
+                          <span className="text-xs">Đang tải danh sách cán bộ...</span>
+                        </div>
+                        <i className="fa-solid fa-chevron-down text-muted/60 text-xs shrink-0" />
+                      </div>
+                    ) : staff.length === 0 ? (
+                      <div className="w-full h-10 text-sm bg-surface border border-border-subtle rounded-xl px-3 py-2 text-muted flex items-center justify-between select-none">
+                        <div className="flex items-center gap-2">
+                          <i className="fa-solid fa-user-slash text-xs text-muted/70" />
+                          <span className="text-xs">Chưa có cán bộ nào thuộc nguồn đã chọn</span>
+                        </div>
+                        <i className="fa-solid fa-chevron-down text-muted/60 text-xs shrink-0" />
+                      </div>
+                    ) : (
+                      <div className="relative" ref={staffDropdownRef}>
+                        <button
+                          type="button"
+                          data-testid="staff-recipients-trigger"
+                          onClick={() => setIsStaffDropdownOpen(prev => !prev)}
+                          className={`w-full h-10 text-sm bg-surface border rounded-xl px-3 py-2 flex items-center justify-between text-left focus:outline-none transition-fast cursor-pointer ${
+                            isStaffDropdownOpen
+                              ? 'border-primary ring-1 ring-primary'
+                              : 'border-border-subtle hover:border-border-subtle/80'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 truncate min-w-0">
+                            {form.nguoi_nhan.length > 0 ? (
+                              <>
+                                <span className="inline-flex items-center justify-center bg-primary/10 text-primary font-semibold text-xs px-2 py-0.5 rounded-full shrink-0">
+                                  {form.nguoi_nhan.length}/{staff.length}
+                                </span>
+                                <span className="truncate text-main text-xs font-medium">
+                                  {form.nguoi_nhan.length === staff.length
+                                    ? 'Tất cả cán bộ đã xổ ra'
+                                    : staff
+                                        .filter(s => form.nguoi_nhan.includes(s.id))
+                                        .map(s => s.ho_ten || s.full_name || s.username)
+                                        .join(', ')}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-muted text-xs truncate">
+                                -- Chọn cán bộ xử lý ({staff.length} cán bộ) --
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 ml-2 shrink-0">
+                            {form.nguoi_nhan.length > 0 && (
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setForm(prev => ({ ...prev, nguoi_nhan: [] }));
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.stopPropagation();
+                                    setForm(prev => ({ ...prev, nguoi_nhan: [] }));
+                                  }
+                                }}
+                                className="w-4 h-4 rounded-full flex items-center justify-center hover:bg-rose-500/20 text-muted hover:text-rose-500 transition-fast text-[11px] cursor-pointer"
+                                title="Bỏ chọn tất cả cán bộ"
+                              >
+                                <i className="fa-solid fa-xmark text-[10px]" />
+                              </span>
+                            )}
+                            <i className={`fa-solid fa-chevron-down text-muted text-xs transition-transform duration-200 ${isStaffDropdownOpen ? 'rotate-180' : ''}`} />
+                          </div>
+                        </button>
+
+                        {isStaffDropdownOpen && (
+                          <div className="absolute left-0 right-0 top-full mt-1 bg-surface border border-border-subtle rounded-xl shadow-2xl z-30 overflow-hidden animate-fadeIn">
+                            <div className="flex items-center justify-between px-3 py-2 border-b border-border-subtle/70 bg-canvas/40">
+                              <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-main hover:text-primary transition-fast">
+                                <input
+                                  type="checkbox"
+                                  checked={isAllStaffSelected}
+                                  onChange={handleToggleSelectAllStaff}
+                                  className="rounded border-border-subtle text-primary focus:ring-primary cursor-pointer w-3.5 h-3.5"
+                                />
+                                <span>Chọn tất cả</span>
+                                <span className="text-[11px] text-muted font-normal">({staff.length} cán bộ)</span>
+                              </label>
+                              {form.nguoi_nhan.length > 0 && (
+                                <span className="text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                                  Đã chọn {form.nguoi_nhan.length}/{staff.length}
+                                </span>
+                              )}
+                            </div>
+
+                            {staff.length > 4 && (
+                              <div className="p-2 border-b border-border-subtle/70 bg-canvas/20">
+                                <div className="relative">
+                                  <i className="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-muted text-xs pointer-events-none" />
+                                  <input
+                                    type="text"
+                                    value={staffSearch}
+                                    onChange={e => setStaffSearch(e.target.value)}
+                                    placeholder="Gõ tên, @username, đơn vị hoặc nhóm quyền..."
+                                    className="w-full text-xs bg-surface border border-border-subtle rounded-lg pl-7 pr-7 py-1.5 text-main placeholder:text-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-fast"
+                                  />
+                                  {staffSearch && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setStaffSearch('')}
+                                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-main text-xs cursor-pointer"
+                                    >
+                                      <i className="fa-solid fa-xmark text-[10px]" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="max-h-56 overflow-y-auto p-1 space-y-0.5 custom-scrollbar">
+                              {filteredStaff.map(s => {
+                                const isSelected = form.nguoi_nhan.includes(s.id);
+                                const deptName = s.don_vi_ten || s.department || '';
+                                const groupBadge = (s.group_names && s.group_names.length > 0) ? s.group_names[0] : '';
+                                return (
+                                  <label
+                                    key={s.id}
+                                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-fast cursor-pointer ${
+                                      isSelected ? 'bg-primary/10 text-primary font-medium' : 'hover:bg-hover text-secondary hover:text-main'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0 pr-2">
+                                      <input
+                                        type="checkbox"
+                                        checked={isSelected}
+                                        aria-label={s.ho_ten || s.full_name || s.username}
+                                        onChange={e => {
+                                          const checked = e.target.checked;
+                                          setForm(prev => ({
+                                            ...prev,
+                                            nguoi_nhan: checked
+                                              ? [...prev.nguoi_nhan, s.id]
+                                              : prev.nguoi_nhan.filter(id => id !== s.id),
+                                          }));
+                                        }}
+                                        className="rounded border-border-subtle text-primary focus:ring-primary cursor-pointer shrink-0"
+                                      />
+                                      <span className="truncate">{s.ho_ten || s.full_name || s.username}</span>
+                                      <span className="text-[11px] text-muted shrink-0">(@{s.username})</span>
+                                      {deptName && (
+                                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface border border-border-subtle text-muted shrink-0 truncate max-w-[120px]" title={deptName}>
+                                          {deptName}
+                                        </span>
+                                      )}
+                                      {groupBadge && (
+                                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-primary/10 text-primary border border-primary/20 shrink-0 truncate max-w-[110px]" title={s.group_names?.join(', ')}>
+                                          {groupBadge}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {isSelected && <i className="fa-solid fa-check text-xs text-primary shrink-0" />}
+                                  </label>
+                                );
+                              })}
+                              {filteredStaff.length === 0 && (
+                                <div className="px-3 py-3 text-center text-xs text-muted">
+                                  Không tìm thấy cán bộ nào khớp với "{staffSearch}"
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="p-2 border-t border-border-subtle/70 bg-canvas/40 flex items-center justify-between">
+                              <span className="text-[11px] text-muted">
+                                Đã chọn: <strong className="text-main font-semibold">{form.nguoi_nhan.length}</strong> / {staff.length}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setIsStaffDropdownOpen(false)}
+                                className="px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-fast cursor-pointer shadow-xs"
+                              >
+                                Xong
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Existing Attachments if editing */}
             {existingAttachments.length > 0 && (

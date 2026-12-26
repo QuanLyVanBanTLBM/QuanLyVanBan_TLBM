@@ -31,9 +31,13 @@ function buildTaskFormData(values: TaskFormValues, isEdit: boolean): FormData {
   values.directorIds.forEach((id) => data.append('directorIds', String(id)));
   values.participantIds.forEach((id) => data.append('participantIds', String(id)));
   data.append('isPublic', values.isPublic ? 'true' : 'false');
+  data.append('isImportant', values.isImportant ? 'true' : 'false');
   values.donViIds.forEach((id) => data.append('donViIds', String(id)));
+  (values.nhomQuyenIds || []).forEach((id) => data.append('nhomQuyenIds', String(id)));
   values.attachments.forEach((file) => data.append('attachments', file));
   if (isEdit) {
+    if (!values.donViIds.length) data.append('clearDonVi', 'true');
+    if (!(values.nhomQuyenIds || []).length) data.append('clearNhomQuyen', 'true');
     values.removeAttachmentIds.forEach((id) => data.append('removeAttachmentIds', String(id)));
   }
   return data;

@@ -1034,8 +1034,12 @@ describe('DocumentFormModal', () => {
       expect(screen.queryByTestId('recipient-groups-trigger')).not.toBeInTheDocument();
       expect(screen.getByTestId('quan-trong-checkbox')).toBeInTheDocument();
 
-      // Chuyển sang phạm vi Hạn chế -> hiển thị dropdown Nhóm quyền và nạp động 2 nhóm từ API
+      // Chuyển sang phạm vi Hạn chế -> hiển thị 3 chế độ chọn nguồn cán bộ
       fireEvent.change(screen.getByLabelText('Phạm vi lưu hành'), { target: { value: 'HAN_CHE' } });
+
+      // Chọn chế độ "Theo Nhóm phân quyền" -> nạp động nhóm từ API và xổ ra cán bộ thuộc nhóm để chỉ định
+      const groupModeBtn = await screen.findByTestId('recipient-mode-group');
+      fireEvent.click(groupModeBtn);
 
       const trigger = await screen.findByTestId('recipient-groups-trigger');
       expect(trigger).toBeInTheDocument();
@@ -1043,6 +1047,11 @@ describe('DocumentFormModal', () => {
 
       expect(await screen.findByText('Ban Giám đốc')).toBeInTheDocument();
       expect(await screen.findByText('Nhóm Kiểm toán mới')).toBeInTheDocument();
+
+      // Chế độ "Kết hợp cả 2" hiển thị đồng thời cả Đơn vị nhận & Nhóm phân quyền
+      fireEvent.click(screen.getByTestId('recipient-mode-both'));
+      expect(await screen.findByTestId('recipient-groups-trigger')).toBeInTheDocument();
+      expect(screen.getByText(/Đơn vị nhận \/ chủ trì xử lý/i)).toBeInTheDocument();
     } finally {
       sessionSpy.mockRestore();
       resetPermissionsCache();
@@ -1089,6 +1098,84 @@ describe('DocumentFormModal', () => {
         expect(checkbox.checked).toBe(true);
       });
     } finally {
+      sessionSpy.mockRestore();
+      resetPermissionsCache();
+    }
+  });
+
+  it('chế độ Theo Nhóm phân quyền xổ ra cán bộ thuộc nhóm và chỉ gửi đích danh cán bộ được tick vào nguoi_nhan (không mở cho cả nhóm)', async () => {
+    localStorage.setItem('tlbm_access_token', 'test-token');
+    const sessionSpy = vi.spyOn(authService, 'getSession').mockReturnValue({
+      username: 'admin',
+      fullName: 'Admin',
+      role: 'ADMIN',
+      roleTitle: 'Quản trị hệ thống',
+      token: 'test-token',
+    } as unknown as ReturnType<typeof authService.getSession>);
+    resetPermissionsCache();
+    try {
+      const getHandler = async (url: string) => {
+        if (url.includes('/auth/me/permissions/')) {
+          return { is_superuser: true, is_staff: true, permissions: ['add_vanbanden', 'add_han_che_vanbanden'] };
+        }
+        if (url.includes('/api/documents/next-so/')) return { next_so: 1 };
+        if (url.includes('/api/documents/recipient-groups/')) {
+          return [{ id: 10, name: 'Ban Giám đốc', ma_nhom_quyen: 'BGD' }];
+        }
+        if (url.includes('/api/accounts/staffs/?group_ids=10')) {
+          return [
+            { id: 101, username: 'giamdoc_a', ho_ten: 'Giám đốc A', don_vi_ten: 'Ban TGĐ', group_ids: [10], group_names: ['Ban Giám đốc'] },
+            { id: 102, username: 'giamdoc_b', ho_ten: 'Giám đốc B', don_vi_ten: 'Ban TGĐ', group_ids: [10], group_names: ['Ban Giám đốc'] },
+          ];
+        }
+        return [];
+      };
+      vi.mocked(apiClient.get).mockImplementation(getHandler);
+      vi.mocked(apiClient).mockImplementation((async (url: string, opts?: RequestInit) => {
+        if (!opts?.method || opts.method === 'GET') return getHandler(url);
+        return { id: 890 };
+      }) as unknown as typeof apiClient);
+
+      render(<DocumentFormModal open={true} onClose={vi.fn()} onSaved={vi.fn()} defaultLoai="DEN" />);
+
+      fireEvent.change(screen.getByLabelText('Phạm vi lưu hành'), { target: { value: 'HAN_CHE' } });
+      fireEvent.click(await screen.findByTestId('recipient-mode-group'));
+
+      // Chọn nhóm Ban Giám đốc -> tự tải danh sách 2 cán bộ thuộc nhóm
+      fireEvent.click(await screen.findByTestId('recipient-groups-trigger'));
+      fireEvent.click(await screen.findByLabelText('Ban Giám đốc'));
+
+      const staffTrigger = await screen.findByTestId('staff-recipients-trigger');
+      fireEvent.click(staffTrigger);
+
+      const cbA = await screen.findByLabelText('Giám đốc A');
+      expect(await screen.findByLabelText('Giám đốc B')).toBeInTheDocument();
+      fireEvent.click(cbA);
+
+      // Điền các trường bắt buộc còn lại và lưu
+      fireEvent.change(screen.getByPlaceholderText(/VD: 125\/BGDDT-VP/i), { target: { value: '890/CV-HC' } });
+      fireEvent.change(screen.getByPlaceholderText(/Nhập danh mục hồ sơ \(VD:/i), { target: { value: 'Hồ sơ mật' } });
+      fireEvent.change(screen.getByPlaceholderText(/Nhập loại văn bản/i), { target: { value: 'Công văn' } });
+      fireEvent.change(screen.getByPlaceholderText(/Ví dụ: Bộ Giáo dục và Đào tạo/i), { target: { value: 'Bộ GD&ĐT' } });
+      fireEvent.change(screen.getByPlaceholderText(/Nhập tóm tắt ngắn gọn/i), { target: { value: 'Văn bản hạn chế chọn theo nhóm' } });
+      fireEvent.change(screen.getByPlaceholderText(/Họ và tên người ký/i), { target: { value: 'Nguyễn Văn Ký' } });
+      fireEvent.change(screen.getByPlaceholderText(/VD: Thứ trưởng/i), { target: { value: 'Tổng Giám đốc' } });
+
+      fireEvent.submit(screen.getByRole('button', { name: /Lưu văn bản/i }).closest('form')!);
+
+      await waitFor(() => {
+        const writeCall = vi.mocked(apiClient).mock.calls.find(
+          ([url, opts]) => typeof url === 'string' && url.includes('/api/documents/') && ((opts as RequestInit | undefined)?.method === 'POST'),
+        );
+        expect(writeCall).toBeDefined();
+        const body = (writeCall![1] as RequestInit).body as FormData;
+        expect(body.getAll('nguoi_nhan')).toEqual(['101']);
+        // Chỉ cán bộ được tick mới xem được -> không tự gắn group 10 vào nhom_quyen
+        expect(body.getAll('nhom_quyen')).toEqual(['']);
+        expect(body.get('don_vi_nhan')).toBe('');
+      });
+    } finally {
+      localStorage.removeItem('tlbm_access_token');
       sessionSpy.mockRestore();
       resetPermissionsCache();
     }

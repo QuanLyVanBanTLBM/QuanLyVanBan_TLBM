@@ -437,16 +437,6 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                     <td className="px-4 py-3.5 font-semibold text-main whitespace-nowrap text-sm">
                       <div className="flex flex-col items-start gap-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {isUnread && (
-                            <span
-                              data-testid={`unread-indicator-${doc.id}`}
-                              className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary/15 text-primary border border-primary/30 shrink-0"
-                              title={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
-                              aria-label={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
-                            >
-                              <i className="fa-solid fa-envelope text-[10px]" />
-                            </span>
-                          )}
                           <button
                             type="button"
                             onClick={(e) => {
@@ -510,6 +500,31 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                         <i className="fa-regular fa-calendar text-muted text-xs" />
                         <span>{t('documents_ui.table.signedDate') || 'Ký ngày:'} {formatDate(doc.ngay_van_ban)}</span>
                       </div>
+                      {canView && (
+                        <div className="mt-1">
+                          {isUnread ? (
+                            <span
+                              data-testid={`unread-indicator-${doc.id}`}
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary border border-primary/25"
+                              title={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
+                              aria-label={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
+                            >
+                              <i className="fa-solid fa-envelope text-[10px]" />
+                              <span>{t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}</span>
+                            </span>
+                          ) : (
+                            <span
+                              data-testid={`read-indicator-${doc.id}`}
+                              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted"
+                              title={t('documents_ui.table.readTooltip') || 'Đã đọc'}
+                              aria-label={t('documents_ui.table.readTooltip') || 'Đã đọc'}
+                            >
+                              <i className="fa-regular fa-envelope-open text-[10px]" />
+                              <span>{t('documents_ui.table.readTooltip') || 'Đã đọc'}</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     {/* 4. Trích yếu nội dung */}
@@ -823,16 +838,6 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                         </>
                       );
                     })()}
-                    {isUnread && (
-                      <span
-                        data-testid={`unread-indicator-mobile-${doc.id}`}
-                        className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary/15 text-primary border border-primary/30 shrink-0"
-                        title={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
-                        aria-label={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
-                      >
-                        <i className="fa-solid fa-envelope text-[10px]" />
-                      </span>
-                    )}
                     <span className={`text-sm ${isUnread ? 'font-bold' : 'font-semibold'} text-main truncate hover:text-primary`}>
                       {doc.so_hieu}
                     </span>
@@ -937,6 +942,31 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                     <i className="fa-regular fa-calendar text-muted text-[10px]" />
                     <span>{t('documents_ui.table.signedDate') || 'Ký:'} {formatDate(doc.ngay_van_ban)}</span>
                   </div>
+                  {canView && (
+                    <div className="flex items-center gap-1.5 sm:col-span-2">
+                      {isUnread ? (
+                        <span
+                          data-testid={`unread-indicator-mobile-${doc.id}`}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/10 text-primary border border-primary/25"
+                          title={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
+                          aria-label={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
+                        >
+                          <i className="fa-solid fa-envelope text-[9px]" />
+                          <span>{t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}</span>
+                        </span>
+                      ) : (
+                        <span
+                          data-testid={`read-indicator-mobile-${doc.id}`}
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-muted"
+                          title={t('documents_ui.table.readTooltip') || 'Đã đọc'}
+                          aria-label={t('documents_ui.table.readTooltip') || 'Đã đọc'}
+                        >
+                          <i className="fa-regular fa-envelope-open text-[9px]" />
+                          <span>{t('documents_ui.table.readTooltip') || 'Đã đọc'}</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="flex items-center gap-1.5 truncate sm:col-span-2">
                     {loai === 'DI' || loai === 'MAT' ? (
                       <>
