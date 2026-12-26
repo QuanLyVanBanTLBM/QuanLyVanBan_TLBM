@@ -1407,6 +1407,9 @@ CREATE TABLE signing_request (
     ho_so_goc_id BIGINT REFERENCES signing_request (id) ON DELETE RESTRICT, -- [P7] trình lại sau từ chối trỏ về hồ sơ gốc
     so_hieu_van_ban VARCHAR(100) NOT NULL DEFAULT '', -- [VBTK] số hiệu văn bản trình ký nhập tay (tùy chọn)
     trich_yeu_van_ban TEXT NOT NULL DEFAULT '', -- [VBTK] trích yếu văn bản trình ký nhập tay
+    chuoi_goc_id BIGINT REFERENCES signing_request (id) ON DELETE RESTRICT, -- [CDV] hồ sơ v1 của chuỗi chuyển đơn vị; NULL khi chính nó là v1
+    so_ban_chuyen SMALLINT NOT NULL DEFAULT 1 CHECK (so_ban_chuyen >= 0), -- [CDV] số phiên bản trong chuỗi
+    chuyen_tu_id BIGINT, -- [CDV] lượt chuyển sinh ra hồ sơ; FK thêm sau khi có signing_transfer
     CONSTRAINT chk_signing_request_ma_bam_sha256 CHECK (ma_bam_tai_lieu IS NULL OR ma_bam_tai_lieu ~ '^[0-9a-f]{64}$'),
     CONSTRAINT chk_signing_request_van_ban CHECK ((document_type IS NOT NULL AND document_id IS NOT NULL) OR (document_type IS NULL AND document_id IS NULL AND trich_yeu_van_ban <> ''))
 );
@@ -1420,6 +1423,37 @@ CREATE INDEX idx_signing_request_hanchot ON signing_request (han_chot); -- Issue
 CREATE INDEX idx_signing_request_ho_so_goc ON signing_request (ho_so_goc_id); -- [P7]
 CREATE INDEX idx_signing_request_don_vi ON signing_request (don_vi_id);
 CREATE UNIQUE INDEX uq_signing_completed_doc ON signing_request (document_type, document_id) WHERE (trang_thai = 'HOAN_THANH' AND document_id IS NOT NULL);
+CREATE INDEX idx_signing_request_chuoi_goc ON signing_request (chuoi_goc_id); -- [CDV]
+CREATE INDEX idx_signing_request_chuyen_tu ON signing_request (chuyen_tu_id); -- [CDV]
+
+-- 9.4a. [CDV] Đơn vị phòng ban phối hợp của hồ sơ trình ký (issue #901)
+CREATE TABLE signing_coordinating_unit (
+    id BIGSERIAL PRIMARY KEY,
+    trinh_ky_id BIGINT NOT NULL REFERENCES signing_request (id) ON DELETE RESTRICT,
+    don_vi_id BIGINT NOT NULL REFERENCES organizations_donvi (id) ON DELETE RESTRICT,
+    CONSTRAINT uq_signing_coordinating_unit UNIQUE (trinh_ky_id, don_vi_id)
+);
+
+CREATE INDEX idx_signing_coordinating_unit_don_vi ON signing_coordinating_unit (don_vi_id);
+
+-- 9.4b. [CDV] Lượt chuyển hồ sơ đã ký xong sang đơn vị phòng ban khác (issue #901)
+CREATE TABLE signing_transfer (
+    id BIGSERIAL PRIMARY KEY,
+    trinh_ky_id BIGINT NOT NULL REFERENCES signing_request (id) ON DELETE RESTRICT,
+    don_vi_nhan_id BIGINT NOT NULL REFERENCES organizations_donvi (id) ON DELETE RESTRICT,
+    nguoi_chuyen_id BIGINT NOT NULL REFERENCES accounts_employee (id) ON DELETE RESTRICT,
+    ghi_chu TEXT NOT NULL DEFAULT '',
+    thu_hoi_luc TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_signing_transfer_trinh_ky ON signing_transfer (trinh_ky_id);
+CREATE INDEX idx_signing_transfer_don_vi_nhan ON signing_transfer (don_vi_nhan_id);
+CREATE INDEX idx_signing_transfer_nguoi_chuyen ON signing_transfer (nguoi_chuyen_id);
+CREATE UNIQUE INDEX uq_signing_transfer_hieu_luc ON signing_transfer (trinh_ky_id) WHERE (thu_hoi_luc IS NULL);
+
+ALTER TABLE signing_request
+    ADD CONSTRAINT fk_signing_request_chuyen_tu FOREIGN KEY (chuyen_tu_id) REFERENCES signing_transfer (id) ON DELETE RESTRICT;
 
 -- 9.5. Lượt trình ký (mỗi lần nộp lại tài liệu sinh 1 lượt mới)
 -- Issue #47 P1.9: Cho phép NULL ở phien_ban_van_ban; GIỮ NOT NULL cho vi_tri_luu_tep và ma_bam_tai_lieu
@@ -1802,6 +1836,21 @@ CREATE TABLE signing_comment (
 
 CREATE INDEX idx_signing_comment_trinh_ky ON signing_comment (trinh_ky_id);
 CREATE INDEX idx_signing_comment_nguoi_gui ON signing_comment (nguoi_gui_id);
+
+-- Tệp đính kèm của tin nhắn trao đổi trên hồ sơ trình ký
+CREATE TABLE signing_comment_file (
+    id BIGSERIAL PRIMARY KEY,
+    binh_luan_id BIGINT NOT NULL REFERENCES signing_comment (id) ON DELETE RESTRICT,
+    ten_tep VARCHAR(255) NOT NULL,
+    vi_tri_luu_tep VARCHAR(500) NOT NULL,
+    loai_noi_dung VARCHAR(150) NOT NULL DEFAULT '',
+    kich_thuoc BIGINT NOT NULL,
+    ma_bam VARCHAR(64) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT chk_signing_comment_file_ma_bam_sha256 CHECK (ma_bam ~ '^[0-9a-f]{64}$')
+);
+
+CREATE INDEX idx_signing_comment_file_binh_luan ON signing_comment_file (binh_luan_id);
 
 -- 9.16. Tài liệu tham khảo hoặc liên quan đính kèm vào hồ sơ trình ký
 CREATE TABLE signing_reference_file (

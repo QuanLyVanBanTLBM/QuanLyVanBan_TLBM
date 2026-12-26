@@ -21,6 +21,7 @@ from accounts.models import Position
 from signing import enums
 from signing.errors import SigningError
 from signing.models import SigningAttempt, SigningAuditLog, SigningRequest
+from signing.services import lich_lam_viec
 from signing.services import process as process_service
 from signing.services import trinh_ky as trinh_ky_service
 from signing.storage import get_storage
@@ -394,13 +395,14 @@ class GuiTests(TrinhKyBase):
         self.process = self.tao_quy_trinh("QT8", [cap1, cap2])
         luot = SigningAttempt.objects.get(trinh_ky_id=self.ho_so_da_gui()["id"])
         dau = luot.cap_ky_set.get(thu_tu=1)
-        self.assertEqual(dau.han_xu_ly - dau.thoi_diem_mo, timedelta(hours=8))
+        self.assertEqual(dau.han_xu_ly, lich_lam_viec.cong_ngay(dau.thoi_diem_mo, 1))
         self.process = self.tao_quy_trinh("QTH", [{**cap1, "so_gio_xu_ly": None}, cap2])
-        han = timezone.now() + timedelta(hours=10)
+        han = lich_lam_viec.cong_thoi_gian(timezone.now(), timedelta(hours=10))
         pk = self.tao_nhap(han_chot=han.isoformat()).data["id"]
         self.gui(pk, khoa="k2")
         dau = SigningAttempt.objects.get(trinh_ky_id=pk).cap_ky_set.get(thu_tu=1)
-        self.assertAlmostEqual((dau.han_xu_ly - dau.thoi_diem_mo).total_seconds(), 5 * 3600, delta=5)
+        self.assertAlmostEqual(
+            lich_lam_viec.khoang_cach(dau.thoi_diem_mo, dau.han_xu_ly).total_seconds(), 5 * 3600, delta=5)
 
     def test_send_requires_key_permission_and_creator(self):
         pk = self.tao_nhap().data["id"]

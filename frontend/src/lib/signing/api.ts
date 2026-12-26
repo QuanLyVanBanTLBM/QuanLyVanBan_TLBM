@@ -110,11 +110,19 @@ export const signingApi = {
   /** Tạo bản ghi Văn bản đi dự thảo (`hien_thi=False`) từ hồ sơ đã ký xong kèm PDF hoàn tất. */
   chuyenVanBanDiDuThao: (id: number, body: ChuyenVanBanDiDuThaoInput) =>
     apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/chuyen-van-ban-di-du-thao/`, body),
+  /** Chuyển hồ sơ đã ký xong sang đơn vị phòng ban khác; đơn vị nhận tiếp nhận thì sinh phiên bản kế tiếp (#901). */
+  chuyenDonVi: (id: number, body: { don_vi_nhan: number; ghi_chu: string }) =>
+    apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/chuyen-don-vi/`, body),
+  thuHoiChuyenDonVi: (id: number) =>
+    apiClient.delete<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/chuyen-don-vi/`),
+  /** Trả hồ sơ nháp mới của đơn vị nhận. */
+  tiepNhanChuyenDonVi: (id: number, quy_trinh: number) =>
+    apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/tiep-nhan/`, { quy_trinh }),
   /** Sửa hồ sơ nháp: hạn chót, ghi chú, số hiệu/trích yếu nhập tay, thay tệp (multipart). */
   suaNhap: (id: number, form: FormData) =>
     apiClient<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/`, { method: 'PATCH', body: form }),
-  gui: (id: number, khoa: string, chon_nguoi_ky: Record<string, number>, vi_tri_ky: Record<string, ViTriKy>) =>
-    apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/gui/`, { chon_nguoi_ky, vi_tri_ky }, tieuDe(khoa)),
+  gui: (id: number, khoa: string, chon_nguoi_ky: Record<string, number>, vi_tri_ky: Record<string, ViTriKy>, noi_dung_sua = '') =>
+    apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/gui/`, { chon_nguoi_ky, vi_tri_ky, noi_dung_sua }, tieuDe(khoa)),
   huy: (id: number, khoa: string, ly_do: string) =>
     apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/huy/`, { ly_do }, tieuDe(khoa)),
   /** Tài khoản có thể thay người ký `nguoiKyId`: đã lọc theo quyền ký, khóa quyền ký, cấp và thứ bậc chức vụ. */
@@ -146,11 +154,17 @@ export const signingApi = {
   guiTinNhan: (id: number, noi_dung: string) =>
     apiClient.post<TinNhan>(`${SIGNING_BASE}/trinh-ky/${id}/trao-doi/`, { noi_dung }),
   binhLuan: (id: number) => apiClient.get<BinhLuanHoSo[]>(`${SIGNING_BASE}/trinh-ky/${id}/binh-luan/`),
-  guiBinhLuan: (id: number, noi_dung: string) =>
-    apiClient.post<BinhLuanHoSo>(`${SIGNING_BASE}/trinh-ky/${id}/binh-luan/`, { noi_dung }),
-  giaiQuyet: (id: number, khoa: string, tep: File, vi_tri_ky?: Record<string, ViTriKy>) => {
+  guiBinhLuan: (id: number, noi_dung: string, dsTep: File[] = []) => {
+    const form = new FormData();
+    form.append('noi_dung', noi_dung);
+    dsTep.forEach((f) => form.append('tep', f));
+    return postForm<BinhLuanHoSo>(`/trinh-ky/${id}/binh-luan/`, form);
+  },
+  tepBinhLuan: (id: number, tepId: number) => layBlob(`/trinh-ky/${id}/binh-luan/tep/${tepId}/`),
+  giaiQuyet: (id: number, khoa: string, tep: File, noi_dung_sua: string, vi_tri_ky?: Record<string, ViTriKy>) => {
     const form = new FormData();
     form.append('tep', tep);
+    form.append('noi_dung_sua', noi_dung_sua);
     if (vi_tri_ky && Object.keys(vi_tri_ky).length) form.append('vi_tri_ky', JSON.stringify(vi_tri_ky));
     return postForm<HoSoChiTiet>(`/trinh-ky/${id}/giai-quyet/`, form, khoa);
   },

@@ -1,5 +1,5 @@
 /** Trang quản trị quyền ký: dòng trạng thái PIN hiển thị thành khối riêng; bố cục thẻ dưới breakpoint sm giữ nút Thao tác trong khung. */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signingApi } from '@lib/signing/api';
@@ -37,5 +37,20 @@ describe('QuanTriQuyenKyPage', () => {
     expect(sai.tagName).toBe('DIV');
     expect(screen.getByText('Bình thường', { selector: 'div' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Khóa quyền/ })).toHaveLength(2);
+  });
+
+  it('danh sách dài chia 10 tài khoản mỗi trang', async () => {
+    vi.mocked(signingApi.quanTriNguoiDung).mockResolvedValue(Array.from({ length: 23 }, (_, i) => nguoi(i + 2, 0)));
+    render(
+      <MemoryRouter><SigningContext.Provider value={{ toi: QUAN_TRI, taiLaiToi: () => undefined }}>
+        <QuanTriQuyenKyPage />
+      </SigningContext.Provider></MemoryRouter>,
+    );
+    expect(await screen.findByText('Người 11')).toBeInTheDocument();
+    expect(screen.queryByText('Người 12')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Sau/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Sau/ }));
+    expect(screen.getByText('Hiển thị 21–23 trên 23 tài khoản')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Khóa quyền/ })).toHaveLength(3);
   });
 });

@@ -11,7 +11,7 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
 }
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ChuyenVanBanDiDialog from '@components/signing/ChuyenVanBanDiDialog';
 import HoSoChatPanel from '@components/signing/HoSoChatPanel';
@@ -24,6 +24,7 @@ import ChiTietPage from './ChiTietPage';
 import DanhSachPage from './DanhSachPage';
 import QuyTrinhPage from './QuyTrinhPage';
 import ThongKeBanPage from './ThongKeBanPage';
+import { chonMuc } from '../../test/chonMuc';
 
 vi.mock('@components/signing/XemPdf', () => ({
   default: () => <div data-testid="xem-pdf-mock" />,
@@ -56,6 +57,7 @@ vi.mock('@lib/signing/api', async () => {
       canBoTheoChucVu: vi.fn(),
       canBoTheoNhomQuyen: vi.fn(),
       binhLuan: vi.fn(),
+      tepBinhLuan: vi.fn(),
       guiBinhLuan: vi.fn(),
       taiThamKhao: vi.fn(),
       themThamKhao: vi.fn(),
@@ -139,11 +141,10 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
 
     fireEvent.change(screen.getByLabelText(/Mã tra cứu/), { target: { value: 'QT-M3' } });
     fireEvent.change(screen.getByLabelText(/Tên quy trình/), { target: { value: 'Quy trình nhóm quyền' } });
-    fireEvent.change(screen.getByLabelText(/Hạn xử lý \(ngày\)/), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText(/Hạn xử lý \(ngày làm việc\)/), { target: { value: '5' } });
 
     const chonChucVu = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    await waitFor(() => expect(within(chonChucVu).getByRole('option', { name: 'Trưởng phòng' })).toBeInTheDocument());
-    fireEvent.change(chonChucVu, { target: { value: 'Trưởng phòng' } });
+    await chonMuc(chonChucVu, 'Trưởng phòng');
 
     // Không chọn người cụ thể vẫn cho phép lưu (mọi người thuộc chức vụ đều được ký)
     expect(screen.getByText(/mọi người thuộc chức vụ “Trưởng phòng” đều được ký/)).toBeInTheDocument();
@@ -164,7 +165,7 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
     // Chuyển sang Theo nhóm quyền và lưu không chọn người cụ thể
     fireEvent.click(screen.getByRole('button', { name: 'Theo nhóm quyền' }));
     const chonNhom = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    fireEvent.change(chonNhom, { target: { value: '11' } });
+    await chonMuc(chonNhom, '11');
     expect(await screen.findByText(/mọi người thuộc nhóm quyền “Ban Giám đốc” đều được ký/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
@@ -196,10 +197,9 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
     fireEvent.change(screen.getByLabelText(/Mã tra cứu/), { target: { value: 'QT-BAN' } });
     fireEvent.change(screen.getByLabelText(/Tên quy trình/), { target: { value: 'Quy trình theo Ban' } });
     const chonChucVu = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    await waitFor(() => expect(within(chonChucVu).getByRole('option', { name: 'Trưởng phòng' })).toBeInTheDocument());
     // Chưa chọn chức vụ thì không có nút Chọn tất cả (tránh chọn cả danh bạ)
     expect(screen.queryByRole('button', { name: /^Chọn tất cả/ })).not.toBeInTheDocument();
-    fireEvent.change(chonChucVu, { target: { value: 'Trưởng phòng' } });
+    await chonMuc(chonChucVu, 'Trưởng phòng');
 
     // Chọn hai người cụ thể: nhắc rằng từng người đều phải ký
     const oTim = screen.getByRole('textbox', { name: 'Thêm người ký' });
@@ -209,7 +209,7 @@ describe('Mục 3 & Mục 5 & Mục 7 trên QuyTrinhPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Hoàng Đức Nam/ }));
     expect(screen.getByText(/Từng người được chọn đều phải ký/)).toBeInTheDocument();
 
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Ban của cấp ký 1' }), { target: { value: '2' } });
+    await chonMuc(await screen.findByRole('combobox', { name: 'Đơn vị phòng ban của cấp ký 1' }), '2');
     fireEvent.click(await screen.findByRole('button', { name: 'Chọn tất cả (1)' }));
     expect(screen.getByText(/Đã chọn tất cả người thuộc “Trưởng phòng · Ban Nhân sự”/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
@@ -352,6 +352,32 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
     ],
   };
 
+  it('người chỉ xem nội dung văn bản không thấy trao đổi ở chi tiết và danh sách', async () => {
+    const chiXem: HoSoChiTiet = { ...hoSoMau, xem_trao_doi: false };
+    api.chiTiet.mockResolvedValue(chiXem);
+    for (const taiTep of [api.tepGoc, api.tepCuaLuot, api.tepDaKy, api.tepHoanTat, api.anhChuKy]) {
+      taiTep.mockResolvedValue(new Blob(['x']));
+    }
+    api.timVanBanDi.mockResolvedValue([]);
+    api.danhSach.mockResolvedValue({ count: 1, next: null, previous: null, results: [chiXem] });
+    api.thongKe.mockResolvedValue({ tat_ca: 1, cho_ky: 0, qua_han: 0, hoan_thanh: 1, tra_lai: 0 });
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/approvals/50']}>
+        <SigningContext.Provider value={{ toi: QUAN_TRI, taiLaiToi: () => undefined }}>
+          <Routes><Route path="/approvals/:id" element={<ChiTietPage />} /></Routes>
+        </SigningContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Trình gấp')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Nội dung ý kiến')).not.toBeInTheDocument();
+    expect(api.binhLuan).not.toHaveBeenCalled();
+    unmount();
+
+    boc(<DanhSachPage hop="tat_ca" />);
+    expect((await screen.findAllByText(/Hồ sơ #50/)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Trao đổi/ })).not.toBeInTheDocument();
+  });
+
   it('chat hồ sơ mở được từ cả trang chi tiết và danh sách với cùng một nội dung API', async () => {
     const tinBanDau = [
       {
@@ -382,7 +408,7 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
       target: { value: 'Đã cập nhật đầy đủ' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Gửi ý kiến/ }));
-    await waitFor(() => expect(api.guiBinhLuan).toHaveBeenCalledWith(50, 'Đã cập nhật đầy đủ'));
+    await waitFor(() => expect(api.guiBinhLuan).toHaveBeenCalledWith(50, 'Đã cập nhật đầy đủ', []));
     expect(await screen.findByText('Đã cập nhật đầy đủ')).toBeInTheDocument();
     unmount();
 
@@ -394,6 +420,42 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
     const hopChat = await screen.findByRole('dialog', { name: /Trao đổi hồ sơ #50/ });
     expect(within(hopChat).getByText('Đề nghị rà soát phụ lục 2')).toBeInTheDocument();
     expect(api.binhLuan).toHaveBeenLastCalledWith(50);
+  });
+
+  it('trao đổi gửi được chỉ kèm tệp, bỏ tệp đã chọn, chặn quá số tệp và tải tệp của tin nhắn', async () => {
+    api.binhLuan.mockResolvedValue([{
+      id: 1, trinh_ky: 50, nguoi_gui: 9, ten_nguoi_gui: 'Người gửi', noi_dung: '', created_at: '2026-12-01T08:30:00Z',
+      tep_dinh_kem: [{ id: 7, ten_tep: 'du-toan.xlsx', loai_noi_dung: '', kich_thuoc: 2048 }],
+    }]);
+    api.guiBinhLuan.mockResolvedValue({
+      id: 2, trinh_ky: 50, nguoi_gui: 1, ten_nguoi_gui: 'Người gửi', noi_dung: '', created_at: '2026-12-01T08:35:00Z',
+      tep_dinh_kem: [{ id: 8, ten_tep: 'a.pdf', loai_noi_dung: '', kich_thuoc: 1 }],
+    });
+    api.tepBinhLuan.mockResolvedValue(new Blob(['x']));
+    URL.createObjectURL = vi.fn(() => 'blob:tep');
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+    boc(<HoSoChatPanel hoSoId={50} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tải tệp du-toan.xlsx' }));
+    await waitFor(() => expect(api.tepBinhLuan).toHaveBeenCalledWith(50, 7));
+
+    const nutGui = screen.getByRole('button', { name: /Gửi ý kiến/ });
+    const oTep = screen.getByLabelText('Đính kèm tệp');
+    const tep = (ten: string) => new File(['x'], ten);
+    expect(nutGui).toBeDisabled();
+    fireEvent.change(oTep, { target: { files: ['1', '2', '3', '4', '5', '6'].map(tep) } });
+    expect(screen.getByText(/đính kèm tối đa 5 tệp/)).toBeInTheDocument();
+    expect(nutGui).toBeDisabled();
+
+    const a = tep('a.pdf');
+    fireEvent.change(oTep, { target: { files: [a, tep('b.pdf')] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ tệp b.pdf' }));
+    fireEvent.click(nutGui);
+    await waitFor(() => expect(api.guiBinhLuan).toHaveBeenCalledWith(50, '', [a]));
+    expect(await screen.findByRole('button', { name: 'Tải tệp a.pdf' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bỏ tệp a.pdf' })).not.toBeInTheDocument();
+    click.mockRestore();
   });
 
   it('hiển thị và tải xuống tài liệu tham khảo đính kèm trên hồ sơ', async () => {
@@ -492,9 +554,17 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
           ty_le_hoan_thanh: 0,
         },
       ],
+      thoi_gian_ky: { da_ky: 4, dang_cho: 1, tre_han: 1, gio_trung_binh: 6.5, ty_le_tre: 25, theo_cap: [
+        { ma_quy_trinh: 'QT', ten_quy_trinh: 'Duyệt tờ trình', thu_tu: 2, ten_cap_ky: 'Giám đốc', da_ky: 4, dang_cho: 0,
+          tre_han: 1, gio_trung_binh: 6.5, ty_le_tre: 25 },
+        { ma_quy_trinh: 'QT', ten_quy_trinh: 'Duyệt tờ trình', thu_tu: 1, ten_cap_ky: 'Trưởng phòng', da_ky: 0, dang_cho: 1,
+          tre_han: 0, gio_trung_binh: null, ty_le_tre: 0 }] },
     });
 
     boc(<ThongKeBanPage />);
+    expect(await screen.findByText('Trung bình 6,5 giờ làm việc mỗi cấp, trễ hạn 25%.')).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Cấp 2: Giám đốc.*6,5 giờ 4 0 1 25%/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Cấp 1: Trưởng phòng.*Chưa ký xong lần nào/ })).toBeInTheDocument();
     expect(await screen.findByText('62.5%')).toBeInTheDocument();
     expect(screen.getAllByText('Ban CNTT').length).toBeGreaterThan(0);
 
@@ -509,7 +579,7 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
 
     // Ban chưa có hồ sơ ẩn mặc định, bấm nút mới hiện
     expect(screen.queryByRole('cell', { name: 'Ban Pháp chế' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Hiện thêm 1 Ban chưa có hồ sơ/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Hiện thêm 1 đơn vị phòng ban chưa có hồ sơ/ }));
     expect(screen.getByRole('cell', { name: 'Ban Pháp chế' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByTitle('Tháng 12: 5'));
@@ -555,7 +625,7 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
       </MemoryRouter>,
     );
 
-    const nutChuyen = await screen.findByRole('button', { name: 'Chuyển sang văn bản đi dự thảo' });
+    const nutChuyen = await screen.findByRole('button', { name: 'Chuyển sang văn bản đi' });
     expect(nutChuyen).toBeInTheDocument();
 
     fireEvent.click(nutChuyen);
@@ -564,6 +634,28 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
 
     const lienKet = await screen.findByRole('link', { name: /Mở Văn bản đi để ban hành/ });
     expect(lienKet).toHaveAttribute('href', '/documents/outgoing?detail=88');
+  });
+
+  it('sang từ hộp xem nhanh thì mở sẵn hộp chuyển sang văn bản đi; đóng rồi không tự mở lại', async () => {
+    api.chiTiet.mockResolvedValue(hoSoMau);
+    api.tepGoc.mockResolvedValue(new Blob([new Uint8Array(8)]));
+    api.anhChuKy.mockResolvedValue(new Blob(['img']));
+    api.binhLuan.mockResolvedValue([]);
+    api.timVanBanDi.mockResolvedValue([]);
+    const boTrang = createMemoryRouter([{ path: '/approvals/:id', element: <ChiTietPage /> }], {
+      initialEntries: [{ pathname: '/approvals/50', state: { hop: 'toi_gui', moChuyenVanBanDi: true } }],
+    });
+    render(
+      <SigningContext.Provider value={{ toi: QUAN_TRI, taiLaiToi: () => undefined }}>
+        <RouterProvider router={boTrang} />
+      </SigningContext.Provider>,
+    );
+
+    const hop = await screen.findByRole('dialog', { name: 'Chuyển sang văn bản đi' });
+    fireEvent.click(within(hop).getByRole('button', { name: 'Hủy bỏ' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(boTrang.state.location.state).toEqual({ hop: 'toi_gui' });
+    expect(screen.getByRole('button', { name: 'Chuyển sang văn bản đi' })).toBeInTheDocument();
   });
 
   it('Bug 6 (FE): mở sửa quy trình nháp theo chức vụ tự khôi phục chuc_vu_cap_id và lọc đúng cán bộ cùng chức vụ', async () => {
@@ -653,12 +745,12 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
     };
     boc(<SuaNhapDialog hoSo={hoSoNhap} onDong={() => undefined} onXong={() => undefined} />);
 
-    const oBan = await screen.findByLabelText(/^Ban/);
-    await waitFor(() => expect(oBan).toHaveValue('1'));
+    const oBan = await screen.findByLabelText(/^Đơn vị phòng ban/);
+    await waitFor(() => expect((oBan as HTMLInputElement).value).not.toBe(''));
 
-    fireEvent.change(oBan, { target: { value: '' } });
+    await chonMuc(oBan, '');
     expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
-    expect(screen.getByText(/Vui lòng chọn Ban/)).toBeInTheDocument();
+    expect(screen.getByText(/Vui lòng chọn đơn vị phòng ban/)).toBeInTheDocument();
   });
 
   it('Bug 8 (FE): HoSoChatPanel có nút Làm mới tải thêm bình luận mới từ API', async () => {

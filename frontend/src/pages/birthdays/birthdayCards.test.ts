@@ -73,6 +73,67 @@ describe('public birthday card layouts', () => {
     }
   });
 
+  it('shows the welcome card through its own API and announcement', async () => {
+    const html = readFileSync(resolve(cardDirectory, 'new-staff.html'), 'utf8');
+    expect(html).toContain('data-birthday-card="02"');
+    expect(html).not.toMatch(/sinh nhật|Ông\/Bà|Trân trọng/i);
+
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const script = page.querySelector<HTMLScriptElement>('script[src^="/birthday-cards/personalize.js"]')!;
+    document.body.innerHTML = page.body.innerHTML;
+    window.history.replaceState(null, '', '/birthday-cards/new-staff.html#token=test-token');
+    const request = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        card: {
+          display_name: 'Bà Đỗ Minh Hoa', job_title: '', title: 'Chào đón nhân tài mới',
+          message: 'Từ nay chị là một thành viên của Phòng Pháp chế.', salutation: 'chị', position: 'Chuyên viên', department: 'Phòng Pháp chế',
+          photo: 'data:image/jpeg;base64,AAAA',
+        },
+      }),
+    });
+    vi.stubGlobal('fetch', request);
+    vi.stubGlobal('confetti', vi.fn());
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(createCanvasContext());
+    const currentScript = vi.spyOn(document, 'currentScript', 'get').mockReturnValue(script);
+
+    new Function(readFileSync(resolve(cardDirectory, 'personalize.js'), 'utf8'))();
+    currentScript.mockRestore();
+    new Function(readFileSync(resolve(cardDirectory, 'motion.js'), 'utf8'))();
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+
+    expect(request).toHaveBeenCalledWith('/api/accounts/new-staff/card/', expect.anything());
+    await waitFor(() => expect(document.querySelector('.plaque-name')).toHaveTextContent('Bà Đỗ Minh Hoa'));
+    expect(document.querySelector('h1')).toHaveTextContent('Chào đón nhân tài mới');
+    expect(document.querySelector('.plaque-info')).toHaveTextContent('Chức vụ: Chuyên viên');
+    expect(document.querySelector('.body-wrap')).toHaveTextContent('Từ nay chị là một thành viên của Phòng Pháp chế');
+    expect(document.querySelector('#celebrateBtn')).toHaveTextContent('Chào đón nhân tài mới');
+    const portrait = document.querySelector<HTMLImageElement>('[data-card-photo]')!;
+    expect(portrait.hidden).toBe(false);
+    expect(portrait.getAttribute('src')).toBe('data:image/jpeg;base64,AAAA');
+    document.querySelector<HTMLButtonElement>('#celebrateBtn')?.click();
+    expect(document.querySelector('[role="status"]')).toHaveTextContent('Chào mừng bạn');
+    window.dispatchEvent(new Event('pagehide'));
+  });
+
+  it.each([...layouts, '', '99'])('applies welcome card look "%s" before the address is cleaned', (look) => {
+    const html = readFileSync(resolve(cardDirectory, 'new-staff.html'), 'utf8').replace(/\r\n/g, '\n');
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const [readLook, setMotion] = [...page.querySelectorAll('script:not([src])')].map((script) => script.textContent!);
+    document.body.innerHTML = page.body.innerHTML;
+    window.history.replaceState(null, '', `/birthday-cards/new-staff.html${look && `?mau=${look}`}#token=t`);
+    new Function(readLook)();
+    new Function(setMotion)();
+
+    const expected = layouts.includes(look) ? look : '02';
+    expect(document.documentElement.dataset.look).toBe(expected);
+    if (expected !== '02') expect(html).toContain(`    [data-look="${expected}"] {\n      --bg:`);
+    const motion = document.getElementById('cardRoot')!.dataset.birthdayCard;
+    expect(motion).toBe(expected === '03' ? '01' : expected);
+    expect(readFileSync(resolve(cardDirectory, 'motion.js'), 'utf8')).toContain(`'${motion}': {`);
+    delete document.documentElement.dataset.look;
+  });
+
   it('hides empty optional fields when a layout assigns display styles', async () => {
     document.body.innerHTML = '<small data-card-optional="job_title" hidden style="display: block"><span data-card-field="job_title"></span></small>';
     window.history.replaceState(null, '', '/birthday-cards/01.html#token=test-token');

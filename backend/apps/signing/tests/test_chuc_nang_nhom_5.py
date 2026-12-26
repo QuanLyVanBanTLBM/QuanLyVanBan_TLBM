@@ -139,6 +139,8 @@ class ThongBaoTests(KyBase):
         self.assertTrue(all(x["loai_thong_bao"] == "CAN_KY" for x in r_loc.data["results"]))
         r_loc_khac = c1.get("/api/v1/signing/thong-bao/", {"loai_thong_bao": "HUY"})
         self.assertEqual(r_loc_khac.data["count"], 0)
+        r_nhieu = c1.get("/api/v1/signing/thong-bao/", {"loai_thong_bao": "HUY,CAN_KY"})
+        self.assertEqual(r_nhieu.data["results"], r_loc.data["results"])
         r_loc_sai = c1.get("/api/v1/signing/thong-bao/", {"loai_thong_bao": "khong-ton-tai"})
         self.assertEqual((r_loc_sai.status_code, r_loc_sai.data["code"]), (400, "tham_so_khong_hop_le"))
 

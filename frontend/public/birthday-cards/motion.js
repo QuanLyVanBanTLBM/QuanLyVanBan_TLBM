@@ -438,7 +438,7 @@
 
   function celebrate(target) {
     status.textContent = '';
-    status.textContent = 'Chúc mừng sinh nhật! Chúc một tuổi mới nhiều niềm vui.';
+    status.textContent = card.dataset.celebrationMessage || 'Chúc mừng sinh nhật! Chúc một tuổi mới nhiều niềm vui.';
     card.querySelector('#candleFlames')?.classList.add('blown');
     if (reduceMotion) return;
 

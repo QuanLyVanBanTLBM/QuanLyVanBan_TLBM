@@ -1,5 +1,5 @@
 /**
- * Thay người ký (#500, phân vùng 3 của #447): người tạo hoặc quản trị viên thay người ký đang chờ có quyền ký bị khóa.
+ * Thay người ký (#500, phân vùng 3 của #447): người tạo hoặc quản trị viên thay người ký đang chờ (vắng mặt, quá hạn hoặc bị khóa quyền ký).
  * Danh sách ứng viên do máy chủ lọc (quyền ký, khóa quyền ký, trùng cấp, thứ bậc chức vụ); lý do bắt buộc.
  */
 import { useEffect, useState } from 'react';
@@ -10,6 +10,7 @@ import { useTai } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSoChiTiet, NguoiKyLuot } from '@lib/signing/types';
 import { DangTai, HopThoai, LoiTai, ThongBao, TruongNhap } from './ChungUI';
+import OChonTim from '@components/signing/OChonTim';
 
 interface Props {
   hoSo: HoSoChiTiet;
@@ -63,12 +64,14 @@ export default function ThayNguoiKyDialog({ hoSo, nguoiKyThayDuoc, onDong, onXon
       </>}>
       <p className="text-sm text-secondary">{t('thayNguoiKy.goiY')}</p>
       <TruongNhap nhan={t('thayNguoiKy.nguoiCanThay')}>
-        <select className={LOP_O_NHAP} value={nguoiKyId} disabled={dangLam}
-          onChange={(e) => { setNguoiKyId(Number(e.target.value)); setNguoiMoiId(''); }}>
-          {nguoiKyThayDuoc.map((n) => (
-            <option key={n.id} value={n.id}>{n.ten_nguoi_ky}{n.ten_chuc_vu ? ` · ${n.ten_chuc_vu}` : ''}</option>
-          ))}
-        </select>
+        <OChonTim
+          value={String(nguoiKyId)}
+          disabled={dangLam}
+          muc={nguoiKyThayDuoc.map((n) => ({
+            value: String(n.id), nhan: `${n.ten_nguoi_ky}${n.ten_chuc_vu ? ` · ${n.ten_chuc_vu}` : ''}`,
+          }))}
+          onDoi={(v) => { setNguoiKyId(Number(v)); setNguoiMoiId(''); }}
+        />
       </TruongNhap>
       <TruongNhap nhan={t('thayNguoiKy.nguoiThay')} batBuoc>
         <input className={LOP_O_NHAP} placeholder={t('thayNguoiKy.timNguoi')} aria-label={t('thayNguoiKy.timNguoi')}

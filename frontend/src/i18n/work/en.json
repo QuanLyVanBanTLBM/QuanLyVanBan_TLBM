@@ -71,6 +71,8 @@
     "filter": {
       "status": "Status",
       "all": "All",
+      "donVi": "Department",
+      "allDonVi": "All departments",
       "createdFrom": "From date",
       "createdTo": "To date",
       "searchPlaceholder": "Search task content by keyword",

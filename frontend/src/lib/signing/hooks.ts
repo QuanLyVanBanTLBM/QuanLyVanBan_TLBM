@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { signingApi, taoKhoaChongTrung } from './api';
-import type { NguoiDungHienTai } from './types';
+import { signingApi, taoKhoaChongTrung, SO_HO_SO_MOI_TRANG } from './api';
+import type { HoSo, NguoiDungHienTai } from './types';
 
 /**
  * Tải dữ liệu bất đồng bộ; `tai()` để tải lại. "Đang tải" suy ra từ khóa (phụ thuộc + số lần tải lại) chưa có
@@ -64,6 +64,17 @@ export function coQuyen(toi: NguoiDungHienTai | null, ma: string): boolean {
   return Boolean(toi?.quyen?.[ma]);
 }
 
+/** Ký nhiều hồ sơ chỉ dùng được với PIN: mã OTP cấp riêng cho từng hồ sơ. */
+export function coTheKyNhieu(toi: NguoiDungHienTai | null): boolean {
+  return coQuyen(toi, 'sign_trinhky') && !toi?.ky_bang_otp && !toi?.khoa_quyen_ky;
+}
+
+/** Hồ sơ đã ký xong, chưa gắn văn bản đi và không đang chuyển sang đơn vị khác; cùng điều kiện quyền với API `chuyen-van-ban-di-du-thao/`. */
+export function coTheChuyenVanBanDi(hoSo: HoSo, toi: NguoiDungHienTai | null): boolean {
+  return hoSo.trang_thai === 'HOAN_THANH' && hoSo.van_ban_id == null && !hoSo.chuyen_don_vi
+    && Boolean(toi && (toi.id === hoSo.create_by || toi.la_quan_tri || coQuyen(toi, 'add_vanbandi')));
+}
+
 /**
  * Ảnh chữ ký cá nhân dưới dạng object URL, tải qua apiClient có Bearer (thẻ img trần không gửi Authorization).
  * Trả null khi chưa có ảnh, đang tải hoặc tải lỗi (401/404...): giao diện hiển thị trạng thái trống.
@@ -94,4 +105,21 @@ export function useAnhChuKyCaNhan(coAnh: boolean | undefined, nguoiId: number | 
   }, [khoa]);
 
   return khoa && ket_qua?.khoa === khoa ? ket_qua.url : null;
+}
+
+/**
+ * Phân trang tại trình duyệt cho danh sách máy chủ trả nguyên một lần. Đổi `khoaLoc` (từ khóa, bộ lọc) thì về trang 1;
+ * danh sách ngắn đi (xóa, lọc) thì lùi về trang cuối còn lại.
+ */
+export function usePhanTrangTaiCho<T>(ds: T[], khoaLoc = '', soMoiTrang = SO_HO_SO_MOI_TRANG) {
+  const [chon, setChon] = useState({ khoa: khoaLoc, trang: 1 });
+  const tongTrang = Math.max(1, Math.ceil(ds.length / soMoiTrang));
+  const trang = Math.min(chon.khoa === khoaLoc ? chon.trang : 1, tongTrang);
+  return {
+    trang,
+    setTrang: (so: number) => setChon({ khoa: khoaLoc, trang: so }),
+    hien: ds.slice((trang - 1) * soMoiTrang, trang * soMoiTrang),
+    soMoiTrang,
+    tong: ds.length,
+  };
 }

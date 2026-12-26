@@ -12,6 +12,8 @@
     "quanLyQuyenKy": "Signing access"
   },
   "chung": {
+    "goDeTim": "Type to search…",
+    "khongCoMuc": "No matching items.",
     "dangTai": "Loading…",
     "thuLai": "Retry",
     "huyBo": "Cancel",
@@ -35,7 +37,8 @@
     "chuaChonTep": "No file chosen",
     "trangKhongTonTai": "Page not found.",
     "veDanhSach": "Back to the request list",
-    "toiDaKyTu": "Up to {so} characters"
+    "toiDaKyTu": "Up to {so} characters",
+    "kyTu": "characters"
   },
   "trangThai": {
     "NHAP": "Draft",
@@ -82,7 +85,6 @@
     "maHoSo": "Request",
     "vanBanChuaDinhDanh": "Document has no reference number or summary",
     "vanBan": "Document for signing",
-    "taiLieuDocLap": "Unregistered draft PDF",
     "quyTrinh": "Workflow",
     "ban": "Department",
     "donViApDung": "Applicable department",
@@ -92,7 +94,9 @@
     "ngayGui": "Submitted",
     "hanChot": "Deadline",
     "timKiem": "Search",
-    "goiYTim": "Number, summary, request number, process…",
+    "goiYTim": "Number, summary, request number, signer…",
+    "timTatCa": "Search all requests",
+    "goiYTimTatCa": "Search all: request number, document number, summary, workflow, department, submitter, signer, file name…",
     "tatCa": "All",
     "tuNgay": "From",
     "denNgay": "To",
@@ -120,7 +124,12 @@
     "sau": "Next",
     "trang": "Page {trang}/{tong}",
     "tomTat": "Showing {dau}–{cuoi} of {tong} requests",
-    "tomTatTep": "Showing {dau}–{cuoi} of {tong} files"
+    "tomTatTep": "Showing {dau}–{cuoi} of {tong} files",
+    "tomTatQuyTrinh": "Showing {dau}–{cuoi} of {tong} processes",
+    "tomTatTaiKhoan": "Showing {dau}–{cuoi} of {tong} accounts",
+    "tomTatBan": "Showing {dau}–{cuoi} of {tong} departments",
+    "tomTatLichSu": "Showing {dau}–{cuoi} of {tong} entries",
+    "tomTatCap": "Showing {dau}–{cuoi} of {tong} signing levels"
   },
   "tao": {
     "buoc1": "Request details",
@@ -138,7 +147,7 @@
     "quayLaiHoSo": "Back to the draft",
     "hanChot": "Deadline (optional)",
     "ghiChu": "Note (optional)",
-    "tep": "Unregistered draft PDF (max 20 MB)",
+    "tep": "PDF to be signed (max 20 MB)",
     "taoNhap": "Save draft and preview",
     "nguoiKyDuKien": "Signers in the workflow",
     "theoChucVu": "By position — resolved on submit",
@@ -160,11 +169,11 @@
     "chonVanBanDi": "Select a registered outgoing document",
     "nhapVanBanKhac": "Upload draft",
     "hanXuLy": "Processing deadline",
-    "hanTheoQuyTrinh": "{so} days (counted from request creation)",
+    "hanTheoQuyTrinh": "{so} working days (counted from request creation)",
     "khongGioiHanNgay": "No time limit",
     "chonQuyTrinhDeXemHan": "Automatically calculated from selected process",
     "goiYChonVanBanDi": "Select a registered outgoing document, then choose a PDF attached to that record. Its number and summary are used.",
-    "goiYNhapKhac": "The uploaded PDF is a draft with no official document number; the system assigns a request code automatically. Once signing is complete, open the request and choose “Convert to draft outgoing document”: the system creates an outgoing document with the signed PDF attached, ready to be checked and issued manually.",
+    "goiYNhapKhac": "The uploaded PDF is a draft with no official document number; the system assigns a request code automatically. Once signing is complete, open the request and choose “Convert to outgoing document”: the system creates a draft outgoing document with the signed PDF attached, ready to be checked and issued manually.",
     "tepDinhKem": "PDF attached to the outgoing document",
     "chonTepDinhKem": "— Select a PDF —",
     "khongCoTepPdf": "This outgoing document has no PDF attachment.",
@@ -230,11 +239,10 @@
     "lyDoTuChoi": "Reason for rejection",
     "lyDoHuy": "Cancellation reason",
     "hoSoGoc": "Resubmitted from request #{so}",
-    "taiLieuDocLap": "Unregistered draft PDF",
     "suaHoSo": "Edit request",
     "ghiChu": "Notes",
     "dangKyVanBanDi": "Register an outgoing document",
-    "goiYLienKetVanBan": "Or, if the outgoing document is already registered with the signed PDF, select it to link it to this request.",
+    "goiYLienKetVanBan": "If the outgoing document is already registered with the signed PDF, select it to link it to this request.",
     "moPhanVanBanDi": "Open Outgoing Documents to register the signed document",
     "timVanBanDi": "Search by number or summary…",
     "chonVanBanDi": "— Select a registered outgoing document —",
@@ -253,12 +261,12 @@
   "thayNguoiKy": {
     "nut": "Replace signer",
     "tieuDe": "Replace signer",
-    "goiY": "The waiting signer has the signing right locked, so the request cannot continue. Choose a replacement; existing signatures are kept.",
+    "goiY": "Use this when the waiting signer is absent, overdue or has the signing right locked. Existing signatures are kept; the replaced signer is notified with the reason.",
     "nguoiCanThay": "Signer to replace",
     "nguoiThay": "New signer",
     "timNguoi": "Search by name, position, unit",
     "chonNguoi": "Select the new signer",
-    "khongCoUngVien": "No suitable account: it must be active, hold the signing right, not be locked, not already be in the level and match the position order.",
+    "khongCoUngVien": "No suitable account: it must be active, hold the signing right, not be locked, not be the request creator, not already be in the level and match the position order.",
     "lyDo": "Reason for replacing the signer",
     "xacNhan": "Replace signer",
     "thanhCong": "Signer replaced."
@@ -294,6 +302,12 @@
     "thieuPinKy": "Signing PIN has not been created",
     "caiDatPinVaChuKy": "Open PIN and signature image settings",
     "ghiChuKyQuaHan": "This request is past its deadline, but you can still sign it (the system will record a late signature)."
+  },
+  "noiDungSua": {
+    "nhan": "What was changed",
+    "goiY": "Name the sections and pages changed so signers only need to review those.",
+    "tieuDe": "Changed since the previous submission",
+    "theoYeuCau": "Requested: {tieuDe}"
   },
   "traoDoi": {
     "tieuDe": "Discussion on the change request",
@@ -339,10 +353,10 @@
     "xoaLocChucVu": "Clear position filter",
     "timNguoiDung": "Search by name, username, position, department…",
     "soGio": "Hours to process (optional)",
-    "soNgay": "Processing deadline (days)",
-    "soNgayGhiChu": "Days counted from request creation (leave blank for no limit).",
+    "soNgay": "Processing deadline (working days)",
+    "soNgayGhiChu": "Working days counted from request creation, excluding weekends and holidays (leave blank for no limit).",
     "soNgayNhan": "Processing deadline",
-    "hienSoNgay": "{so} day(s)",
+    "hienSoNgay": "{so} working day(s)",
     "loiSoNgay": "Processing deadline must be between 1 and {so} days (one year).",
     "soNgayKhongHopLe": "Correct the processing deadline that exceeds the allowed limit.",
     "kichHoat": "Activate",
@@ -461,6 +475,7 @@
     "khong_doc_duoc_tep": "The request file cannot be read.",
     "khong_tim_thay_van_ban": "Document not found.",
     "thieu_tep": "No PDF file selected.",
+    "thieu_noi_dung_sua": "Describe what was changed before resubmitting.",
     "thieu_noi_dung": "The message cannot be empty.",
     "thieu_ly_do": "A reason is required.",
     "thieu_ly_do_thu_hoi": "A revocation reason is required.",
@@ -487,7 +502,7 @@
     "quyen_ky_bi_khoa": "The signing right of the account is locked by an administrator. Contact an administrator.",
     "ho_so_khong_cho_ky": "Only requests waiting for signatures can have a signer replaced.",
     "nguoi_ky_khong_the_thay": "Only a signer waiting at the current signing level can be replaced.",
-    "nguoi_ky_khong_bi_khoa_quyen_ky": "Only a signer whose signing right is locked can be replaced.",
+    "nguoi_ky_moi_la_nguoi_tao": "The request creator cannot sign their own request as a replacement.",
     "nguoi_ky_moi_khong_hoat_dong": "The new signer's account is no longer active.",
     "khong_tim_thay_tai_khoan": "The new signer's account was not found.",
     "quyen_ky_da_bi_khoa": "The signing right of the account is already locked.",
@@ -511,7 +526,12 @@
     "otp_khong_hop_le": "The OTP request is no longer valid or the code format is invalid.",
     "otp_het_han": "The OTP has expired or has already been used.",
     "otp_sai": "The OTP is incorrect.",
-    "otp_sai_con_lai": "The OTP is incorrect. {so} attempts remain."
+    "otp_sai_con_lai": "The OTP is incorrect. {so} attempts remain.",
+    "ho_so_chua_hoan_tat": "The request can only be transferred after it is fully signed.",
+    "ho_so_da_chuyen_don_vi": "The request has already been transferred.",
+    "don_vi_nhan_trung": "The receiving department must differ from the request's department.",
+    "ho_so_chua_chuyen_don_vi": "The request has no active transfer.",
+    "don_vi_nhan_da_tiep_nhan": "The receiving department has already accepted the request."
   },
   "nhatKy": {
     "KHAC": "Other activity",
@@ -533,7 +553,10 @@
     "LOI_TAO_TEP_HOAN_TAT": "Final file generation failed",
     "TAO_LAI_TEP_HOAN_TAT": "Final file regenerated",
     "LIEN_KET_VAN_BAN_DI": "Outgoing document linked",
-    "CHUYEN_VAN_BAN_DI_DU_THAO": "Converted to draft outgoing document"
+    "CHUYEN_VAN_BAN_DI_DU_THAO": "Converted to draft outgoing document",
+    "CHUYEN_DON_VI": "Transferred to department",
+    "THU_HOI_CHUYEN_DON_VI": "Department transfer recalled",
+    "TIEP_NHAN_CHUYEN_DON_VI": "Accepted by receiving department"
   },
   "taiLieu": {
     "goiYTim": "Number, summary, request number, process…",
@@ -685,7 +708,12 @@
     "gui": "Send comment",
     "rong": "No comments have been posted on this request yet.",
     "ban": "You",
-    "luuYVinhVien": "Comments are shared across both the request detail page and the request list."
+    "luuYVinhVien": "Comments are shared across both the request detail page and the request list.",
+    "dinhKem": "Attach files",
+    "ghiChuTep": "Up to 5 files per comment, 20 MB each.",
+    "boTep": "Remove file {ten}",
+    "taiTep": "Download file {ten}",
+    "loiQuaSoTep": "A comment can have at most {so} files."
   },
   "thamKhao": {
     "tieuDe": "Reference / related attachments",
@@ -699,8 +727,8 @@
     "loiTepQuaLon": "File “{ten}” exceeds 20 MB."
   },
   "chuyenDuThao": {
-    "nut": "Convert to draft outgoing document",
-    "tieuDe": "Convert to draft outgoing document",
+    "nut": "Convert to outgoing document",
+    "tieuDe": "Convert to outgoing document",
     "moTa": "The completed signed PDF is attached automatically and saved as a draft (unpublished) outgoing document for manual review and issuance.",
     "soHieu": "Draft document number",
     "soHieuGhiChu": "You can update the official number before manual issuance.",
@@ -750,6 +778,40 @@
     "anBanTrong": "Hide departments without requests",
     "rong": "No signing requests found for the selected period."
   },
+  "thoiGianKy": {
+    "tieuDe": "Signing time by level",
+    "tomTat": "Average {gio} working hours per level, {tyLe}% late.",
+    "moTa": "From when the level opens until it is signed, working hours only (8 hours is one day). Slowest level first.",
+    "cap": "Signing level",
+    "trungBinh": "Average time",
+    "gio": "{so} hours",
+    "chuaCo": "Not completed yet",
+    "daKy": "Completed",
+    "dangCho": "Waiting",
+    "treHan": "Late",
+    "tyLeTre": "Late rate",
+    "rong": "No signing level in the selected period."
+  },
+  "kyNhieu": {
+    "nut": "Sign several requests",
+    "tieuDe": "Sign several requests at once",
+    "moTa": "Open every page of each request and tick it, then enter your PIN once. Up to {so} requests at a time.",
+    "khongDung": "Signing several requests needs an active signing permission and PIN confirmation. OTP accounts sign one request at a time.",
+    "rong": "No requests are waiting for your signature.",
+    "chon": "Select to sign: {ten}",
+    "chuaXem": "Not viewed",
+    "dangXem": "Viewed {xem}/{tong} pages",
+    "daXem": "Fully viewed",
+    "daKy": "Signed",
+    "chonDeXem": "Select a request from the list to view it.",
+    "moDayDu": "Open in full to return or reject",
+    "ky": "Sign {so} selected",
+    "xacNhan": "Sign these {so} requests with one PIN entry:",
+    "dangKy": "Signing {xong}/{tong}…",
+    "ketQua": "{so} requests signed.",
+    "ketQuaLoi": "{so} requests could not be signed; see the reason in the list.",
+    "tiep": "Load the next requests"
+  },
   "thanh": {
     "nhan": "Signing progress",
     "cap": "Level {so}: {ten}",
@@ -763,5 +825,36 @@
       "tra_sua": "Returned for changes",
       "huy": "Stopped"
     }
+  },
+  "phoiHop": {
+    "tieuDe": "Coordinating departments",
+    "chon": "Select coordinating departments",
+    "dong": "Collapse",
+    "tim": "Search departments…",
+    "khongCo": "No matching department.",
+    "bo": "Remove {ten}",
+    "ghiChu": "You can choose several. People in these departments can view the request once it is submitted."
+  },
+  "chuyenDonVi": {
+    "tieuDe": "Department transfer",
+    "nut": "Transfer to another department",
+    "goiY": "A fully signed request can be transferred to another department for further processing.",
+    "moTaChuyen": "The receiving department can view this request and create the next version from the signed file. The sending department cannot view the receiving department's version.",
+    "donViNhan": "Receiving department",
+    "chonDonViNhan": "— Select receiving department —",
+    "ghiChu": "Transfer note",
+    "xacNhanChuyen": "Transfer request",
+    "daChuyen": "Transferred to {donVi} at {luc}.",
+    "choTiepNhan": "Waiting for the receiving department to accept.",
+    "daTiepNhan": "Accepted by the receiving department.",
+    "tiepNhan": "Accept request",
+    "moTaTiepNhan": "Choose your department's process to create v{so} (draft) from the sender's signed file.",
+    "xacNhanTiepNhan": "Accept and create v{so}",
+    "thuHoi": "Recall transfer",
+    "xacNhanThuHoi": "Recall the request sent to {donVi}? That department will no longer be able to view it.",
+    "cacPhienBan": "Versions",
+    "dangXem": "viewing",
+    "phienBan": "v{so}",
+    "phienBanGoiY": "Version {so} in the department transfer chain"
   }
 }

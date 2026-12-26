@@ -6,10 +6,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Card } from '@components/common';
 import { DangTai, HopThoai, LoiTai, ThongBao } from '@components/signing/ChungUI';
 import { signingApi } from '@lib/signing/api';
-import { dinhDangNgay, GIOI_HAN, LOP_O_NHAP, moTaVanBan } from '@lib/signing/dinhDang';
+import {
+  dinhDangDungLuong, dinhDangNgay, GIOI_HAN, LOP_O_NHAP, luuTep, moTaVanBan, TEP_TOI_DA_BYTE,
+} from '@lib/signing/dinhDang';
 import { useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
-import type { BinhLuanHoSo, HoSo } from '@lib/signing/types';
+import type { BinhLuanHoSo, HoSo, TepBinhLuan } from '@lib/signing/types';
 
 function chuCaiDau(ten: string): string {
   const tu = ten.trim().split(/\s+/);
@@ -17,6 +19,7 @@ function chuCaiDau(ten: string): string {
 }
 
 const CHU_KY_LAM_MOI_CHAT_MS = 15_000;
+const SO_TEP_TOI_DA = 5;
 
 export function HoSoChatNoiDung({
   hoSoId,
@@ -34,6 +37,7 @@ export function HoSoChatNoiDung({
   const { setDuLieu } = ds;
   const [dangSoan, setDangSoan] = useState(true);
   const [noiDung, setNoiDung] = useState('');
+  const [dsTep, setDsTep] = useState<File[]>([]);
   const [dangGui, setDangGui] = useState(false);
   const [dangLamMoi, setDangLamMoi] = useState(false);
   const [thongBaoLoi, setThongBaoLoi] = useState('');
@@ -98,16 +102,40 @@ export function HoSoChatNoiDung({
     return () => window.clearInterval(id);
   }, [lamMoi]);
 
+  const themTep = (files: FileList | null) => {
+    const chon = Array.from(files ?? []);
+    if (!chon.length) return;
+    const rong = chon.find((f) => f.size === 0);
+    const quaLon = chon.find((f) => f.size > TEP_TOI_DA_BYTE);
+    if (rong) setThongBaoLoi(t('thamKhao.loiTepRong', { ten: rong.name }));
+    else if (quaLon) setThongBaoLoi(t('thamKhao.loiTepQuaLon', { ten: quaLon.name }));
+    else if (dsTep.length + chon.length > SO_TEP_TOI_DA) setThongBaoLoi(t('chatHoSo.loiQuaSoTep', { so: SO_TEP_TOI_DA }));
+    else {
+      setThongBaoLoi('');
+      setDsTep([...dsTep, ...chon]);
+    }
+  };
+
+  const taiTep = async (tep: TepBinhLuan) => {
+    setThongBaoLoi('');
+    try {
+      luuTep(await signingApi.tepBinhLuan(hoSoId, tep.id), tep.ten_tep);
+    } catch (err) {
+      setThongBaoLoi(loi(err));
+    }
+  };
+
   const gui = async () => {
     const chuoi = noiDung.trim();
-    if (!chuoi || dangGui || !signingApi.guiBinhLuan) return;
+    if ((!chuoi && !dsTep.length) || dangGui || !signingApi.guiBinhLuan) return;
     setDangGui(true);
     setThongBaoLoi('');
     try {
-      const moi = await signingApi.guiBinhLuan(hoSoId, chuoi);
+      const moi = await signingApi.guiBinhLuan(hoSoId, chuoi, dsTep);
       const capNhat = danhSach.some((x) => x.id === moi.id) ? danhSach : [...danhSach, moi];
       setDuLieu(capNhat);
       setNoiDung('');
+      setDsTep([]);
       onDaGui?.(capNhat.length);
     } catch (err) {
       setThongBaoLoi(loi(err));
@@ -172,7 +200,47 @@ export function HoSoChatNoiDung({
               }
             }}
           />
-          {thongBaoLoi && <ThongBao>{thongBaoLoi}</ThongBao>}
+          {dsTep.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5">
+              {dsTep.map((f, i) => (
+                <li
+                  key={`${f.name}-${i}`}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs text-main"
+                >
+                  <i className="fa-regular fa-file text-secondary" aria-hidden="true" />
+                  <span className="truncate" title={f.name}>{f.name}</span>
+                  <span className="shrink-0 text-muted">{dinhDangDungLuong(f.size)}</span>
+                  <button
+                    type="button"
+                    disabled={dangGui}
+                    aria-label={t('chatHoSo.boTep', { ten: f.name })}
+                    className="shrink-0 cursor-pointer px-1 text-muted hover:text-danger"
+                    onClick={() => setDsTep(dsTep.filter((_, j) => j !== i))}
+                  >
+                    <i className="fa-solid fa-xmark" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-semibold text-primary transition-colors focus-within:ring-2 focus-within:ring-primary-subtle hover:bg-surface-hover">
+              <i className="fa-solid fa-paperclip" aria-hidden="true" />
+              <span>{t('chatHoSo.dinhKem')}</span>
+              <input
+                type="file"
+                multiple
+                disabled={dangGui}
+                className="sr-only"
+                aria-label={t('chatHoSo.dinhKem')}
+                onChange={(e) => {
+                  themTep(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+            <span className="text-xs text-muted">{t('chatHoSo.ghiChuTep')}</span>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-muted">
               {noiDung.length}/{GIOI_HAN.tinNhan} {t('chung.kyTu')}
@@ -182,13 +250,14 @@ export function HoSoChatNoiDung({
               size="sm"
               icon="fa-paper-plane"
               isLoading={dangGui}
-              disabled={dangGui || !noiDung.trim()}
+              disabled={dangGui || (!noiDung.trim() && !dsTep.length)}
             >
               {t('chatHoSo.gui')}
             </Button>
           </div>
         </form>
       )}
+      {thongBaoLoi && <ThongBao>{thongBaoLoi}</ThongBao>}
 
       {ds.dangTai && !ds.duLieu ? (
         <DangTai />
@@ -226,7 +295,26 @@ export function HoSoChatNoiDung({
                     </span>
                     <span className="text-xs text-muted">{dinhDangNgay(bl.created_at, lang)}</span>
                   </div>
-                  <div className="whitespace-pre-wrap break-words text-sm text-main">{bl.noi_dung}</div>
+                  {bl.noi_dung && <div className="whitespace-pre-wrap break-words text-sm text-main">{bl.noi_dung}</div>}
+                  {!!bl.tep_dinh_kem?.length && (
+                    <ul className="flex flex-wrap gap-1.5 pt-1">
+                      {bl.tep_dinh_kem.map((tep) => (
+                        <li key={tep.id} className="max-w-full">
+                          <button
+                            type="button"
+                            aria-label={t('chatHoSo.taiTep', { ten: tep.ten_tep })}
+                            title={tep.ten_tep}
+                            className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs font-medium text-primary hover:border-primary"
+                            onClick={() => void taiTep(tep)}
+                          >
+                            <i className="fa-solid fa-paperclip" aria-hidden="true" />
+                            <span className="truncate">{tep.ten_tep}</span>
+                            <span className="shrink-0 text-muted">{dinhDangDungLuong(tep.kich_thuoc)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </li>
             );

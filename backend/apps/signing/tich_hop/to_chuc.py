@@ -19,7 +19,7 @@ from django.contrib.auth import get_user_model
 from organizations.models import DonVi
 
 from .. import enums
-from ..permissions import QUAN_LY_QUY_TRINH, co_quyen
+from ..permissions import QUAN_LY_QUY_TRINH, TAO_TRINH_KY, co_quyen
 
 logger = logging.getLogger(__name__)
 
@@ -137,10 +137,61 @@ def tim_ung_vien_theo_nhom_quyen(nhom_quyen_id, pham_vi_chuc_vu, nguoi_tao, don_
 
 MA_NHOM_QUAN_TRI = "ADMIN"
 MA_NHOM_LANH_DAO_DON_VI = "TP"
+MA_NHOM_BAN_GIAM_DOC = "BGD"
 
 
 def don_vi_cua(nguoi_dung):
     return getattr(nguoi_dung, "don_vi_id", None)
+
+
+def ids_don_vi_cua(nguoi_dung):
+    """Tập id đơn vị phòng ban của người dùng: đơn vị chính và các đơn vị kiêm nhiệm."""
+    ids = {don_vi_cua(nguoi_dung)}
+    if any(f.name == "assignments" for f in type(nguoi_dung)._meta.get_fields()):
+        ids.update(nguoi_dung.assignments.values_list("don_vi_id", flat=True))
+    return ids - {None}
+
+
+def nguoi_nhan_chuyen_don_vi(don_vi_id):
+    """
+    Người được báo khi hồ sơ chuyển đến đơn vị: lãnh đạo đơn vị có quyền tạo hồ sơ; đơn vị chưa có lãnh đạo như vậy
+    thì mọi người trong đơn vị (chính hoặc kiêm nhiệm) có quyền tạo hồ sơ.
+    """
+    from django.db.models import Q
+
+    User = get_user_model()
+    dieu_kien = Q(don_vi_id=don_vi_id)
+    if any(f.name == "assignments" for f in User._meta.get_fields()):
+        dieu_kien |= Q(assignments__don_vi_id=don_vi_id)
+    ds = [u for u in User.objects.filter(is_active=True).filter(dieu_kien).distinct().order_by("pk")
+          if co_quyen(u, TAO_TRINH_KY)]
+    return [u for u in ds if MA_NHOM_LANH_DAO_DON_VI in (ma_nhom_cua(u) or ())] or ds
+
+
+def _thuoc_nhom(ma_nhom, **loc):
+    """Tài khoản đang hoạt động thuộc nhóm quyền có mã `ma_nhom`."""
+    return [u for u in get_user_model().objects.filter(is_active=True, groups__isnull=False, **loc).distinct()
+            .order_by("pk") if ma_nhom in (ma_nhom_cua(u) or ())]
+
+
+def cap_tren_cua(cac_nguoi):
+    """
+    Người đôn đốc khi `cac_nguoi` quá hạn ký: trưởng đơn vị của họ, không kể chính họ; không có ai (chính trưởng đơn vị
+    quá hạn hoặc đơn vị chưa có trưởng) thì Ban Giám đốc.
+    """
+    ids = {u.pk for u in cac_nguoi}
+    don_vi = {don_vi_cua(u) for u in cac_nguoi} - {None}
+    truong = [u for u in _thuoc_nhom(MA_NHOM_LANH_DAO_DON_VI, don_vi_id__in=don_vi) if u.pk not in ids] if don_vi else []
+    return truong or [u for u in _thuoc_nhom(MA_NHOM_BAN_GIAM_DOC) if u.pk not in ids]
+
+
+def nguoi_co_quyen(codename):
+    """Tài khoản đang hoạt động được gán quyền `codename` (trực tiếp hoặc qua nhóm); không kể superuser."""
+    from django.db.models import Q
+
+    return (get_user_model().objects.filter(is_active=True)
+            .filter(Q(user_permissions__codename=codename) | Q(groups__permissions__codename=codename))
+            .distinct().order_by("pk"))
 
 
 def danh_sach_ban():

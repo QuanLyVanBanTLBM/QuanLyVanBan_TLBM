@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { t, useTranslation } from '@i18n/translate';
-import { API_BASE_URL, ApiError, authHeaders, toMessage } from '../api/client';
+import { ApiError, toMessage } from '../api/client';
+import { DonViOption, listAllDonVi } from '../api/donVi';
 import { listTaskRecipientGroups } from '../api/employees';
 import { downloadAttachment } from '../api/taskActions';
 import { createTask, getTask, updateTask } from '../api/tasks';
@@ -49,26 +50,6 @@ interface TaskFormModalProps {
   taskId: number | null;
   onClose: () => void;
   onSaved: (task: TaskDetail, mode: 'create' | 'edit') => void;
-}
-
-interface DonViOption {
-  id: number;
-  ten: string;
-}
-
-async function fetchAllDonVi(): Promise<DonViOption[]> {
-  const res = await fetch(`${API_BASE_URL}/organizations/units/?all=true`, {
-    headers: authHeaders(),
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
-  const items: Array<{ id: number; ten?: string; name?: string }> = Array.isArray(data)
-    ? data
-    : data?.results || [];
-  return items
-    .map((item) => ({ id: item.id, ten: (item.ten || item.name || '').trim() }))
-    .filter((item) => item.ten)
-    .sort((a, b) => a.ten.localeCompare(b.ten, 'vi'));
 }
 
 function emptyValues(): TaskFormValues {
@@ -222,7 +203,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
   const [nhomQuyenSearch, setNhomQuyenSearch] = useState('');
 
   useEffect(() => {
-    fetchAllDonVi().then(setDonViList).catch(() => {});
+    listAllDonVi().then(setDonViList).catch(() => {});
   }, []);
 
   useEffect(() => {

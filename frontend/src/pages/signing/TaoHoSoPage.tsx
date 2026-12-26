@@ -7,7 +7,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card } from '@components/common';
+import ChonDonViPhoiHop from '@components/signing/ChonDonViPhoiHop';
 import { DangTai, HopThoai, LoiTai, OChonTep, ThongBao, TruongNhap } from '@components/signing/ChungUI';
+import OChonTim from '@components/signing/OChonTim';
 import ThanhTienTrinh from '@components/signing/ThanhTienTrinh';
 import XemPdf, { type KhungHienThi } from '@components/signing/XemPdf';
 import { docLoi, signingApi } from '@lib/signing/api';
@@ -43,6 +45,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
   const [trichYeu, setTrichYeu] = useState('');
   const [canhBaoTrichYeu, setCanhBaoTrichYeu] = useState('');
   const [banId, setBanId] = useState('');
+  const [phoiHop, setPhoiHop] = useState<number[]>([]);
   const [qtId, setQtId] = useState('');
   const [ghiChu, setGhiChu] = useState('');
   const [tep, setTep] = useState<File | null>(null);
@@ -183,6 +186,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
         if (tep) form.append('tep', tep);
       }
       form.append('don_vi', banId);
+      phoiHop.filter((d) => String(d) !== banId).forEach((d) => form.append('don_vi_phoi_hop', String(d)));
       form.append('quy_trinh', qtId);
       if (ghiChu) form.append('ghi_chu', ghiChu);
       tepThamKhao.forEach((f) => form.append('tai_lieu_tham_khao', f));
@@ -301,34 +305,32 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
         </div>
         <div className="space-y-4 min-w-0">
           <TruongNhap nhan={t('tao.ban')} batBuoc ghiChu={t('tao.banGhiChu')} loi={loiBan}>
-            <select
-              className={LOP_O_NHAP}
+            <OChonTim
               value={banId}
-              onChange={(e) => {
+              nhanRong={t('tao.chonBan')}
+              muc={(dsBan.duLieu || []).map((b) => ({ value: String(b.id), nhan: `${b.ten}${b.ten_khoi ? ` (${b.ten_khoi})` : ''}` }))}
+              onDoi={(v) => {
                 setThongBao('');
                 setLoiBan('');
-                setBanId(e.target.value);
+                setBanId(v);
               }}
-            >
-              <option value="">{t('tao.chonBan')}</option>
-              {(dsBan.duLieu || []).map((b) => (
-                <option key={b.id} value={String(b.id)}>
-                  {b.ten}{b.ten_khoi ? ` (${b.ten_khoi})` : ''}
-                </option>
-              ))}
-            </select>
+            />
           </TruongNhap>
+          <ChonDonViPhoiHop dsDonVi={dsBan.duLieu || []} donViChinh={banId} chon={phoiHop} onDoi={setPhoiHop} />
           <TruongNhap nhan={t('tao.quyTrinh')} batBuoc ghiChu={t('tao.quyTrinhGhiChu')} loi={loiQuyTrinh}>
-            <select className={LOP_O_NHAP} value={qtId} onChange={(e) => {
-              setThongBao('');
-              setLoiQuyTrinh('');
-              setQtId(e.target.value);
-            }}>
-              <option value="">{t('tao.chonQuyTrinh')}</option>
-              {dungDuoc.map((p) => (
-                <option key={p.id} value={p.id}>{p.ten_quy_trinh} · {t(`phamVi.${p.pham_vi}`)}{p.pham_vi === 'PHONG_BAN' ? ` · ${p.ten_don_vi_ap_dung || t('quyTrinh.donViChuaXacDinh')}` : ''}</option>
-              ))}
-            </select>
+            <OChonTim
+              value={qtId}
+              nhanRong={t('tao.chonQuyTrinh')}
+              muc={dungDuoc.map((p) => ({
+                value: String(p.id),
+                nhan: `${p.ten_quy_trinh} · ${t(`phamVi.${p.pham_vi}`)}${p.pham_vi === 'PHONG_BAN' ? ` · ${p.ten_don_vi_ap_dung || t('quyTrinh.donViChuaXacDinh')}` : ''}`,
+              }))}
+              onDoi={(v) => {
+                setThongBao('');
+                setLoiQuyTrinh('');
+                setQtId(v);
+              }}
+            />
           </TruongNhap>
           {quyTrinhChon && (
             <section className="rounded-lg border border-border-subtle p-3" aria-label={t('thanh.xemTruoc')}>
@@ -453,6 +455,8 @@ export function Buoc2({ hoSo, tep, quyTrinh, onQuyTrinhNgung }: {
   const [loiTepMoi, setLoiTepMoi] = useState('');
   const [dangThayTep, setDangThayTep] = useState(false);
   const [lanChonTep, setLanChonTep] = useState(0);
+  const [noiDungSua, setNoiDungSua] = useState('');
+  const laTrinhLai = hoSo.ho_so_goc != null;
 
   const nguoiKy = quyTrinh.cap_ky.flatMap((c) => c.nguoi_ky.map((n) => ({ ...n, cap: c })));
   const ten = (n: (typeof nguoiKy)[number]) => tenNguoiKyCauHinh(n, t);
@@ -477,7 +481,7 @@ export function Buoc2({ hoSo, tep, quyTrinh, onQuyTrinhNgung }: {
           };
         }
       });
-      await signingApi.gui(hoSo.id, khoa.lay(), chonNguoiKy, viTriGui);
+      await signingApi.gui(hoSo.id, khoa.lay(), chonNguoiKy, viTriGui, noiDungSua.trim());
       khoa.lamMoi();
       navigate(`/approvals/${hoSo.id}`);
     } catch (err) {
@@ -529,7 +533,7 @@ export function Buoc2({ hoSo, tep, quyTrinh, onQuyTrinhNgung }: {
       <Card className="p-4 space-y-3">
         <h2 className="text-lg font-bold text-main">2. {t('tao.buoc2')}</h2>
         <p className="text-sm text-secondary">{t('tao.datViTri')}</p>
-        {hoSo.ho_so_goc != null && <div className="space-y-2 rounded-xl border border-border-subtle p-3">
+        {laTrinhLai && <div className="space-y-2 rounded-xl border border-border-subtle p-3">
           <TruongNhap nhan={t('tao.thayTepTrinhLai')} ghiChu={t('tao.goiYThayTepTrinhLai')} loi={loiTepMoi}>
             <OChonTep key={lanChonTep} accept="application/pdf,.pdf" nhan={t('tao.thayTepTrinhLai')} disabled={dangThayTep || dangGui}
               onChon={(f) => {
@@ -606,22 +610,29 @@ export function Buoc2({ hoSo, tep, quyTrinh, onQuyTrinhNgung }: {
               </div>
               {ungVien.filter((u) => u.cau_hinh === n.id).map((u) => (
                 <TruongNhap key={u.cau_hinh} nhan={t('tao.chonNguoiKy')}>
-                  <select className={LOP_O_NHAP} value={chonNguoiKy[n.id] || ''}
-                    onChange={(e) => setChonNguoiKy((c) => ({ ...c, [n.id]: Number(e.target.value) }))}>
-                    <option value="">—</option>
-                    {u.ung_vien.map((v) => (
-                      <option key={v.id} value={v.id} disabled={v.co_quyen_ky === false}>
-                        {v.co_quyen_ky === false ? `${v.ten} (${t('tao.khongCoQuyenKy')})` : v.ten}
-                      </option>
-                    ))}
-                  </select>
+                  <OChonTim
+                    value={chonNguoiKy[n.id] ? String(chonNguoiKy[n.id]) : ''}
+                    nhanRong="—"
+                    muc={u.ung_vien.map((v) => ({
+                      value: String(v.id),
+                      nhan: v.co_quyen_ky === false ? `${v.ten} (${t('tao.khongCoQuyenKy')})` : v.ten,
+                      khongChonDuoc: v.co_quyen_ky === false,
+                    }))}
+                    onDoi={(v) => setChonNguoiKy((c) => ({ ...c, [n.id]: Number(v) }))}
+                  />
                 </TruongNhap>
               ))}
             </li>
           ))}
         </ul>
+        {laTrinhLai && (
+          <TruongNhap nhan={t('noiDungSua.nhan')} ghiChu={t('noiDungSua.goiY')} batBuoc>
+            <textarea className={LOP_O_NHAP} rows={3} maxLength={GIOI_HAN.ghiChu} value={noiDungSua} disabled={dangGui}
+              onChange={(e) => setNoiDungSua(e.target.value)} />
+          </TruongNhap>
+        )}
         {thongBao && <ThongBao>{thongBao}</ThongBao>}
-        <Button className="w-full" icon="fa-paper-plane" onClick={() => setXacNhan(true)}>{t('tao.gui')}</Button>
+        <Button className="w-full" icon="fa-paper-plane" disabled={laTrinhLai && !noiDungSua.trim()} onClick={() => setXacNhan(true)}>{t('tao.gui')}</Button>
       </Card>
       <HopThoai moTieuDe={t('tao.gui')} mo={xacNhan} onDong={() => setXacNhan(false)} dangXuLy={dangGui}
         chanDuoi={<>

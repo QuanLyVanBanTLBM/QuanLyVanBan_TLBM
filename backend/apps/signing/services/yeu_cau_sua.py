@@ -5,7 +5,7 @@ Trả lại để sửa — phần lõi Phase 9 (#80; plan mục 3.3 "Nhánh 2",
   YEU_CAU_SUA, cấp đang ký TAM_DUNG; không ai ký tiếp trên lượt này. Mở thread trao đổi. Hồ sơ vẫn CHO_KY.
 - gui_tin_nhan: người tạo hồ sơ và người yêu cầu sửa trao đổi trong thread đang mở.
 - giai_quyet: người tạo tải bản mới, thread DA_GIAI_QUYET, tạo lượt trình mới (`luot_truoc` trỏ lượt cũ)
-  với cùng người ký của lượt cũ; toàn bộ các cấp ký lại. Lượt cũ giữ YEU_CAU_SUA làm lịch sử; chữ ký cũ
+  với cùng người ký của lượt cũ; toàn bộ các cấp ký lại. Bắt buộc ghi nội dung đã sửa để người ký xem lại. Lượt cũ giữ YEU_CAU_SUA làm lịch sử; chữ ký cũ
   thuộc lượt cũ, không dùng lại cho tệp mới.
 """
 
@@ -22,7 +22,9 @@ from ..models import (
 from . import thong_bao
 from .audit import ghi_nhat_ky
 from .hanh_dong_ky import _dong_cua_toi, _khoa_luot_hien_hanh, _thao_tac_lap
-from .trinh_ky import TRUONG_VI_TRI, doc_tep_pdf, kiem_tra_vi_tri_ky, luot_hien_hanh, luu_du_lieu_pdf, mo_cap
+from .trinh_ky import (
+    TRUONG_VI_TRI, doc_tep_pdf, kiem_tra_noi_dung_sua, kiem_tra_vi_tri_ky, luot_hien_hanh, luu_du_lieu_pdf, mo_cap,
+)
 
 
 def thread_dang_mo(yeu_cau):
@@ -136,7 +138,7 @@ def _giai_quyet_lap(yeu_cau, khoa_chong_trung):
 
 
 @transaction.atomic
-def giai_quyet(yeu_cau, nguoi, *, tep, khoa_chong_trung, vi_tri_ky=None, dia_chi_ip=None):
+def giai_quyet(yeu_cau, nguoi, *, tep, noi_dung_sua, khoa_chong_trung, vi_tri_ky=None, dia_chi_ip=None):
     if _giai_quyet_lap(yeu_cau, khoa_chong_trung):
         return SigningRequest.objects.get(pk=yeu_cau.pk)
     yeu_cau = SigningRequest.objects.select_for_update().get(pk=yeu_cau.pk)
@@ -151,6 +153,7 @@ def giai_quyet(yeu_cau, nguoi, *, tep, khoa_chong_trung, vi_tri_ky=None, dia_chi
     if (yeu_cau.trang_thai != enums.TrangThaiYeuCau.CHO_KY or luot_cu is None
             or luot_cu.trang_thai != enums.TrangThaiLuotTrinh.YEU_CAU_SUA or thread is None):
         raise ConflictError(code="khong_co_yeu_cau_sua_dang_mo", detail="Hồ sơ không có yêu cầu sửa đang mở.")
+    kiem_tra_noi_dung_sua(noi_dung_sua)
     cap_cu = _cap_ky_luot_cu(luot_cu)
     du_lieu, so_trang = doc_tep_pdf(tep)
     vi_tri = _vi_tri_luot_moi(cap_cu, vi_tri_ky, so_trang)  # kiểm trước khi lưu tệp
@@ -165,7 +168,8 @@ def giai_quyet(yeu_cau, nguoi, *, tep, khoa_chong_trung, vi_tri_ky=None, dia_chi
     luot, cap_dau = _sao_chep_luot(luot_cu, cap_cu, yeu_cau, nguoi, khoa_chong_trung, thoi_diem, vi_tri)
     ghi_nhat_ky(nguoi, "signing_request", yeu_cau.pk, "GIAI_QUYET_YEU_CAU_SUA", trinh_ky=yeu_cau, luot_trinh=luot,
                 trang_thai_truoc=enums.TrangThaiLuotTrinh.YEU_CAU_SUA, trang_thai_sau=luot.trang_thai,
-                dia_chi_ip=dia_chi_ip, du_lieu_kem_theo={"thread": thread.pk, "luot_truoc": luot_cu.pk,
-                                                       "ma_bam_tai_lieu": luot.ma_bam_tai_lieu})
+                chi_tiet=noi_dung_sua.strip(), dia_chi_ip=dia_chi_ip,
+                du_lieu_kem_theo={"thread": thread.pk, "luot_truoc": luot_cu.pk,
+                                  "ma_bam_tai_lieu": luot.ma_bam_tai_lieu})
     mo_cap(luot, cap_dau, thoi_diem, nguoi)  # sau nhật ký giải quyết để dòng thời gian đúng thứ tự
     return yeu_cau
