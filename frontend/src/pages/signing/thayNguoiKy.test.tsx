@@ -85,7 +85,7 @@ describe('ThayNguoiKyDialog', () => {
 
   it('hiện lỗi nghiệp vụ của máy chủ và không đóng hộp thoại', async () => {
     api.thayNguoiKy.mockRejectedValue(Object.assign(new Error('x'), {
-      status: 409, data: { code: 'nguoi_ky_khong_bi_khoa_quyen_ky' },
+      status: 409, data: { code: 'nguoi_ky_khong_the_thay' },
     }));
     const onXong = mo();
     fireEvent.change(await screen.findByRole('combobox', { name: 'Chọn người ký mới' }), { target: { value: '32' } });

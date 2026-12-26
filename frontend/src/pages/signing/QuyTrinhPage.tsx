@@ -10,9 +10,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Card } from '@components/common';
 import { BoLocKhung, TruongLoc } from '@components/signing/BoLocTrinhKy';
 import { DangTai, HopThoai, LoiTai, Rong, ThongBao, TrangThaiBadge, TruongNhap } from '@components/signing/ChungUI';
+import OChonTim from '@components/signing/OChonTim';
 import { docLoi, signingApi } from '@lib/signing/api';
 import { boDau, GIOI_HAN, LOP_O_NHAP, MA_QUY_TRINH_HOP_LE, tenNguoiKyCauHinh } from '@lib/signing/dinhDang';
-import { coQuyen, useTai, useToi } from '@lib/signing/hooks';
+import { PhanTrang } from '@components/signing/PhanTrang';
+import { coQuyen, usePhanTrangTaiCho, useTai, useToi } from '@lib/signing/hooks';
 import { type HamDich, useSigningT } from '@lib/signing/i18n';
 import type { CanBo, NhomQuyen, PhamViQuyTrinh, QuyTrinh, VaiTroKy } from '@lib/signing/types';
 
@@ -597,10 +599,12 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
         </TruongNhap>
         {phamVi === 'PHONG_BAN' && (
           <TruongNhap nhan={t('quyTrinh.donVi')} batBuoc>
-            <select className={LOP_O_NHAP} value={donVi} onChange={(e) => setDonVi(e.target.value)}>
-              <option value="">{t('quyTrinh.chonDonVi')}</option>
-              {dsDonVi.duLieu?.map((d) => <option key={d.id} value={String(d.id)}>{d.ten}</option>)}
-            </select>
+            <OChonTim
+              value={donVi}
+              nhanRong={t('quyTrinh.chonDonVi')}
+              muc={(dsDonVi.duLieu ?? []).map((d) => ({ value: String(d.id), nhan: d.ten }))}
+              onDoi={setDonVi}
+            />
           </TruongNhap>
         )}
         <TruongNhap nhan={t('quyTrinh.soNgay')} ghiChu={t('quyTrinh.soNgayGhiChu')} loi={loiSoNgay}>
@@ -655,44 +659,43 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
             <div className="flex gap-2">
               <span className="pt-2 text-sm font-bold text-main shrink-0">{i + 1}.</span>
               {c.loai_doi_tuong === 'chuc_vu' ? (
-                <select
-                  className={LOP_O_NHAP}
+                <OChonTim
                   aria-label={`${t('quyTrinh.tenCap')} ${i + 1} (${t('chung.batBuoc')})`}
                   value={c.ten_cap_ky}
                   disabled={dsChucVu.dangTai && !dsChucVu.duLieu}
-                    onChange={(e) => {
-                      const tenChon = e.target.value;
-                      const cvObj = dsChucVu.duLieu?.find((cv) => cv.name === tenChon) ?? null;
-                      const idMoi = cvObj ? cvObj.id : null;
-                      const idCu = chucVuIdHieuLuc(c);
-                      sua(i, {
-                        ten_cap_ky: tenChon,
-                        chuc_vu_cap_id: idMoi,
-                        chon_tat_ca: false,
-                        ...(idCu != null && idCu !== idMoi ? { nguoi_ky: [] } : {}),
-                      });
-                    }}
-                >
-                  <option value="">
-                    {dsChucVu.dangTai && !dsChucVu.duLieu ? t('chung.dangTai') : t('quyTrinh.chonChucVuCapKy')}
-                  </option>
-                  {c.ten_cap_ky && !dsChucVu.duLieu?.some((cv) => cv.name === c.ten_cap_ky) && (
-                    <option value={c.ten_cap_ky}>
-                      {c.ten_cap_ky} ({t('quyTrinh.tenNgoaiDanhMuc')})
-                    </option>
-                  )}
-                  {dsChucVu.duLieu?.map((cv) => (
-                    <option key={cv.id} value={cv.name}>{cv.name}</option>
-                  ))}
-                </select>
+                  nhanRong={dsChucVu.dangTai && !dsChucVu.duLieu ? t('chung.dangTai') : t('quyTrinh.chonChucVuCapKy')}
+                  muc={[
+                    ...(c.ten_cap_ky && !dsChucVu.duLieu?.some((cv) => cv.name === c.ten_cap_ky)
+                      ? [{ value: c.ten_cap_ky, nhan: `${c.ten_cap_ky} (${t('quyTrinh.tenNgoaiDanhMuc')})` }] : []),
+                    ...(dsChucVu.duLieu ?? []).map((cv) => ({ value: cv.name, nhan: cv.name })),
+                  ]}
+                  onDoi={(tenChon) => {
+                    const idMoi = dsChucVu.duLieu?.find((cv) => cv.name === tenChon)?.id ?? null;
+                    const idCu = chucVuIdHieuLuc(c);
+                    sua(i, {
+                      ten_cap_ky: tenChon,
+                      chuc_vu_cap_id: idMoi,
+                      chon_tat_ca: false,
+                      ...(idCu != null && idCu !== idMoi ? { nguoi_ky: [] } : {}),
+                    });
+                  }}
+                />
               ) : (
-                <select
-                  className={LOP_O_NHAP}
+                <OChonTim
                   aria-label={`${t('quyTrinh.tenCap')} ${i + 1} (${t('chung.batBuoc')})`}
                   value={c.nhom_quyen_cap_id ? String(c.nhom_quyen_cap_id) : ''}
                   disabled={dsNhomQuyen.dangTai && !dsNhomQuyen.duLieu}
-                  onChange={(e) => {
-                    const idChon = e.target.value ? Number(e.target.value) : null;
+                  nhanRong={dsNhomQuyen.dangTai && !dsNhomQuyen.duLieu ? t('chung.dangTai') : t('quyTrinh.chonNhomQuyenCapKy')}
+                  muc={[
+                    ...(c.nhom_quyen_cap_id != null && !dsNhomQuyen.duLieu?.some((nq) => nq.id === c.nhom_quyen_cap_id)
+                      ? [{ value: String(c.nhom_quyen_cap_id), nhan: c.ten_cap_ky || `#${c.nhom_quyen_cap_id}` }] : []),
+                    ...(dsNhomQuyen.duLieu ?? []).map((nq) => ({
+                      value: String(nq.id),
+                      nhan: `${nq.name || nq.ten}${nq.ma_nhom_quyen ? ` (${nq.ma_nhom_quyen})` : ''}`,
+                    })),
+                  ]}
+                  onDoi={(v) => {
+                    const idChon = v ? Number(v) : null;
                     const nqObj = dsNhomQuyen.duLieu?.find((nq) => nq.id === idChon) ?? null;
                     sua(i, {
                       nhom_quyen_cap_id: idChon,
@@ -701,30 +704,21 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
                       ...(c.nhom_quyen_cap_id != null && c.nhom_quyen_cap_id !== idChon ? { nguoi_ky: [] } : {}),
                     });
                   }}
-                >
-                  <option value="">
-                    {dsNhomQuyen.dangTai && !dsNhomQuyen.duLieu ? t('chung.dangTai') : t('quyTrinh.chonNhomQuyenCapKy')}
-                  </option>
-                  {c.nhom_quyen_cap_id != null && !dsNhomQuyen.duLieu?.some((nq) => nq.id === c.nhom_quyen_cap_id) && (
-                    <option value={String(c.nhom_quyen_cap_id)}>
-                      {c.ten_cap_ky || `#${c.nhom_quyen_cap_id}`}
-                    </option>
-                  )}
-                  {dsNhomQuyen.duLieu?.map((nq) => (
-                    <option key={nq.id} value={String(nq.id)}>
-                      {nq.name || nq.ten}{nq.ma_nhom_quyen ? ` (${nq.ma_nhom_quyen})` : ''}
-                    </option>
-                  ))}
-                </select>
+                />
               )}
             </div>
             {(dsBan.duLieu?.length ?? 0) > 0 && (
-              <select
-                className={LOP_O_NHAP}
+              <OChonTim
                 aria-label={`${t('quyTrinh.locBan')} ${i + 1}`}
                 value={c.don_vi_id ? String(c.don_vi_id) : ''}
-                onChange={(e) => {
-                  const idBan = e.target.value ? Number(e.target.value) : null;
+                nhanRong={t('quyTrinh.moiBan')}
+                muc={[
+                  ...(c.don_vi_id != null && !dsBan.duLieu?.some((b) => b.id === c.don_vi_id)
+                    ? [{ value: String(c.don_vi_id), nhan: `#${c.don_vi_id}` }] : []),
+                  ...(dsBan.duLieu ?? []).map((b) => ({ value: String(b.id), nhan: b.ten })),
+                ]}
+                onDoi={(v) => {
+                  const idBan = v ? Number(v) : null;
                   sua(i, {
                     don_vi_id: idBan,
                     pham_vi_cap: idBan ? 'DON_VI_CO_DINH' : 'TOAN_CO_QUAN',
@@ -732,13 +726,7 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
                     chon_tat_ca: false,
                   });
                 }}
-              >
-                <option value="">{t('quyTrinh.moiBan')}</option>
-                {c.don_vi_id != null && !dsBan.duLieu?.some((b) => b.id === c.don_vi_id) && (
-                  <option value={String(c.don_vi_id)}>{`#${c.don_vi_id}`}</option>
-                )}
-                {dsBan.duLieu?.map((b) => <option key={b.id} value={String(b.id)}>{b.ten}</option>)}
-              </select>
+              />
             )}
             {c.loai_doi_tuong === 'nhom_quyen' && dsNhomQuyen.duLieu && dsNhomQuyen.duLieu.length === 0 && (
               <p className="text-xs text-muted">{t('quyTrinh.khongCoNhomQuyen')}</p>
@@ -908,6 +896,7 @@ export default function QuyTrinhPage() {
       || (locTrangThai === 'CON_DUNG' && q.trang_thai !== 'NGUNG'))
     && (!locPhamVi || q.pham_vi === locPhamVi)
     && (!tuKhoa || [q.ma_quy_trinh, q.ten_quy_trinh, q.ten_don_vi_ap_dung ?? ''].some((x) => boDau(x).includes(tuKhoa))));
+  const phanTrang = usePhanTrangTaiCho(hienThi, `${tuKhoa}|${locTrangThai}|${locPhamVi}`);
   const [taoMo, setTaoMo] = useState(false);
   const [dangSua, setDangSua] = useState<QuyTrinh | null>(null);
   const [xemId, setXemId] = useState<number | null>(null);
@@ -984,7 +973,7 @@ export default function QuyTrinhPage() {
         <Rong icon="fa-diagram-project">{t(ds.duLieu.length ? 'quyTrinh.khongKhopLoc' : 'quyTrinh.rong')}</Rong>
       )}
       <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]">
-        {hienThi.map((q) => (
+        {phanTrang.hien.map((q) => (
           <Card key={q.id} className="flex flex-col gap-3 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 break-words text-lg font-bold text-main">{q.ten_quy_trinh}</span>
@@ -1033,6 +1022,8 @@ export default function QuyTrinhPage() {
           </Card>
         ))}
       </div>
+      <PhanTrang trang={phanTrang.trang} soMoiTrang={phanTrang.soMoiTrang} tong={phanTrang.tong} onDoi={phanTrang.setTrang}
+        khoaTomTat="phanTrang.tomTatQuyTrinh" />
       {taoMo && <FormTao mo={taoMo} onDong={() => setTaoMo(false)} onXong={() => { setTaoMo(false); ds.tai(); }} />}
       {dangSua && (
         <FormTao key={dangSua.id} mo banDau={dangSua} onDong={() => setDangSua(null)} onXong={() => { setDangSua(null); ds.tai(); }} />

@@ -149,7 +149,7 @@ export interface NguoiKyLuot {
   chieu_rong_khung: string | null;
   chieu_cao_khung: string | null;
   chu_ky: ChuKyTomTat | null;
-  /** Máy chủ chỉ trả true cho người tạo hoặc quản trị viên khi người ký đang chờ có quyền ký bị khóa. */
+  /** Máy chủ chỉ trả true cho người tạo hoặc quản trị viên khi người ký đang chờ ở cấp đang ký. */
   co_the_thay?: boolean;
 }
 
@@ -199,6 +199,8 @@ export interface LuotTrinh {
   ma_bam_bang_chung: string | null;
   cap_ky: CapLuot[];
   yeu_cau_sua: YeuCauSuaThread[];
+  /** Nội dung đã sửa so với lần trình trước; rỗng với lần trình đầu hoặc khi không xem được trao đổi */
+  noi_dung_sua?: string;
 }
 
 export interface NhatKy {
@@ -250,6 +252,12 @@ export interface HoSo {
   so_ngay_xu_ly?: number | null;
   don_vi?: number | null;
   ten_don_vi?: string | null;
+  /** Đơn vị phòng ban phối hợp, cùng xem được hồ sơ sau khi gửi (#901) */
+  don_vi_phoi_hop?: Array<{ id: number; ten: string }>;
+  /** Phiên bản trong chuỗi chuyển đơn vị: 1 là bản gốc, 2 trở đi là bản của đơn vị nhận */
+  so_ban_chuyen?: number;
+  /** Lượt chuyển đang hiệu lực; không kèm mã hồ sơ của đơn vị nhận */
+  chuyen_don_vi?: { ten_don_vi_nhan: string; ghi_chu: string; created_at: string; da_tiep_nhan: boolean } | null;
   trang_thai: TrangThaiHoSo;
   han_chot: string | null;
   ngay_gui: string | null;
@@ -271,6 +279,15 @@ export interface HoSo {
   qua_han_cap?: boolean;
   han_xu_ly_cap?: string | null;
   so_binh_luan?: number;
+  /** false: chỉ xem được nội dung văn bản (hồ sơ của đơn vị chuyển đến), không xem được trao đổi nội bộ */
+  xem_trao_doi?: boolean;
+}
+
+export interface TepBinhLuan {
+  id: number;
+  ten_tep: string;
+  loai_noi_dung: string;
+  kich_thuoc: number;
 }
 
 export interface BinhLuanHoSo {
@@ -280,6 +297,7 @@ export interface BinhLuanHoSo {
   ten_nguoi_gui: string;
   chuc_vu_nguoi_gui?: string | null;
   noi_dung: string;
+  tep_dinh_kem?: TepBinhLuan[];
   created_at: string;
 }
 
@@ -303,6 +321,10 @@ export interface TaiLieuThamKhao {
 }
 
 export interface HoSoChiTiet extends HoSo {
+  /** Các phiên bản trong chuỗi chuyển đơn vị mà người dùng xem được; rỗng khi chỉ có một */
+  chuoi_phien_ban?: Array<{ id: number; so_ban_chuyen: number; ten_don_vi: string | null; trang_thai: TrangThaiHoSo }>;
+  /** Thao tác theo đơn vị phòng ban mà người dùng làm được */
+  thao_tac?: { huy?: boolean; chuyen_don_vi?: boolean; thu_hoi_chuyen?: boolean; tiep_nhan?: boolean };
   luot_trinh: LuotTrinh[];
   lich_su: NhatKy[];
   tai_lieu_tham_khao?: TaiLieuThamKhao[];
@@ -376,6 +398,22 @@ export interface ThongKeTheoBanMuc extends ThongKeBanTongQuan {
   ten_khoi: string | null;
 }
 
+export interface ThoiGianKyMuc {
+  da_ky: number;
+  dang_cho: number;
+  tre_han: number;
+  /** Giờ làm việc trung bình từ lúc mở cấp tới lúc ký xong; null khi chưa có cấp nào ký xong */
+  gio_trung_binh: number | null;
+  ty_le_tre: number;
+}
+
+export interface ThoiGianKyCap extends ThoiGianKyMuc {
+  ma_quy_trinh: string;
+  ten_quy_trinh: string;
+  thu_tu: number;
+  ten_cap_ky: string;
+}
+
 export interface ThongKeBanKetQua {
   nam_chon: number;
   thang_chon: number | null;
@@ -384,6 +422,7 @@ export interface ThongKeBanKetQua {
   tong_quan: ThongKeBanTongQuan;
   theo_thang: ThongKeTheoThangMuc[];
   theo_ban: ThongKeTheoBanMuc[];
+  thoi_gian_ky?: ThoiGianKyMuc & { theo_cap: ThoiGianKyCap[] };
 }
 
 export interface VanBanDi {

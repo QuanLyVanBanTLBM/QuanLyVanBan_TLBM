@@ -85,10 +85,11 @@ class TaskAdmin(admin.ModelAdmin):
         "created_date",
         "due_date",
         "status_label",
+        "is_important",
         "is_public",
     )
     list_display_links = ("id", "short_title")
-    list_filter = ("is_public", "created_date", "due_date")
+    list_filter = ("is_important", "is_public", "created_date", "due_date")
     search_fields = ("title", "requirement")
     date_hierarchy = "created_date"
     readonly_fields = (
@@ -102,7 +103,7 @@ class TaskAdmin(admin.ModelAdmin):
     )
     fieldsets = (
         (None, {
-            "fields": ("title", "requirement", ("created_date", "due_date"), "created_by", "is_public"),
+            "fields": ("title", "requirement", ("created_date", "due_date"), "created_by", ("is_important", "is_public")),
         }),
         ("Mốc xử lý (hệ thống ghi nhận)", {
             "fields": (

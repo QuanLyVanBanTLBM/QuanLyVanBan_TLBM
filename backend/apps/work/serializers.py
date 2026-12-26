@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.urls import reverse
@@ -15,6 +16,7 @@ from work.models import (
     TaskAttachment,
     TaskComment,
     TaskDonVi,
+    TaskNhomQuyen,
     TaskParticipant,
     TaskRuleError,
     TaskStatus,
@@ -164,6 +166,7 @@ class TaskListSerializer(serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     statusLabel = serializers.SerializerMethodField()
     isPublic = serializers.BooleanField(source="is_public", read_only=True)
+    isImportant = serializers.BooleanField(source="is_important", read_only=True)
     creator = EmployeeBriefSerializer(source="created_by", read_only=True)
     host = serializers.SerializerMethodField()
     directors = serializers.SerializerMethodField()
@@ -182,6 +185,7 @@ class TaskListSerializer(serializers.ModelSerializer):
             "status",
             "statusLabel",
             "isPublic",
+            "isImportant",
             "creator",
             "host",
             "directors",
@@ -239,6 +243,7 @@ class TaskDetailSerializer(TaskListSerializer):
     evidences = serializers.SerializerMethodField()
     commentCount = serializers.SerializerMethodField()
     donViIds = serializers.SerializerMethodField()
+    nhomQuyenIds = serializers.SerializerMethodField()
     documentType = serializers.SerializerMethodField()
     documentId = serializers.SerializerMethodField()
 
@@ -253,6 +258,7 @@ class TaskDetailSerializer(TaskListSerializer):
             "evidences",
             "commentCount",
             "donViIds",
+            "nhomQuyenIds",
             "documentType",
             "documentId",
         ]
@@ -278,6 +284,10 @@ class TaskDetailSerializer(TaskListSerializer):
     def get_donViIds(self, obj):
         """Id các phòng/ban được gắn. TODO: tra ve ca ten don vi khi co app organizations."""
         return sorted(link.don_vi_id for link in obj.don_vi_links.all())
+
+    def get_nhomQuyenIds(self, obj):
+        """Id các nhóm phân quyền được phép xem công việc công khai."""
+        return sorted(link.group_id for link in obj.nhom_quyen_links.all())
 
     def get_commentCount(self, obj):
         return obj.comments.count()
@@ -367,12 +377,21 @@ class TaskWriteSerializer(serializers.Serializer):
         },
     )
     isPublic = serializers.BooleanField(source="is_public", required=False, default=True)
+    isImportant = serializers.BooleanField(source="is_important", required=False, default=False)
     donViIds = serializers.ListField(
         source="don_vi_ids",
         child=serializers.IntegerField(),
         required=False,
         error_messages={"invalid": "Danh sách phòng ban không hợp lệ. Hãy chọn lại phòng ban."},
     )
+    nhomQuyenIds = serializers.ListField(
+        source="nhom_quyen_ids",
+        child=serializers.IntegerField(),
+        required=False,
+        error_messages={"invalid": "Danh sách nhóm quyền không hợp lệ. Hãy chọn lại nhóm quyền."},
+    )
+    clearDonVi = serializers.BooleanField(source="clear_don_vi", required=False, default=False)
+    clearNhomQuyen = serializers.BooleanField(source="clear_nhom_quyen", required=False, default=False)
     documentType = serializers.ChoiceField(
         source="document_type",
         choices=DocumentKind.choices,
@@ -411,7 +430,9 @@ class TaskWriteSerializer(serializers.Serializer):
             "directorIds": [p.user_id for p in people if p.role == ParticipantRole.CHI_DAO],
             "participantIds": [p.user_id for p in people if p.role == ParticipantRole.THAM_GIA],
             "isPublic": instance.is_public,
+            "isImportant": instance.is_important,
             "donViIds": sorted(link.don_vi_id for link in instance.don_vi_links.all()),
+            "nhomQuyenIds": sorted(link.group_id for link in instance.nhom_quyen_links.all()),
         }
 
     def validate(self, attrs):
@@ -483,6 +504,18 @@ class TaskWriteSerializer(serializers.Serializer):
                         "Hãy tải lại trang rồi thử lại."
                     )
 
+        if "nhom_quyen_ids" in attrs and attrs["nhom_quyen_ids"]:
+            requested_group_ids = list(dict.fromkeys(attrs["nhom_quyen_ids"]))
+            existing_group_ids = set(
+                Group.objects.filter(id__in=requested_group_ids).values_list("id", flat=True)
+            )
+            missing_group_ids = [gid for gid in requested_group_ids if gid not in existing_group_ids]
+            if missing_group_ids:
+                errors["nhomQuyenIds"] = (
+                    f"Nhóm quyền không tồn tại (id: {', '.join(str(gid) for gid in missing_group_ids)}). "
+                    "Hãy tải lại danh sách nhóm quyền rồi thử lại."
+                )
+
         if errors:
             raise serializers.ValidationError(errors)
         return attrs
@@ -539,17 +572,30 @@ class TaskWriteSerializer(serializers.Serializer):
             [TaskDonVi(task=task, don_vi_id=don_vi_id) for don_vi_id in dict.fromkeys(don_vi_ids)]
         )
 
+    def _save_nhom_quyen(self, task, nhom_quyen_ids):
+        """Gắn lại danh sách nhóm phân quyền được phép xem công việc công khai."""
+        if nhom_quyen_ids is None:
+            return
+        task.nhom_quyen_links.all().delete()
+        TaskNhomQuyen.objects.bulk_create(
+            [TaskNhomQuyen(task=task, group_id=group_id) for group_id in dict.fromkeys(nhom_quyen_ids)]
+        )
+
     @transaction.atomic
     def create(self, validated_data):
         user = self.context["request"].user
         files = validated_data.pop("attachments", [])
         people = {name: validated_data.pop(name) for name in self.PEOPLE_FIELDS}
         don_vi_ids = validated_data.pop("don_vi_ids", None)
+        nhom_quyen_ids = validated_data.pop("nhom_quyen_ids", None)
+        validated_data.pop("clear_don_vi", None)
+        validated_data.pop("clear_nhom_quyen", None)
         validated_data.pop("remove_attachment_ids", None)
 
         task = Task.objects.create(created_by=user, **validated_data)
         self._save_people(task, people)
         self._save_don_vi(task, don_vi_ids)
+        self._save_nhom_quyen(task, nhom_quyen_ids)
         self._save_files(task, files, user)
         return task
 
@@ -558,7 +604,10 @@ class TaskWriteSerializer(serializers.Serializer):
         user = self.context["request"].user
         files = validated_data.pop("attachments", [])
         people = {name: validated_data.pop(name) for name in self.PEOPLE_FIELDS if name in validated_data}
-        don_vi_ids = validated_data.pop("don_vi_ids", None)
+        clear_don_vi = validated_data.pop("clear_don_vi", False)
+        clear_nhom_quyen = validated_data.pop("clear_nhom_quyen", False)
+        don_vi_ids = validated_data.pop("don_vi_ids", [] if clear_don_vi else None)
+        nhom_quyen_ids = validated_data.pop("nhom_quyen_ids", [] if clear_nhom_quyen else None)
         remove_ids = validated_data.pop("remove_attachment_ids", [])
 
         for field_name, value in validated_data.items():
@@ -567,6 +616,7 @@ class TaskWriteSerializer(serializers.Serializer):
 
         self._save_people(instance, people)
         self._save_don_vi(instance, don_vi_ids)
+        self._save_nhom_quyen(instance, nhom_quyen_ids)
 
         if remove_ids:
             removed = instance.attachments.filter(kind=AttachmentKind.GIAO_VIEC, id__in=remove_ids)
@@ -637,6 +687,13 @@ class CommentSerializer(serializers.ModelSerializer):
 
 class EmployeeSerializer(EmployeeBriefSerializer):
     username = serializers.CharField(read_only=True)
+    donViId = serializers.IntegerField(source="don_vi_id", read_only=True)
+    groupIds = serializers.SerializerMethodField()
+
+    def get_groupIds(self, user):
+        if hasattr(user, "groups"):
+            return [g.id for g in sorted(user.groups.all(), key=lambda item: item.name.lower())]
+        return []
 
 
 class MeSerializer(EmployeeSerializer):

@@ -209,7 +209,7 @@ class TaskViewSet(
                 .select_related("uploaded_by")
                 .order_by("uploaded_at", "id"),
             )
-            queryset = queryset.prefetch_related(attachments, "don_vi_links")
+            queryset = queryset.prefetch_related(attachments, "don_vi_links", "nhom_quyen_links")
         return queryset
 
     def get_object(self):
@@ -283,6 +283,22 @@ class TaskViewSet(
             .order_by("-created_date", "-created_at", "-id")[: int(raw_limit)]
         )
         return Response(LatestTaskSerializer(tasks, many=True).data)
+
+    @action(detail=False, methods=["get"], url_path="recipient-groups")
+    def recipient_groups(self, request):
+        """
+        GET /api/work/tasks/recipient-groups/
+        Trả danh sách nhóm quyền hiện có từ auth_group (id, name, ma_nhom_quyen),
+        phục vụ form giao việc mà không yêu cầu quyền quản trị view_nhomquyen.
+        """
+        from authorization.models import GroupInfo
+
+        groups = list(
+            GroupInfo.objects.all()
+            .order_by("name")
+            .values("id", "name", "ma_nhom_quyen")
+        )
+        return Response(groups)
 
     # ======================================================================
     # ===== KHU VỰC: Danh sách, chi tiết, thêm / sửa / xóa =====
@@ -536,7 +552,7 @@ class AttachmentViewSet(WorkApiMixin, viewsets.GenericViewSet):
 
 class EmployeeViewSet(WorkApiMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
     """
-    /api/work/employees/?search= — danh sách CBNV cho ô chọn người.
+    /api/work/employees/?search=&donViId=&groupId=&groupIds= — danh sách CBNV cho ô chọn người.
     Trả mảng phẳng (ô chọn người của frontend cần mảng), không theo phân trang chung của dự án.
     """
 
@@ -546,11 +562,38 @@ class EmployeeViewSet(WorkApiMixin, mixins.ListModelMixin, viewsets.GenericViewS
     def get_queryset(self):
         queryset = (
             User.objects.filter(is_active=True)
-            # chuc_vu + don_vi để serializer hiện Chức vụ - Phòng ban, tránh N+1 khi list.
+            # chuc_vu + don_vi + groups để serializer hiện Chức vụ - Phòng ban - Nhóm quyền, tránh N+1.
             .select_related("chuc_vu", "don_vi")
+            .prefetch_related("groups")
             .order_by("ho_ten", "username")
         )
-        search = self.request.query_params.get("search", "").strip()
+        params = self.request.query_params
+
+        don_vi_id = (params.get("donViId") or "").strip()
+        if don_vi_id:
+            if not don_vi_id.isdigit():
+                raise ValidationError({"donViId": ["donViId phải là số nguyên hợp lệ."]})
+            queryset = queryset.filter(don_vi_id=int(don_vi_id))
+
+        parsed_group_ids = []
+        raw_group_id = (params.get("groupId") or "").strip()
+        if raw_group_id:
+            if not raw_group_id.isdigit():
+                raise ValidationError({"groupId": ["groupId phải là số nguyên hợp lệ."]})
+            parsed_group_ids.append(int(raw_group_id))
+        raw_group_ids = (params.get("groupIds") or "").strip()
+        if raw_group_ids:
+            for part in raw_group_ids.split(","):
+                token = part.strip()
+                if not token:
+                    continue
+                if not token.isdigit():
+                    raise ValidationError({"groupIds": ["groupIds phải gồm các số nguyên hợp lệ."]})
+                parsed_group_ids.append(int(token))
+        if parsed_group_ids:
+            queryset = queryset.filter(groups__id__in=list(dict.fromkeys(parsed_group_ids))).distinct()
+
+        search = params.get("search", "").strip()
         if search:
             queryset = queryset.filter(
                 Q(username__icontains=search)

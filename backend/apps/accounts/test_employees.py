@@ -290,7 +290,7 @@ class EmployeeCRUDAndFilterTests(EmployeeBaseTestCase):
         res = self.client.patch(detail_url, payload, format="json")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         data = res.json()
-        self.assertEqual(data["ho_ten"], "Nguyễn Văn Bình (Cập nhật)")
+        self.assertEqual(data["ho_ten"], "Nguyễn Văn Bình (Cập Nhật)")
         self.assertEqual(data["chuc_danh"], "Phó phòng phụ trách")
         self.assertEqual(data["sdt"], "0933333333")
 

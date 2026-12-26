@@ -92,7 +92,9 @@ describe('ImportExcelModal - Khóa nghiệp vụ phân hệ và phạm vi', () =
 
     rerender(<ImportExcelModal open={true} onClose={vi.fn()} loai="DI" phamVi="HAN_CHE" />);
     const noticeHanChe = screen.getByText(/Quy tắc dữ liệu:/i).parentElement?.textContent || '';
-    expect(noticeHanChe).toMatch(/Đơn vị nhận.*Cán bộ xử lý.*là bắt buộc/i);
+    expect(noticeHanChe).toMatch(/Cán bộ xử lý.*Tệp đính kèm là bắt buộc/i);
+    expect(noticeHanChe).toMatch(/ít nhất Đơn vị nhận hoặc Nhóm quyền/i);
+    expect(noticeHanChe).toMatch(/không tự động mở quyền xem cho cả nhóm/i);
     expect(noticeHanChe).toMatch(/bỏ trống Năm sẽ tự lấy năm hiện tại/i);
   });
 

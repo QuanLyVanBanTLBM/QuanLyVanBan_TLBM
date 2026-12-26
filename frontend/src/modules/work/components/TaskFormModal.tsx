@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { t, useTranslation } from '@i18n/translate';
 import { ApiError, toMessage } from '../api/client';
 import { DonViOption, listAllDonVi } from '../api/donVi';
+import { listTaskRecipientGroups } from '../api/employees';
 import { downloadAttachment } from '../api/taskActions';
 import { createTask, getTask, updateTask } from '../api/tasks';
-import { Attachment, TaskDetail, TaskFormValues } from '../types/task';
+import { Attachment, TaskDetail, TaskFormValues, TaskRecipientGroup } from '../types/task';
 import DateInput, { todayIso } from './DateInput';
 import EmployeeMultiSelect from './EmployeeMultiSelect';
 import EmployeeSelect from './EmployeeSelect';
@@ -26,6 +27,7 @@ type FieldName =
   | 'hostId'
   | 'directorIds'
   | 'participantIds'
+  | 'nhomQuyenIds'
   | 'attachments';
 
 type FieldErrors = Partial<Record<FieldName, string>>;
@@ -38,6 +40,7 @@ const FIELD_NAMES: FieldName[] = [
   'hostId',
   'directorIds',
   'participantIds',
+  'nhomQuyenIds',
   'attachments',
 ];
 
@@ -59,7 +62,9 @@ function emptyValues(): TaskFormValues {
     directorIds: [],
     participantIds: [],
     isPublic: true,
+    isImportant: false,
     donViIds: [],
+    nhomQuyenIds: [],
     attachments: [],
     removeAttachmentIds: [],
   };
@@ -112,7 +117,9 @@ function toFormValues(task: TaskDetail): TaskFormValues {
     directorIds: task.directors.map((person) => person.id),
     participantIds: task.participants.map((person) => person.id),
     isPublic: task.isPublic,
+    isImportant: Boolean(task.isImportant),
     donViIds: task.donViIds,
+    nhomQuyenIds: task.nhomQuyenIds ?? [],
     attachments: [],
     removeAttachmentIds: [],
   };
@@ -191,16 +198,42 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
   const [saving, setSaving] = useState(false);
   const [donViList, setDonViList] = useState<DonViOption[]>([]);
   const [donViSearch, setDonViSearch] = useState('');
+  const [recipientGroups, setRecipientGroups] = useState<TaskRecipientGroup[]>([]);
+  const [recipientGroupsLoaded, setRecipientGroupsLoaded] = useState(false);
+  const [nhomQuyenSearch, setNhomQuyenSearch] = useState('');
 
   useEffect(() => {
     listAllDonVi().then(setDonViList).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const controller = new AbortController();
+    listTaskRecipientGroups(controller.signal)
+      .then((items) => {
+        setRecipientGroups(items);
+        setRecipientGroupsLoaded(true);
+      })
+      .catch((cause) => {
+        if (cause instanceof DOMException && cause.name === 'AbortError') return;
+        setRecipientGroupsLoaded(true);
+      });
+    return () => controller.abort();
+  }, [open]);
 
   const filteredDonVi = useMemo(() => {
     if (!donViSearch.trim()) return donViList;
     const q = donViSearch.toLowerCase();
     return donViList.filter((d) => d.ten.toLowerCase().includes(q));
   }, [donViList, donViSearch]);
+
+  const filteredRecipientGroups = useMemo(() => {
+    if (!nhomQuyenSearch.trim()) return recipientGroups;
+    const q = nhomQuyenSearch.toLowerCase();
+    return recipientGroups.filter(
+      (g) => g.name.toLowerCase().includes(q) || (g.ma_nhom_quyen || '').toLowerCase().includes(q),
+    );
+  }, [recipientGroups, nhomQuyenSearch]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -511,6 +544,37 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                   </span>
                 </span>
               </label>
+
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '10px',
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius-md)',
+                  border: `1px solid ${values.isImportant ? 'var(--color-danger-border)' : 'var(--border-subtle)'}`,
+                  background: values.isImportant ? 'var(--color-danger-subtle)' : 'var(--bg-surface-hover)',
+                  cursor: disabled ? 'not-allowed' : 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  data-testid="task-important-checkbox"
+                  checked={values.isImportant}
+                  disabled={disabled}
+                  onChange={(event) => update('isImportant', event.target.checked)}
+                  style={{ marginTop: '3px' }}
+                />
+                <span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.84rem', fontWeight: 700, color: values.isImportant ? 'var(--color-danger)' : 'var(--text-main)' }}>
+                    <i className="fa-solid fa-star" style={{ fontSize: '0.78rem', color: 'var(--color-danger)' }} />
+                    {tr('work.taskForm.labelImportant')}
+                  </span>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                    {tr('work.taskForm.importantHint')}
+                  </span>
+                </span>
+              </label>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -524,6 +588,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                   value={values.hostId}
                   onChange={(next) => update('hostId', next)}
                   excludeIds={[...values.directorIds, ...values.participantIds]}
+                  recipientGroups={recipientGroups}
                   disabled={disabled}
                   invalid={Boolean(errors.hostId)}
                   placeholder={tr('work.taskForm.placeholderHost')}
@@ -535,6 +600,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                   value={values.directorIds}
                   onChange={(next) => update('directorIds', next)}
                   excludeIds={[...(values.hostId !== null ? [values.hostId] : []), ...values.participantIds]}
+                  recipientGroups={recipientGroups}
                   disabled={disabled}
                   invalid={Boolean(errors.directorIds)}
                   placeholder={tr('work.taskForm.placeholderDirectors')}
@@ -625,11 +691,103 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                 </div>
               </Field>
 
+              <Field
+                label={tr('work.taskForm.labelNhomQuyen')}
+                hint={tr('work.taskForm.nhomQuyenHint')}
+                error={errors.nhomQuyenIds}
+              >
+                <div
+                  data-testid="task-nhom-quyen-box"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-surface)',
+                  }}
+                >
+                  <input
+                    type="text"
+                    placeholder={tr('work.taskForm.nhomQuyenSearchPlaceholder')}
+                    value={nhomQuyenSearch}
+                    onChange={(e) => setNhomQuyenSearch(e.target.value)}
+                    style={{
+                      padding: '8px 12px',
+                      border: 'none',
+                      borderBottom: '1px solid var(--border-subtle)',
+                      background: 'transparent',
+                      fontSize: '0.85rem',
+                      outline: 'none',
+                      color: 'var(--text-main)',
+                    }}
+                  />
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px',
+                      padding: '10px 12px',
+                      maxHeight: '160px',
+                      overflowY: 'auto',
+                    }}
+                  >
+                    {!recipientGroupsLoaded && (
+                      <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                        {tr('work.taskForm.nhomQuyenLoading')}
+                      </span>
+                    )}
+                    {filteredRecipientGroups.map((group) => {
+                      const checked = values.nhomQuyenIds.includes(group.id);
+                      return (
+                        <label
+                          key={group.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            fontSize: '0.85rem',
+                            color: 'var(--text-main)',
+                            cursor: disabled ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={disabled}
+                            onChange={(event) =>
+                              update(
+                                'nhomQuyenIds',
+                                event.target.checked
+                                  ? [...values.nhomQuyenIds, group.id]
+                                  : values.nhomQuyenIds.filter((id) => id !== group.id),
+                              )
+                            }
+                          />
+                          <span>{group.name}</span>
+                          {group.ma_nhom_quyen && (
+                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                              ({group.ma_nhom_quyen})
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                    {recipientGroupsLoaded && filteredRecipientGroups.length === 0 && (
+                      <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                        {tr('work.taskForm.nhomQuyenNoResults')}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </Field>
+
               <Field label={tr('work.taskForm.labelParticipants')} required error={errors.participantIds}>
                 <EmployeeMultiSelect
                   value={values.participantIds}
                   onChange={(next) => update('participantIds', next)}
                   excludeIds={[...(values.hostId !== null ? [values.hostId] : []), ...values.directorIds]}
+                  recipientGroups={recipientGroups}
                   disabled={disabled}
                   invalid={Boolean(errors.participantIds)}
                   placeholder={tr('work.taskForm.placeholderParticipants')}

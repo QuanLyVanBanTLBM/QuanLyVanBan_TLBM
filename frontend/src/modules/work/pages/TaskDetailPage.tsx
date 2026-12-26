@@ -217,6 +217,26 @@ export default function TaskDetailPage({ taskId, onBack, backLabel }: TaskDetail
         </button>
         <h1 style={{ fontSize: isMobile ? '1.05rem' : '1.25rem', fontWeight: 800, color: 'var(--text-main)' }}>{t('work.taskDetail.pageTitle')}</h1>
         <TaskStatusBadge status={task.status} label={task.statusLabel} />
+        {Boolean(task.isImportant) && (
+          <span
+            title={t('work.common.importantTooltip')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '2px 10px',
+              borderRadius: 'var(--radius-full)',
+              border: '1px solid var(--color-danger-border)',
+              background: 'var(--color-danger-subtle)',
+              color: 'var(--color-danger)',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+            }}
+          >
+            <i className="fa-solid fa-star" />
+            {t('work.common.important')}
+          </span>
+        )}
         {!task.isPublic && (
           <span
             style={{

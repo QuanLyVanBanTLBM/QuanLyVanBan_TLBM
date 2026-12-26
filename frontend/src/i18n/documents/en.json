@@ -139,6 +139,7 @@
       "restrictedBadge": "Restricted",
       "restrictedTooltip": "Restricted document (Confidential)",
       "unreadTooltip": "Unread",
+      "readTooltip": "Read",
       "importantBadge": "Important",
       "importantTooltip": "Important document",
       "openAttachmentTitle": "Click to view document details and attachments",

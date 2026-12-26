@@ -8,16 +8,19 @@ Thông báo người trong luồng trình ký (bảng `signing_notification`, ki
   `gui_thong_bao_trinh_ky` gửi lại các bản ghi `CHO_GUI`/`THAT_BAI`.
 - Sự kiện: người ký được mở (`CAN_KY`); hồ sơ hoàn tất (`HOAN_THANH`), không đồng ý (`TU_CHOI`), trả lại để
   sửa (`YEU_CAU_SUA`), bị hủy (`HUY`: người ký đã được mở trên lượt hiện hành và người tạo khi quản trị hủy
-  thay); tin nhắn trao đổi khi trả sửa (`TIN_NHAN`); nhắc hạn (`NHAC_HAN`, `QUA_HAN`,
-  lệnh `nhac_han_trinh_ky`). Người thực hiện thao tác không tự nhận thông báo của mình.
+  thay); tin nhắn trao đổi khi trả sửa (`TIN_NHAN`); trao đổi trên hồ sơ
+  (`BINH_LUAN`, chỉ kênh trong ứng dụng, hiện ở chuông thông báo); nhắc hạn (`NHAC_HAN`, `QUA_HAN`, báo
+  cấp trên `QUA_HAN_CAP_TREN`,
+  lệnh `nhac_han_trinh_ky`); người ký bị thay (`THAY_NGUOI_KY`);
+  văn thư khi hồ sơ ký xong mà chưa chuyển sang văn bản đi (`CAN_CHUYEN_VAN_BAN_DI`). Người thực hiện thao tác không tự nhận thông báo của mình.
 """
 
 import logging
-from datetime import timedelta
 
 from django.conf import settings
 from django.core import mail
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.module_loading import import_string
 
@@ -26,12 +29,15 @@ from ..models import (
     SigningAuditLog,
     SigningChangeMessage,
     SigningChangeThread,
+    SigningComment,
     SigningNotification,
     SigningRequestStepSigner,
     SigningRightLock,
+    SigningTransfer,
 )
+from ..tich_hop import to_chuc
 from ..tich_hop.to_chuc import ten_hien_thi
-from . import quyen_ky
+from . import lich_lam_viec, quyen_ky
 from ..tich_hop.van_ban import mo_ta_ho_so
 
 logger = logging.getLogger(__name__)
@@ -42,9 +48,14 @@ TEN_LOAI = {
     "TU_CHOI": "Không đồng ý ban hành",
     "YEU_CAU_SUA": "Trả lại để sửa",
     "HUY": "Hồ sơ đã hủy",
+    "CHUYEN_DON_VI": "Hồ sơ chuyển đến đơn vị phòng ban",
+    "CAN_CHUYEN_VAN_BAN_DI": "Hồ sơ đã ký xong, cần chuyển sang văn bản đi",
+    "THAY_NGUOI_KY": "Đã có người khác ký thay",
     "TIN_NHAN": "Tin nhắn trao đổi",
+    "BINH_LUAN": "Trao đổi mới trên hồ sơ",
     "NHAC_HAN": "Sắp đến hạn ký",
     "QUA_HAN": "Quá hạn ký",
+    "QUA_HAN_CAP_TREN": "Hồ sơ quá hạn ký, cần đôn đốc",
     "KHOA_QUYEN_KY": "Quyền ký bị tạm khóa",
     "BAT_LAI_QUYEN_KY": "Quyền ký đã được bật lại",
 }
@@ -63,11 +74,14 @@ def _dua_email_vao_hang(tb_id):
     gui_email_thong_bao.delay(tb_id)
 
 
-def _tao(yeu_cau, nguoi_nhan, loai, khoa, buoc_ky=None):
+CA_HAI_KENH = (enums.KenhThongBao.IN_APP, enums.KenhThongBao.EMAIL)
+
+
+def _tao(yeu_cau, nguoi_nhan, loai, khoa, buoc_ky=None, cac_kenh=CA_HAI_KENH):
     """`yeu_cau` rỗng với thông báo thao tác quản trị trên tài khoản (không gắn hồ sơ trình ký)."""
     bay_gio = timezone.now()
     bi_khoa_quyen_ky = quyen_ky.khoa_dang_hieu_luc(nguoi_nhan, bay_gio) is not None
-    for kenh in (enums.KenhThongBao.IN_APP, enums.KenhThongBao.EMAIL):
+    for kenh in cac_kenh:
         if kenh == enums.KenhThongBao.EMAIL and (bi_khoa_quyen_ky or not getattr(nguoi_nhan, "email", "")):
             continue
         trong_ung_dung = kenh == enums.KenhThongBao.IN_APP
@@ -163,23 +177,65 @@ def tin_nhan(tin, nguoi_nhan):
         _tao(tin.yeu_cau_sua.luot_trinh.trinh_ky, nguoi_nhan, "TIN_NHAN", f"TIN_NHAN:{tin.pk}:{nguoi_nhan.pk}")
 
 
-NHAC_TRUOC_HAN = timedelta(hours=24)
+def binh_luan(bl, nguoi_nhan):
+    """Trao đổi mới trên hồ sơ: chỉ báo trong ứng dụng, không gửi email để tránh một thư cho mỗi tin nhắn."""
+    for nguoi in nguoi_nhan:
+        _tao(bl.trinh_ky, nguoi, "BINH_LUAN", f"BINH_LUAN:{bl.pk}:{nguoi.pk}", cac_kenh=(enums.KenhThongBao.IN_APP,))
+
+
+def chuyen_don_vi(chuyen, nguoi_nhan):
+    """Hồ sơ được chuyển đến đơn vị phòng ban: báo người tiếp nhận của đơn vị (#901)."""
+    for nguoi in nguoi_nhan:
+        if nguoi.pk != chuyen.nguoi_chuyen_id:
+            _tao(chuyen.trinh_ky, nguoi, "CHUYEN_DON_VI", f"CHUYEN_DON_VI:{chuyen.pk}:{nguoi.pk}")
+
+
+def can_chuyen_van_ban_di(yeu_cau, luot, nguoi_nhan):
+    """Hồ sơ ký xong chưa vào sổ: báo văn thư. Người tạo đã nhận thư `HOAN_THANH` nên chỉ báo trên chuông."""
+    for nguoi in nguoi_nhan:
+        kenh = (enums.KenhThongBao.IN_APP,) if nguoi.pk == yeu_cau.create_by_id else CA_HAI_KENH
+        _tao(yeu_cau, nguoi, "CAN_CHUYEN_VAN_BAN_DI", f"CAN_CHUYEN_VAN_BAN_DI:{luot.pk}:{nguoi.pk}", cac_kenh=kenh)
+
+
+def da_thay_nguoi_ky(nhat_ky, nguoi_ky_cu):
+    """Báo người ký vừa bị thay (kèm người thực hiện và lý do) để việc thay người luôn minh bạch với người đó."""
+    _tao(nhat_ky.trinh_ky, nguoi_ky_cu, "THAY_NGUOI_KY", f"THAY_NGUOI_KY:{nhat_ky.pk}:{nguoi_ky_cu.pk}")
+
+
+NHAC_TRUOC_HAN = lich_lam_viec.MOT_NGAY
+BAO_CAP_TREN_SAU = 2 * lich_lam_viec.MOT_NGAY
+
+
+def _bao_cap_tren(cap, dong_cho):
+    """Cấp ký quá hạn đủ lâu: báo một lần cho cấp trên của những người chưa ký (`to_chuc.cap_tren_cua`)."""
+    from .trinh_ky import trinh_ky_xem_duoc  # trinh_ky nhập thong_bao
+
+    yeu_cau = cap.luot_trinh.trinh_ky
+    dang_cho = [d.nguoi_ky for d in dong_cho]
+    khoa = f"QUA_HAN_CAP_TREN:{cap.pk}:{cap.thoi_diem_mo.timestamp():.6f}"
+    if SigningNotification.objects.filter(khoa_chong_gui_trung__startswith=f"{khoa}:").exists():
+        return
+    for nguoi in to_chuc.cap_tren_cua(dang_cho):
+        if trinh_ky_xem_duoc(nguoi).filter(pk=yeu_cau.pk).exists():
+            _tao(yeu_cau, nguoi, "QUA_HAN_CAP_TREN", f"{khoa}:{nguoi.pk}", buoc_ky=dong_cho[0])
 
 
 def nhac_han(bay_gio=None):
     """
-    Nhắc người ký đang được mở trên lượt `CHO_KY` (plan mục 3.5, MVP chưa leo thang): `NHAC_HAN` một lần khi còn
-    dưới 24 giờ tới `han_xu_ly` của cấp; `QUA_HAN` mỗi ngày quá hạn cho người ký và người tạo. Khóa chống gửi
-    trùng theo dòng người ký, lần mở và ngày quá hạn nên chạy lặp không gửi trùng. Trả số thông báo tạo mới.
+    Nhắc người ký đang được mở trên lượt `CHO_KY` (plan mục 3.5): `NHAC_HAN` một lần khi còn không quá một ngày làm việc
+    tới `han_xu_ly` của cấp; `QUA_HAN` mỗi ngày quá hạn cho người ký và người tạo; `QUA_HAN_CAP_TREN` một lần cho cấp trên
+    khi đã quá hạn hai ngày làm việc. Khóa chống gửi trùng theo dòng người ký, lần mở và ngày quá hạn nên chạy lặp không
+    gửi trùng. Trả số thông báo tạo mới.
     """
     bay_gio = bay_gio or timezone.now()
     truoc = SigningNotification.objects.count()
     dong_mo = (SigningRequestStepSigner.objects.filter(
         trang_thai=enums.TrangThaiNguoiKy.CHO_KY, thoi_diem_mo__isnull=False,
         buoc_ky__trang_thai=enums.TrangThaiCapKy.DANG_KY, buoc_ky__han_xu_ly__isnull=False,
-        buoc_ky__han_xu_ly__lte=bay_gio + NHAC_TRUOC_HAN,
+        buoc_ky__han_xu_ly__lte=lich_lam_viec.cong_thoi_gian(bay_gio, NHAC_TRUOC_HAN),
         buoc_ky__luot_trinh__trang_thai=enums.TrangThaiLuotTrinh.CHO_KY,
     ).select_related("buoc_ky__luot_trinh__trinh_ky__create_by", "nguoi_ky").order_by("pk"))
+    qua_han_lau = {}
     for dong in dong_mo:
         han = dong.buoc_ky.han_xu_ly
         yeu_cau = dong.buoc_ky.luot_trinh.trinh_ky
@@ -191,6 +247,11 @@ def nhac_han(bay_gio=None):
             ngay = (bay_gio - han).days
             for nguoi in {dong.nguoi_ky.pk: dong.nguoi_ky, yeu_cau.create_by.pk: yeu_cau.create_by}.values():
                 _tao(yeu_cau, nguoi, "QUA_HAN", f"QUA_HAN:{moc}:{ngay}:{nguoi.pk}", buoc_ky=dong)
+        if lich_lam_viec.khoang_cach(han, bay_gio) >= BAO_CAP_TREN_SAU:
+            qua_han_lau.setdefault(dong.buoc_ky_id, []).append(dong)
+    for dong_cho in qua_han_lau.values():
+        with transaction.atomic():
+            _bao_cap_tren(dong_cho[0].buoc_ky, dong_cho)
     return SigningNotification.objects.count() - truoc
 
 
@@ -214,6 +275,34 @@ def thao_tac(tb):
                    .select_related("nguoi_viet").order_by("-created_at", "-pk").first())
         return (ten_hien_thi(tin.nguoi_viet) if tin else ""), (tin.noi_dung if tin else "")
 
+    if tb.loai_thong_bao == "BINH_LUAN":
+        bl = (SigningComment.objects.filter(pk=int(tb.khoa_chong_gui_trung.split(":")[1]))
+              .select_related("nguoi_gui").prefetch_related("tep_dinh_kem_set").first())
+        if bl is None:
+            return "", ""
+        return ten_hien_thi(bl.nguoi_gui), bl.noi_dung or ", ".join(t.ten_tep for t in bl.tep_dinh_kem_set.all())
+
+    if tb.loai_thong_bao == "CHUYEN_DON_VI":
+        chuyen = SigningTransfer.objects.filter(
+            pk=int(tb.khoa_chong_gui_trung.split(":")[1])).select_related("nguoi_chuyen").first()
+        return (ten_hien_thi(chuyen.nguoi_chuyen), chuyen.ghi_chu) if chuyen else ("", "")
+
+    if tb.loai_thong_bao == "CAN_KY":
+        from .trinh_ky import noi_dung_sua_cua  # trinh_ky nhập thong_bao
+
+        return "", noi_dung_sua_cua(tb.buoc_ky.buoc_ky.luot_trinh)
+
+    if tb.loai_thong_bao == "QUA_HAN_CAP_TREN":
+        # Người chưa ký hiện tại của cấp: có người ký thêm hoặc bị thay thì nội dung vẫn đúng
+        cho = SigningRequestStepSigner.objects.filter(
+            buoc_ky_id=tb.buoc_ky.buoc_ky_id, trang_thai=enums.TrangThaiNguoiKy.CHO_KY).order_by("pk")
+        return ", ".join(cho.values_list("ten_nguoi_ky", flat=True)), ""
+
+    if tb.loai_thong_bao == "THAY_NGUOI_KY":
+        log = (SigningAuditLog.objects.filter(pk=int(tb.khoa_chong_gui_trung.split(":")[1]))
+               .select_related("nguoi_thuc_hien").first())
+        return (ten_hien_thi(log.nguoi_thuc_hien), log.chi_tiet) if log else ("", "")
+
     hanh_dong = HANH_DONG_CUA_LOAI.get(tb.loai_thong_bao)
     if not hanh_dong:
         return "", ""
@@ -234,7 +323,7 @@ def thao_tac(tb):
     return (ten_hien_thi(log.nguoi_thuc_hien) if log else ""), (ly_do or "")
 
 
-LOAI_CO_HAN = ("CAN_KY", "NHAC_HAN", "QUA_HAN")
+LOAI_CO_HAN = ("CAN_KY", "NHAC_HAN", "QUA_HAN", "QUA_HAN_CAP_TREN")
 SMTP_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
 
@@ -262,8 +351,10 @@ def noi_dung(tb):
     tieu_de = f"[Trình ký] {TEN_LOAI.get(tb.loai_thong_bao, tb.loai_thong_bao)}: {ten_van_ban}"
     nguoi_thao_tac, ly_do = thao_tac(tb)
     han = han_xu_ly(tb)
-    nhan_nguoi = "Người gửi" if tb.loai_thong_bao == "TIN_NHAN" else "Người thực hiện"
-    nhan_ly_do = "Nội dung" if tb.loai_thong_bao == "TIN_NHAN" else "Lý do"
+    nhan_nguoi = {"TIN_NHAN": "Người gửi", "BINH_LUAN": "Người gửi", "QUA_HAN_CAP_TREN": "Người chưa ký"}.get(
+        tb.loai_thong_bao, "Người thực hiện")
+    nhan_ly_do = {"TIN_NHAN": "Nội dung", "BINH_LUAN": "Nội dung", "CHUYEN_DON_VI": "Ghi chú",
+                  "CAN_KY": "Nội dung đã sửa so với lần trình trước"}.get(tb.loai_thong_bao, "Lý do")
     chi_tiet = (f"{nhan_nguoi}: {nguoi_thao_tac}.\n" if nguoi_thao_tac else "") + \
         (f"{nhan_ly_do}: {ly_do}\n" if ly_do else "") + \
         (f"Hạn xử lý: {dinh_dang_ngay(han)}.\n" if han else "")
@@ -327,8 +418,21 @@ def gui_lai_email_ton():
     return ok, len(ids) - ok
 
 
-def cua_toi(nguoi, gioi_han=50):
-    return (SigningNotification.objects.filter(nguoi_nhan=nguoi, kenh=enums.KenhThongBao.IN_APP)
+def cua_toi(nguoi, gioi_han=50, loai=()):
+    """Thông báo trong ứng dụng của `nguoi` (`loai`: chỉ các loại này); bỏ thông báo trao đổi của hồ sơ mà họ
+    không còn xem được trao đổi và thông báo cần chuyển văn bản đi của hồ sơ đã chuyển hoặc đã giao đơn vị khác;
+    bỏ thông báo đôn đốc khi cấp quá hạn không còn đang ký."""
+    from .trinh_ky import trao_doi_xem_duoc  # trinh_ky nhập thong_bao
+
+    return (SigningNotification.objects.filter(nguoi_nhan=nguoi, kenh=enums.KenhThongBao.IN_APP,
+                                               **({"loai_thong_bao__in": loai} if loai else {}))
+            .exclude(Q(loai_thong_bao="BINH_LUAN") & ~Q(trinh_ky__in=trao_doi_xem_duoc(nguoi).values("pk")))
+            .exclude(Q(loai_thong_bao="CAN_CHUYEN_VAN_BAN_DI") & (
+                Q(trinh_ky__van_ban_id__isnull=False)
+                | Q(trinh_ky__in=SigningTransfer.objects.filter(thu_hoi_luc__isnull=True).values("trinh_ky"))))
+            .exclude(Q(loai_thong_bao="QUA_HAN_CAP_TREN")
+                     & ~Q(buoc_ky__buoc_ky__trang_thai=enums.TrangThaiCapKy.DANG_KY,
+                          buoc_ky__buoc_ky__luot_trinh__trang_thai=enums.TrangThaiLuotTrinh.CHO_KY))
             .select_related("trinh_ky__quy_trinh", "trinh_ky__create_by", "nguoi_nhan", "buoc_ky__buoc_ky")
             .order_by("-created_at", "-pk")
             [:gioi_han])

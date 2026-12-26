@@ -33,6 +33,15 @@ def ma_hoa_chuan(noi_dung) -> bytes:
     return json.dumps(noi_dung, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
+def bo_ghi_chu_ky(noi_dung):
+    """Bản sao nội dung bằng chứng bỏ ghi chú khi ký, cho người chỉ xem được nội dung văn bản."""
+    if isinstance(noi_dung, dict):
+        return {k: bo_ghi_chu_ky(v) for k, v in noi_dung.items() if k != "ghi_chu_ky"}
+    if isinstance(noi_dung, list):
+        return [bo_ghi_chu_ky(v) for v in noi_dung]
+    return noi_dung
+
+
 def _chu_ky(ck):
     return {
         "id": ck.pk, "phuong_thuc": ck.phuong_thuc, "hash_tai_lieu": ck.hash_tai_lieu,

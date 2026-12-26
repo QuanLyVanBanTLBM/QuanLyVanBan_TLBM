@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <script>
+    // Đọc kiểu thiệp trước khi personalize.js xóa phần sau dấu ? khỏi địa chỉ. Liên kết cũ không có "mau" dùng kiểu 02.
+    (() => {
+      const look = new URLSearchParams(window.location.search).get('mau');
+      document.documentElement.dataset.look = /^(0[1-9]|10)$/.test(look || '') ? look : '02';
+    })();
+  </script>
+  <!-- ?v=2: nginx cho trình duyệt giữ tệp 7 ngày; bản personalize.js/motion.js cũ chưa biết data-card-api. -->
+  <script src="/birthday-cards/personalize.js?v=2" data-card-api="/api/accounts/new-staff/card/"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thiệp chào mừng nhân sự mới 3D | Bảo Long Insurance</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&family=Lora:wght@400;700&family=Montserrat:wght@400;700&family=Plus+Jakarta+Sans:wght@400;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" defer></script>
+  <script src="/birthday-cards/motion.js?v=2" defer></script>
+  <style>
+    /* Mỗi kiểu (data-look) đổi biến màu, phông và vị trí ảnh; mỗi thiệp chỉ dùng một phông; mã kiểu trùng mã màu của thư. */
+    :root {
+      --bg: radial-gradient(circle at 50% 25%, #0f4c35 0%, #052217 65%, #020e09 100%);
+      --card: #fffdf9;
+      --line: #d4af37;
+      --head: linear-gradient(145deg, #063724 0%, #0d593c 55%, #042417 100%);
+      --head-text: #f8e3b4;
+      --head-sub: #f3dc99;
+      --panel: linear-gradient(135deg, #fffdf9 0%, #f7eed7 100%);
+      --panel-line: #c5a059;
+      --strong: #063724;
+      --ink: #1c2b24;
+      --soft: #4a6156;
+      --btn: linear-gradient(90deg, #063724, #0d593c);
+      --btn-text: #f3dc99;
+      --radius: 18px;
+      --font: 'Lora', 'Times New Roman', serif;
+      --body-size: 16px;
+    }
+    [data-look="01"] {
+      --bg: radial-gradient(circle at 50% 20%, #102a56 0%, #07142b 60%, #030914 100%);
+      --line: #dfb266;
+      --head: linear-gradient(135deg, #0b1f42 0%, #16356b 100%);
+      --head-text: #ffffff;
+      --head-sub: #f0cf94;
+      --panel: #f8f1e4;
+      --strong: #14233b;
+      --ink: #1f2937;
+      --soft: #55607a;
+      --btn: #14233b;
+      --btn-text: #f0cf94;
+      --font: 'Montserrat', Arial, sans-serif;
+      --body-size: 15px;
+    }
+    [data-look="03"] {
+      --bg: #efeae1;
+      --card: #fffefb;
+      --line: #d8cfbf;
+      --head: #24211f;
+      --head-text: #ffffff;
+      --head-sub: #e3c08f;
+      --panel: transparent;
+      --panel-line: #24211f;
+      --strong: #24211f;
+      --ink: #3a3531;
+      --soft: #6b625a;
+      --btn: #24211f;
+      --btn-text: #ffffff;
+      --radius: 0;
+      --font: 'Cormorant Garamond', 'Times New Roman', serif;
+      --body-size: 19px;
+    }
+    [data-look="04"] {
+      --bg: radial-gradient(circle at center, #7f1d1d 0%, #450a0a 65%, #1f0404 100%);
+      --card: #fffaf5;
+      --line: #f0b429;
+      --head: linear-gradient(135deg, #7f1d1d 0%, #a32222 100%);
+      --head-text: #ffe08a;
+      --head-sub: #ffe9c2;
+      --panel: #fff4dc;
+      --panel-line: #f0b429;
+      --strong: #7f1d1d;
+      --ink: #3b1f1f;
+      --soft: #7a4a45;
+      --btn: #a32222;
+      --btn-text: #ffffff;
+    }
+    [data-look="05"] {
+      --bg: radial-gradient(circle at 50% 0%, #0c2f57 0%, #020617 70%);
+      --card: #0b1730;
+      --line: #2f7fc4;
+      --head: linear-gradient(120deg, #0369a1 0%, #1d4ed8 100%);
+      --head-text: #ffffff;
+      --head-sub: #dbeafe;
+      --panel: #12233f;
+      --panel-line: #2f7fc4;
+      --strong: #8fd3ff;
+      --ink: #e2e8f0;
+      --soft: #a9bdd6;
+      --btn: #38bdf8;
+      --btn-text: #04213a;
+      --font: 'Plus Jakarta Sans', Arial, sans-serif;
+      --body-size: 15px;
+    }
+    [data-look="06"] {
+      --bg: linear-gradient(160deg, #cfe3d4 0%, #e4efe7 55%, #f5f2eb 100%);
+      --card: #fffefa;
+      --line: #b9cfbc;
+      --head: linear-gradient(180deg, #d5e7d8 0%, #f3f8f1 100%);
+      --head-text: #274536;
+      --head-sub: #3f6350;
+      --panel: #f1f6ee;
+      --panel-line: #b9cfbc;
+      --strong: #274536;
+      --ink: #2c3a32;
+      --soft: #566b5e;
+      --btn: #365448;
+      --btn-text: #ffffff;
+      --radius: 28px;
+    }
+    [data-look="07"] {
+      --bg: radial-gradient(circle at center, #1e1b4b 0%, #090d16 70%, #020408 100%);
+      --card: #15132e;
+      --line: #8b7ddb;
+      --head: linear-gradient(160deg, #29264f 0%, #3b3480 100%);
+      --head-text: #f5e27a;
+      --head-sub: #dcd5ff;
+      --panel: #1f1c42;
+      --panel-line: #5b51a3;
+      --strong: #f5e27a;
+      --ink: #ebe8fb;
+      --soft: #bdb6e6;
+      --btn: #f5e27a;
+      --btn-text: #29264f;
+    }
+    [data-look="08"] {
+      --bg: linear-gradient(180deg, #431407 0%, #7c2d12 50%, #b45309 100%);
+      --card: #fffaf3;
+      --line: #e9a15b;
+      --head: linear-gradient(120deg, #9a3412 0%, #b4530f 100%);
+      --head-text: #ffffff;
+      --head-sub: #ffe6c7;
+      --panel: #fdeedb;
+      --panel-line: #e9a15b;
+      --strong: #7c2d12;
+      --ink: #402a1d;
+      --soft: #7d5a43;
+      --btn: #9a3412;
+      --btn-text: #ffffff;
+      --radius: 12px;
+      --font: 'Montserrat', Arial, sans-serif;
+      --body-size: 15px;
+    }
+    [data-look="09"] {
+      --bg: radial-gradient(circle at center, #3d362b 0%, #171410 100%);
+      --card: #fbf7ec;
+      --line: #b79a69;
+      --head: #fbf7ec;
+      --head-text: #6b4a16;
+      --head-sub: #6b4a16;
+      --panel: #f4ecd8;
+      --panel-line: #d3bf95;
+      --strong: #3b342d;
+      --ink: #3b342d;
+      --soft: #6f6353;
+      --btn: #14233b;
+      --btn-text: #f0dcae;
+      --radius: 0;
+      --font: 'Cormorant Garamond', 'Times New Roman', serif;
+      --body-size: 19px;
+    }
+    [data-look="10"] {
+      --bg: linear-gradient(135deg, #6d28d9 0%, #be185d 100%);
+      --card: #ffffff;
+      --line: #2b1650;
+      --head: linear-gradient(135deg, #7c3aed 0%, #c81e74 100%);
+      --head-text: #ffffff;
+      --head-sub: #ffffff;
+      --panel: #fff6d6;
+      --panel-line: #2b1650;
+      --strong: #5b21b6;
+      --ink: #2b2140;
+      --soft: #5f5378;
+      --btn: #ffd93d;
+      --btn-text: #2b1650;
+      --radius: 26px;
+      --font: 'Plus Jakarta Sans', Arial, sans-serif;
+      --body-size: 15px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      background: var(--bg);
+      font-family: var(--font);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 40px 16px;
+      overflow-x: hidden;
+      perspective: 1200px;
+    }
+    #welcomeWebGL {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .welcome-card {
+      position: relative;
+      z-index: 10;
+      max-width: 580px;
+      width: 100%;
+      background: var(--card);
+      border-radius: var(--radius);
+      border: 2px solid var(--line);
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+      transform-style: preserve-3d;
+    }
+    .banner {
+      background: var(--head);
+      padding: 36px 32px 48px;
+      text-align: center;
+      border-bottom: 3px solid var(--line);
+    }
+    .portrait, .welcome-gem {
+      flex: none;
+      width: 132px;
+      height: 132px;
+      margin: 0 auto 14px;
+      border: 3px solid var(--line);
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.25);
+    }
+    .portrait {
+      display: block;
+      object-fit: cover;
+      object-position: 50% 15%;
+    }
+    .portrait[hidden] { display: none; }
+    .portrait:not([hidden]) + .welcome-gem { display: none; }
+    .welcome-gem {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 52px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .banner-org {
+      font-size: 11px;
+      letter-spacing: 2.5px;
+      color: var(--head-sub);
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .banner h1 {
+      font-size: 28px;
+      line-height: 1.3;
+      color: var(--head-text);
+      text-wrap: balance;
+    }
+    .plaque {
+      margin: -28px 32px 20px;
+      background: var(--panel);
+      border: 2px solid var(--panel-line);
+      border-radius: 12px;
+      padding: 18px 22px;
+      text-align: center;
+      position: relative;
+      z-index: 3;
+    }
+    .plaque-name {
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--strong);
+      margin-bottom: 10px;
+      overflow-wrap: anywhere;
+    }
+    .plaque-info {
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--soft);
+      overflow-wrap: anywhere;
+    }
+    .plaque-info strong { color: var(--strong); }
+    .body-wrap {
+      padding: 10px 36px 36px;
+      color: var(--ink);
+    }
+    .body-wrap p {
+      font-size: var(--body-size);
+      line-height: 1.74;
+      margin-bottom: 16px;
+      overflow-wrap: anywhere;
+      text-wrap: pretty;
+    }
+    .btn-row {
+      text-align: center;
+      margin: 24px 0 18px;
+    }
+    .welcome-btn {
+      font-family: inherit;
+      background: var(--btn);
+      color: var(--btn-text);
+      border: 1.5px solid var(--line);
+      padding: 12px 26px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-wrap: balance;
+    }
+    .welcome-btn:focus-visible { outline: 3px solid var(--strong); outline-offset: 3px; }
+    .footer-sig {
+      border-top: 1px solid var(--panel-line);
+      padding-top: 16px;
+      font-size: 15px;
+      color: var(--strong);
+    }
+    .footer-sig small { display: block; color: var(--soft); }
+
+    /* Ảnh nằm cạnh tiêu đề: 01, 06, 09 bên trái; 03, 07, 08 bên phải. */
+    :is([data-look="01"], [data-look="03"], [data-look="06"], [data-look="07"], [data-look="08"], [data-look="09"]) .banner {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      padding: 28px 32px;
+      text-align: left;
+    }
+    :is([data-look="03"], [data-look="07"], [data-look="08"]) .banner { flex-direction: row-reverse; justify-content: space-between; }
+    :is([data-look="01"], [data-look="03"], [data-look="06"], [data-look="07"], [data-look="08"], [data-look="09"]) :is(.portrait, .welcome-gem) { margin: 0; }
+
+    /* Hình ảnh chân dung */
+    :is([data-look="01"], [data-look="03"], [data-look="09"]) :is(.portrait, .welcome-gem) { height: 158px; border-radius: 0; box-shadow: none; }
+    :is([data-look="05"], [data-look="08"]) :is(.portrait, .welcome-gem) { border-radius: 24px; }
+    [data-look="06"] :is(.portrait, .welcome-gem) { height: 158px; border-radius: 66px 66px 12px 12px; box-shadow: none; }
+    [data-look="04"] :is(.portrait, .welcome-gem) { height: 158px; border-radius: 14px; }
+
+    /* Khối họ tên: dải ngang hết chiều rộng thiệp */
+    :is([data-look="01"], [data-look="05"], [data-look="08"]) .plaque {
+      margin: 0 0 24px;
+      border-width: 0 0 1px;
+      border-radius: 0;
+      padding: 20px 36px;
+      text-align: left;
+    }
+    [data-look="05"] .plaque { text-align: center; }
+
+    /* Khối họ tên: bảng hai cột */
+    :is([data-look="03"], [data-look="09"]) .plaque {
+      margin: 24px 36px 20px;
+      padding: 0;
+      background: transparent;
+      border: 0;
+      text-align: left;
+    }
+    :is([data-look="03"], [data-look="09"]) .plaque-info { border-top: 1px solid var(--panel-line); }
+    :is([data-look="03"], [data-look="09"]) .plaque-info > div {
+      display: flex;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--panel-line);
+    }
+    :is([data-look="03"], [data-look="09"]) .plaque-info > div[hidden] { display: none; }
+    :is([data-look="03"], [data-look="09"]) .plaque-info span { flex: 0 0 88px; }
+
+    /* Khối họ tên: khung riêng, tách khỏi đầu thiệp */
+    :is([data-look="06"], [data-look="07"]) .plaque { margin: 24px 32px 20px; border-width: 1px; }
+
+    /* Cormorant Garamond có nét nhỏ hơn các phông khác ở cùng cỡ chữ. */
+    :is([data-look="03"], [data-look="09"]) .banner-org { font-size: 13px; }
+    :is([data-look="03"], [data-look="09"]) .plaque-info { font-size: 16px; line-height: 1.5; }
+    :is([data-look="03"], [data-look="09"]) :is(.welcome-btn, .footer-sig) { font-size: 17px; }
+    [data-look="03"] .banner h1 { font-size: 36px; line-height: 1.15; }
+    [data-look="09"] .banner h1 { font-size: 32px; }
+    [data-look="03"] .welcome-btn { border-radius: 0; }
+    [data-look="09"] .welcome-card { outline: 1px solid var(--line); outline-offset: -10px; }
+    [data-look="09"] .welcome-btn { border-radius: 0; }
+    [data-look="10"] .welcome-card, [data-look="10"] .plaque { border-width: 3px; }
+    [data-look="10"] .banner h1 { font-size: 32px; font-weight: 700; }
+
+    @media (max-width: 480px) {
+      :is([data-look="01"], [data-look="03"], [data-look="06"], [data-look="07"], [data-look="08"], [data-look="09"]) .banner { gap: 16px; padding: 24px 20px; }
+      :is([data-look="01"], [data-look="03"], [data-look="06"], [data-look="07"], [data-look="08"], [data-look="09"]) :is(.portrait, .welcome-gem) { width: 104px; height: 124px; }
+      :is([data-look="01"], [data-look="03"], [data-look="06"], [data-look="07"], [data-look="08"], [data-look="09"]) .banner h1 { font-size: 22px; }
+      [data-look="07"] :is(.portrait, .welcome-gem) { height: 104px; }
+      :is([data-look="03"], [data-look="09"]) .banner h1 { font-size: 26px; }
+      .banner-org { letter-spacing: 1.5px; }
+      .plaque { margin-left: 20px; margin-right: 20px; padding: 16px; }
+      :is([data-look="01"], [data-look="05"], [data-look="08"]) .plaque { margin-left: 0; margin-right: 0; padding: 18px 24px; }
+      :is([data-look="03"], [data-look="09"]) .plaque { margin-left: 24px; margin-right: 24px; }
+      .body-wrap { padding: 10px 24px 28px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="welcomeWebGL"></canvas>
+
+  <div class="welcome-card" id="cardRoot" data-birthday-card="02" data-celebration-message="Chào mừng bạn đến với Bảo Long.">
+    <div class="banner">
+      <img class="portrait" data-card-photo alt="Ảnh chân dung nhân sự mới" hidden>
+      <div class="welcome-gem" title="Bấm để chào mừng">🎉</div>
+      <div>
+        <div class="banner-org" data-card-field="organization_name">BẢO LONG INSURANCE</div>
+        <h1 data-card-field="title">Chào mừng đồng nghiệp mới</h1>
+      </div>
+    </div>
+
+    <div class="plaque">
+      <div class="plaque-name" data-card-field="display_name">—</div>
+      <div class="plaque-info">
+        <div><span>Chức vụ:</span> <strong data-card-field="position">—</strong></div>
+        <div data-card-optional="job_title" hidden><span>Chức danh:</span> <strong data-card-field="job_title"></strong></div>
+        <div><span>Đơn vị:</span> <strong data-card-field="department">—</strong></div>
+      </div>
+    </div>
+
+    <div class="body-wrap">
+      <p>Chào <span data-card-field="salutation">bạn</span> <strong data-card-field="display_name">—</strong>,</p>
+      <p data-card-field="message">Cả nhà Bảo Long rất vui được chào đón bạn.</p>
+      <p>
+        Những ngày đầu ở nơi mới thường có nhiều điều lạ, từ công việc đến con người. Cứ từ từ làm quen, có gì chưa rõ <span data-card-field="salutation">bạn</span> cứ hỏi đồng nghiệp bên cạnh, ai cũng sẵn lòng giúp.
+      </p>
+      <p>
+        Kinh nghiệm và góc nhìn của <span data-card-field="salutation">bạn</span> sẽ giúp ích nhiều cho cả đội. Có ý tưởng hay điều gì muốn góp ý, <span data-card-field="salutation">bạn</span> cứ thoải mái chia sẻ.
+      </p>
+      <p>
+        Chúc <span data-card-field="salutation">bạn</span> nhiều sức khỏe, sớm quen việc và có nhiều niềm vui cùng Bảo Long.
+      </p>
+
+      <div class="btn-row">
+        <button class="welcome-btn" id="celebrateBtn">🎉 <span data-card-field="title">Chào mừng đồng nghiệp mới</span></button>
+      </div>
+
+      <div class="footer-sig">
+        <small>Thân mến,</small>
+        <strong>Ban Lãnh đạo và tập thể <span data-card-field="brand_name">Bảo Long Insurance</span></strong>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Hiệu ứng hạt đi theo kiểu thiệp. motion.js không có kiểu 03 nên dùng kiểu 01, cùng tông vàng.
+    (() => {
+      const { look } = document.documentElement.dataset;
+      document.getElementById('cardRoot').dataset.birthdayCard = look === '03' ? '01' : look;
+    })();
+  </script>
+</body>
+</html>

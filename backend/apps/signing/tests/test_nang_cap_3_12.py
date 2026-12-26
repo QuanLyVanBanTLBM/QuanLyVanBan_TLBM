@@ -24,6 +24,7 @@ from signing.errors import SigningError
 from signing.models import SigningAuditLog, SigningRequest, SigningRequestStepSigner
 from signing.services import bang_chung as bang_chung_service
 from signing.services import hanh_dong_ky as hanh_dong_service
+from signing.services import lich_lam_viec
 from signing.services import pin as pin_service
 from signing.services import process as process_service
 from signing.services import trinh_ky as trinh_ky_service
@@ -143,7 +144,7 @@ class NangCap3Den12Tests(TestCase):
         self.assertEqual(res_cb.status_code, 200)
         self.assertEqual(res_cb.json()["count"], 2)
 
-        # Tạo hồ sơ (Mục 7: hạn tự tính 5 ngày từ lúc tạo; Mục 8: lưu Ban)
+        # Tạo hồ sơ (Mục 7: hạn tự tính 5 ngày làm việc từ lúc tạo; Mục 8: lưu Ban)
         yeu_cau = trinh_ky_service.tao_nhap(
             self.nguoi_trinh,
             quy_trinh=qt,
@@ -153,11 +154,7 @@ class NangCap3Den12Tests(TestCase):
         )
         self.assertEqual(yeu_cau.don_vi_id, self.ban_cntt.pk)
         self.assertIsNotNone(yeu_cau.han_chot)
-        self.assertAlmostEqual(
-            (yeu_cau.han_chot - yeu_cau.created_at).total_seconds(),
-            timedelta(days=5).total_seconds(),
-            delta=5,
-        )
+        self.assertEqual(yeu_cau.han_chot, lich_lam_viec.cong_ngay(yeu_cau.created_at, 5))
 
         # Gửi không truyền chon_nguoi_ky -> cả 2 thành viên nhóm quyền đều có dòng CHO_KY với la_nhom_dai_dien=True
         trinh_ky_service.gui(yeu_cau, self.nguoi_trinh, khoa_chong_trung="gui-m3")

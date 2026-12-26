@@ -7,7 +7,8 @@ import { Badge, Button, Card } from '@components/common';
 import { DangTai, HopThoai, LoiTai, Rong, ThongBao, TruongNhap } from '@components/signing/ChungUI';
 import { signingApi } from '@lib/signing/api';
 import { dinhDangNgay, GIOI_HAN, LOP_O_NHAP } from '@lib/signing/dinhDang';
-import { useTai, useToi } from '@lib/signing/hooks';
+import { PhanTrang } from '@components/signing/PhanTrang';
+import { usePhanTrangTaiCho, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { QuanTriNguoiDung, ThoiHanKhoaQuyenKy } from '@lib/signing/types';
 import { useTranslation } from '@i18n/translate';
@@ -35,6 +36,8 @@ export default function QuanTriQuyenKyPage() {
   const [dangLam, setDangLam] = useState(false);
   const [thongBao, setThongBao] = useState<{ loai: 'loi' | 'thanh_cong'; noi_dung: string } | null>(null);
   const [bayGio, setBayGio] = useState(0);
+
+  const phanTrang = usePhanTrangTaiCho(ds.duLieu ?? [], tuKhoaTim);
 
   // Gõ tìm kiếm: chờ ngắn rồi mới gọi server để không gửi yêu cầu theo từng phím
   useEffect(() => {
@@ -125,7 +128,7 @@ export default function QuanTriQuyenKyPage() {
                 </tr>
               </thead>
               <tbody className="block sm:table-row-group">
-                {ds.duLieu.map((u) => (
+                {phanTrang.hien.map((u) => (
                   <tr key={u.id} className="block border-b border-border-subtle hover:bg-surface-hover align-top sm:table-row">
                     <td className="block px-3 py-1.5 sm:table-cell sm:py-2.5">
                       <div className="font-semibold text-main">{u.ten}</div>
@@ -176,6 +179,8 @@ export default function QuanTriQuyenKyPage() {
             </table>
           </div>
         )}
+        <PhanTrang trang={phanTrang.trang} soMoiTrang={phanTrang.soMoiTrang} tong={phanTrang.tong} onDoi={phanTrang.setTrang}
+          khoaTomTat="phanTrang.tomTatTaiKhoan" />
       </Card>
 
       <HopThoai

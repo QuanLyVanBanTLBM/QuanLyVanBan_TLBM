@@ -7,6 +7,7 @@ import { LOP_O_NHAP } from '@lib/signing/dinhDang';
 import { useTai } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { BoLocHoSo as BoLocHoSoState, LocNhanh, ThongKeHoSo } from '@lib/signing/types';
+import OChonTim from '@components/signing/OChonTim';
 
 type Hop = 'can_toi_ky' | 'toi_gui' | 'tat_ca';
 
@@ -58,6 +59,12 @@ export default function BoLocHoSo({ hop, thongKe, loc, capNhat, xoaHet }: {
 }) {
   const { t } = useSigningT();
   const [tuKhoa, setTuKhoa] = useState(loc.q ?? '');
+  // Từ khóa đổi từ ngoài (ô "Tìm tất cả" ở đầu trang): cập nhật ô nhập theo
+  const [qTruoc, setQTruoc] = useState(loc.q);
+  if (loc.q !== qTruoc) {
+    setQTruoc(loc.q);
+    if ((loc.q ?? '') !== tuKhoa.trim()) setTuKhoa(loc.q ?? '');
+  }
   const [moLocThem, setMoLocThem] = useState(false);
   const quyTrinh = useTai(() => signingApi.quyTrinh(), []);
   const donViApDung = useTai(() => signingApi.donViApDungTheoHop(hop), [hop]);
@@ -110,19 +117,20 @@ export default function BoLocHoSo({ hop, thongKe, loc, capNhat, xoaHet }: {
       {moLocThem && (
         <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <TruongLoc nhan={t('danhSach.quyTrinh')} icon="fa-diagram-project">
-            <select className={LOP_O_NHAP} value={loc.quy_trinh ?? ''} onChange={(e) => capNhat({ quy_trinh: e.target.value })}>
-              <option value="">{t('danhSach.tatCa')}</option>
-              {quyTrinh.duLieu?.map((q) => <option key={q.id} value={String(q.id)}>{q.ten_quy_trinh} (v{q.phien_ban})</option>)}
-            </select>
+            <OChonTim
+              value={loc.quy_trinh ?? ''}
+              nhanRong={t('danhSach.tatCa')}
+              muc={(quyTrinh.duLieu ?? []).map((q) => ({ value: String(q.id), nhan: `${q.ten_quy_trinh} (v${q.phien_ban})` }))}
+              onDoi={(v) => capNhat({ quy_trinh: v })}
+            />
           </TruongLoc>
           <TruongLoc nhan={t('danhSach.donViApDung')} icon="fa-building">
-            <select className={LOP_O_NHAP} value={loc.don_vi_ap_dung ?? ''}
-              onChange={(e) => capNhat({ don_vi_ap_dung: e.target.value })}>
-              <option value="">{t('danhSach.tatCa')}</option>
-              {donViApDung.duLieu?.map((dv) => (
-                <option key={dv.id} value={String(dv.id)}>{dv.ten} ({dv.ten_khoi})</option>
-              ))}
-            </select>
+            <OChonTim
+              value={loc.don_vi_ap_dung ?? ''}
+              nhanRong={t('danhSach.tatCa')}
+              muc={(donViApDung.duLieu ?? []).map((dv) => ({ value: String(dv.id), nhan: `${dv.ten} (${dv.ten_khoi})` }))}
+              onDoi={(v) => capNhat({ don_vi_ap_dung: v })}
+            />
           </TruongLoc>
           <LocKhoangNgay tuNgay={loc.tu_ngay} denNgay={loc.den_ngay} onDoi={capNhat} />
         </div>

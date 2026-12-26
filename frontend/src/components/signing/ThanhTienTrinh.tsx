@@ -1,10 +1,11 @@
 /**
  * Thanh tiến trình ký: mỗi cấp một chấm, nối bằng đường.
  * Kiểu gọn (danh sách hồ sơ): chỉ hiện chấm; rê chuột, focus bàn phím hoặc chạm thì mở khung thông tin của cấp.
- * Kiểu đầy đủ (xem trước khi tạo hồ sơ): hiện luôn tên cấp, người ký và chức vụ.
+ * Kiểu đầy đủ (xem trước khi tạo hồ sơ): các chấm xếp ngang. Dưới 5 cấp thì tên cấp, tên người và chức vụ nằm ngay dưới
+ * từng chấm; từ 5 cấp trở lên thì chấm vẫn ngang, còn tên cấp, người ký và chức vụ liệt kê dọc bên dưới.
  * Trạng thái phân biệt bằng cả biểu tượng, không chỉ bằng màu.
  */
-import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSigningT } from '@lib/signing/i18n';
 import type { CapThanh, TrangThaiChang } from '@lib/signing/tienTrinh';
@@ -19,6 +20,8 @@ const KIEU: Record<TrangThaiChang, { lop: string; bieuTuong: string }> = {
 };
 
 const RONG_KHUNG = 256;
+/** Từ số cấp này trở lên, thông tin người ký xếp dọc dưới hàng chấm thay vì nằm dưới từng chấm. */
+export const NGUONG_XEP_DOC = 5;
 
 function Cham({ cap }: { cap: CapThanh }) {
   const { lop, bieuTuong } = KIEU[cap.trang_thai!];
@@ -119,6 +122,43 @@ function ChangGon({ cap }: { cap: CapThanh }) {
   );
 }
 
+/** Hàng chấm nằm ngang, nối bằng đường. `chuThich` vẽ nội dung ngay dưới từng chấm. */
+function HangChamNgang({ cap, chuThich }: { cap: CapThanh[]; chuThich?: (c: CapThanh) => ReactNode }) {
+  return cap.map((c, i) => (
+    // Có chú thích: mỗi cột dùng chung 3 hàng của lưới (chấm, tên cấp, người ký) nên các cột luôn thẳng hàng
+    <li key={c.khoa} className={chuThich ? 'row-span-3 grid min-w-0 grid-rows-subgrid text-center' : 'min-w-0 flex-1 text-center'}>
+      <div className="flex items-center" aria-hidden={chuThich ? undefined : true}>
+        <span className={`h-0.5 flex-1 ${i > 0 ? 'bg-muted opacity-50' : ''}`} aria-hidden="true" />
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary bg-primary-subtle text-sm font-bold text-primary">
+          {c.cap_ky}
+        </span>
+        <span className={`h-0.5 flex-1 ${i < cap.length - 1 ? 'bg-muted opacity-50' : ''}`} aria-hidden="true" />
+      </div>
+      {chuThich?.(c)}
+    </li>
+  ));
+}
+
+/** Dưới từng chấm: tên cấp (hàng 2), rồi từng người (hàng 3; tên, chức vụ nằm dưới tên). */
+function ChuThichDuoiCham({ cap }: { cap: CapThanh }) {
+  const { t } = useSigningT();
+  return (
+    <>
+      <div className="mt-2 px-1 text-xs font-medium text-muted break-words">{cap.ten_cap_ky}</div>
+      <div className="space-y-1.5 px-1 pt-1.5">
+        {cap.nguoi.length === 0
+          ? <div className="text-xs text-muted">{t('thanh.chuaCoNguoi')}</div>
+          : cap.nguoi.map((n) => (
+            <div key={n.khoa} className="text-xs break-words">
+              <div className="font-semibold text-main">{n.ten}</div>
+              {n.phu && <div className="text-secondary">{n.phu}</div>}
+            </div>
+          ))}
+      </div>
+    </>
+  );
+}
+
 export default function ThanhTienTrinh({ cap, dayDu = false }: { cap: CapThanh[]; dayDu?: boolean }) {
   const { t } = useSigningT();
   if (cap.length === 0) return null;
@@ -134,22 +174,27 @@ export default function ThanhTienTrinh({ cap, dayDu = false }: { cap: CapThanh[]
       </ol>
     );
   }
+  if (cap.length < NGUONG_XEP_DOC) {
+    return (
+      <ol className="grid items-start" style={{ gridTemplateColumns: `repeat(${cap.length}, minmax(0, 1fr))` }}
+        aria-label={t('thanh.nhan')} data-bo-cuc="duoi-cham">
+        <HangChamNgang cap={cap} chuThich={(c) => <ChuThichDuoiCham cap={c} />} />
+      </ol>
+    );
+  }
   return (
-    <ol aria-label={t('thanh.nhan')}>
-      {cap.map((c, i) => (
-        <li key={c.khoa} className="flex gap-3">
-          <div className="flex flex-col items-center">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary bg-primary-subtle text-xs font-bold text-primary" aria-hidden="true">
-              {c.cap_ky}
-            </span>
-            {i < cap.length - 1 && <span className="w-0.5 flex-1 bg-muted opacity-50" aria-hidden="true" />}
-          </div>
-          <div className="min-w-0 flex-1 space-y-1 pb-3">
+    <div className="space-y-3" data-bo-cuc="liet-ke-doc">
+      <ol className="flex items-center" aria-hidden="true">
+        <HangChamNgang cap={cap} />
+      </ol>
+      <ol aria-label={t('thanh.nhan')} className="space-y-2">
+        {cap.map((c) => (
+          <li key={c.khoa} className="min-w-0 space-y-1">
             <div className="text-sm font-semibold text-main break-words">{t('thanh.cap', { so: c.cap_ky, ten: c.ten_cap_ky })}</div>
             <DanhSachNguoi cap={c} />
-          </div>
-        </li>
-      ))}
-    </ol>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

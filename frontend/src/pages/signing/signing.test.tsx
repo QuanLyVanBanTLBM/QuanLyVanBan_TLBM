@@ -31,11 +31,12 @@ import DanhSachPage from './DanhSachPage';
 import QuyTrinhPage from './QuyTrinhPage';
 import SigningModule from './SigningModule';
 import TaiLieuPage from './TaiLieuPage';
+import { chonMuc } from '../../test/chonMuc';
 
 vi.mock('@lib/signing/api', async () => {
   const actual = await vi.importActual<typeof import('@lib/signing/api')>('@lib/signing/api');
   return { ...actual, signingApi: {
-    toi: vi.fn(), danhSach: vi.fn(), thongKe: vi.fn(), taiLieu: vi.fn(), quyTrinh: vi.fn(), donVi: vi.fn(), donViApDungTheoHop: vi.fn(), chiTietQuyTrinh: vi.fn(),
+    toi: vi.fn(), danhSach: vi.fn(), thongKe: vi.fn(), thongKeBan: vi.fn(), danhSachBan: vi.fn(), taiLieu: vi.fn(), quyTrinh: vi.fn(), donVi: vi.fn(), donViApDungTheoHop: vi.fn(), chiTietQuyTrinh: vi.fn(),
     xoaQuyTrinh: vi.fn(), taoQuyTrinh: vi.fn(), suaQuyTrinh: vi.fn(), chucVu: vi.fn(), danhBaCanBo: vi.fn(), nguoiKyCoQuyen: vi.fn(), canBoTheoChucVu: vi.fn(), tepCuaLuot: vi.fn(), tepGoc: vi.fn(), tepDaKy: vi.fn(), tepHoanTat: vi.fn(), bangChung: vi.fn(),
     thaoTacQuyTrinh: vi.fn(), ky: vi.fn(),
   } };
@@ -95,6 +96,8 @@ beforeEach(() => {
   api.danhBaCanBo.mockResolvedValue([]);
   api.nguoiKyCoQuyen.mockResolvedValue(Array.from({ length: 100 }, (_, i) => i + 1));
   api.canBoTheoChucVu.mockResolvedValue({ count: 0, results: [] });
+  api.thongKeBan.mockRejectedValue(new Error('không dùng trong ca này'));
+  api.danhSachBan.mockResolvedValue([]);
   api.thongKe.mockResolvedValue({ tat_ca: 3, cho_ky: 1, qua_han: 1, hoan_thanh: 0, tra_lai: 1 });
   localStorage.setItem('tlbm_lang', 'vi');
 });
@@ -132,6 +135,39 @@ describe('SigningModule', () => {
     moModule('/approvals/thong-bao');
     expect(await screen.findByRole('heading', { level: 2, name: 'Cần tôi ký duyệt' })).toBeInTheDocument();
     expect(screen.queryByText(/Trang không tồn tại/)).not.toBeInTheDocument();
+  });
+
+  it('vào phân hệ mở Thống kê; không có quyền xem thống kê thì mở "Cần tôi ký duyệt"', async () => {
+    api.toi.mockResolvedValue(TOI);
+    api.danhSach.mockResolvedValue(trang([]));
+    const { unmount } = moModule();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Thống kê' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Thống kê' })).toHaveAttribute('aria-current', 'page');
+    unmount();
+
+    api.toi.mockResolvedValue({ ...TOI, quyen: { ...TOI.quyen, view_trinhky: false } });
+    moModule();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Cần tôi ký duyệt' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Thống kê' })).not.toBeInTheDocument();
+  });
+
+  it('ô tìm tất cả mở "Hồ sơ được xem" với từ khóa; xóa lọc trong danh sách xóa cả từ khóa ở ô này', async () => {
+    api.toi.mockResolvedValue(TOI);
+    api.danhSach.mockResolvedValue(trang([]));
+    moModule('/approvals/can-toi-ky');
+    const o = await screen.findByRole('searchbox', { name: 'Tìm kiếm tất cả hồ sơ' });
+    fireEvent.change(o, { target: { value: ' mua sắm ' } });
+    fireEvent.submit(o.closest('form')!);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Hồ sơ được xem' })).toBeInTheDocument();
+    await waitFor(() => expect(api.danhSach).toHaveBeenLastCalledWith('tat_ca', { q: 'mua sắm' }, 1));
+    expect(o).toHaveValue('mua sắm');
+    fireEvent.change(o, { target: { value: 'hợp đồng' } });
+    fireEvent.submit(o.closest('form')!);
+    await waitFor(() => expect(api.danhSach).toHaveBeenLastCalledWith('tat_ca', { q: 'hợp đồng' }, 1));
+    expect(screen.getByRole('searchbox', { name: 'Tìm kiếm' })).toHaveValue('hợp đồng');
+    fireEvent.click(screen.getByRole('button', { name: /Xóa lọc/ }));
+    await waitFor(() => expect(o).toHaveValue(''));
+    expect(screen.getByRole('searchbox', { name: 'Tìm kiếm' })).toHaveValue('');
   });
 
   it('có quyền tạo thì có nút riêng "Tạo hồ sơ trình ký" ở đầu trang, không nằm trong tab', async () => {
@@ -200,8 +236,8 @@ describe('DanhSachPage', () => {
     await screen.findByText('Bạn chưa gửi trình hồ sơ nào.');
     fireEvent.click(screen.getByRole('button', { name: /Lọc thêm/ }));
     const donVi = await screen.findByLabelText('Đơn vị áp dụng');
-    expect(within(donVi).getByRole('option', { name: 'Phòng Kế hoạch (Khối Kỹ thuật)' })).toBeInTheDocument();
-    fireEvent.change(donVi, { target: { value: '4' } });
+    await chonMuc(donVi, '4');
+    expect(donVi).toHaveValue('Phòng Kế hoạch (Khối Kỹ thuật)');
     await waitFor(() => expect(api.danhSach).toHaveBeenLastCalledWith('toi_gui', { don_vi_ap_dung: '4' }, 1));
     expect(api.thongKe).toHaveBeenLastCalledWith('toi_gui', {
       q: undefined, quy_trinh: undefined, don_vi_ap_dung: '4', tu_ngay: undefined, den_ngay: undefined,
@@ -394,8 +430,7 @@ describe('QuyTrinhPage', () => {
     expect(await screen.findByText(/Phòng ban · Phòng Kế hoạch/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Tạo quy trình/ }));
     const chon = await screen.findByRole('combobox', { name: /Đơn vị áp dụng/ });
-    await waitFor(() => expect(within(chon).getByRole('option', { name: 'Phòng Kế hoạch' })).toBeInTheDocument());
-    expect((chon as HTMLSelectElement).value).toBe('4');
+    await waitFor(() => expect(chon).toHaveValue('Phòng Kế hoạch'));
     expect(api.donVi).toHaveBeenCalledTimes(1);
   });
 
@@ -407,7 +442,8 @@ describe('QuyTrinhPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Tạo quy trình/ }));
     const o = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
     expect(o).toBeInTheDocument();
-    await waitFor(() => expect(within(o).getByRole('option', { name: 'Trưởng phòng' })).toBeInTheDocument());
+    await chonMuc(o, 'Trưởng phòng');
+    expect(o).toHaveValue('Trưởng phòng');
   });
 
   it('xem chi tiết quy trình; chỉ nháp có Sửa; chưa có hồ sơ thì Xóa được (phải xác nhận), có hồ sơ thì Xóa bị khóa', async () => {
@@ -709,8 +745,7 @@ describe('QuyTrinhPage chọn người ký từ phân hệ CBNV', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Phạm Thu Hà/ }));
     expect(api.danhBaCanBo).toHaveBeenCalledTimes(1);
     const chonCapKy = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    await waitFor(() => expect(within(chonCapKy).getByRole('option', { name: 'Giám đốc' })).toBeInTheDocument());
-    fireEvent.change(chonCapKy, { target: { value: 'Giám đốc' } });
+    await chonMuc(chonCapKy, 'Giám đốc');
 
     fireEvent.click(screen.getByRole('button', { name: /Lưu/ }));
     await waitFor(() => expect(api.taoQuyTrinh).toHaveBeenCalledTimes(1));
@@ -925,8 +960,7 @@ describe('Chọn cấp ký từ danh mục chức danh CBNV (#297)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Sửa quy trình/ }));
 
     const chonCapKy = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    expect(await within(chonCapKy).findByRole('option', { name: 'Chuyên gia bảo hiểm (Ngoài danh mục)' })).toBeInTheDocument();
-    expect((chonCapKy as HTMLSelectElement).value).toBe('Chuyên gia bảo hiểm');
+    await waitFor(() => expect(chonCapKy).toHaveValue('Chuyên gia bảo hiểm (Ngoài danh mục)'));
 
     // Lưu lại không làm mất tên cấp ký ngoài danh mục
     fireEvent.click(screen.getByRole('button', { name: /Lưu/ }));
@@ -963,8 +997,7 @@ describe('Chọn cấp ký từ danh mục chức danh CBNV (#297)', () => {
 
     // Chọn chức danh cho cấp ký
     const chonCapKy = await screen.findByRole('combobox', { name: /Tên cấp ký 1/ });
-    await waitFor(() => expect(within(chonCapKy).getByRole('option', { name: 'Trưởng phòng' })).toBeInTheDocument());
-    fireEvent.change(chonCapKy, { target: { value: 'Trưởng phòng' } });
+    await chonMuc(chonCapKy, 'Trưởng phòng');
 
     // Người ký hiện có không bị mất
     expect(screen.getByText('Lê Văn Minh')).toBeInTheDocument();
