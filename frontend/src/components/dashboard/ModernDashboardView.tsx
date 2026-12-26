@@ -169,8 +169,8 @@ export default function ModernDashboardView({
       setIsSearchingServer(true);
       try {
         const [resDen, resDi] = await Promise.allSettled([
-          apiClient<{ results: ApiDocumentSearchItem[] }>(`/api/documents/den/?q=${encodeURIComponent(trimmed)}`),
-          apiClient<{ results: ApiDocumentSearchItem[] }>(`/api/documents/di/?q=${encodeURIComponent(trimmed)}`),
+          apiClient<{ results: ApiDocumentSearchItem[] }>(`/api/documents/den/?q=${encodeURIComponent(trimmed)}&page_size=5`),
+          apiClient<{ results: ApiDocumentSearchItem[] }>(`/api/documents/di/?q=${encodeURIComponent(trimmed)}&page_size=5`),
         ]);
 
         if (resDen.status === 'fulfilled' && resDen.value?.results) {
@@ -274,21 +274,21 @@ export default function ModernDashboardView({
   const [detailDocLoai, setDetailDocLoai] = useState<'DEN' | 'DI'>('DEN');
 
   const filteredIncoming = useMemo(() => {
-    if (serverIncoming !== null) return serverIncoming;
-    if (!searchTerm.trim()) return incomingDocuments;
+    if (serverIncoming !== null) return serverIncoming.slice(0, 5);
+    if (!searchTerm.trim()) return incomingDocuments.slice(0, 5);
     const term = searchTerm.toLowerCase();
-    return incomingDocuments.filter(
-      (doc) => doc.code.toLowerCase().includes(term) || doc.title.toLowerCase().includes(term)
-    );
+    return incomingDocuments
+      .filter((doc) => doc.code.toLowerCase().includes(term) || doc.title.toLowerCase().includes(term))
+      .slice(0, 5);
   }, [incomingDocuments, searchTerm, serverIncoming]);
 
   const filteredOutgoing = useMemo(() => {
-    if (serverOutgoing !== null) return serverOutgoing;
-    if (!searchTerm.trim()) return outgoingDocuments;
+    if (serverOutgoing !== null) return serverOutgoing.slice(0, 5);
+    if (!searchTerm.trim()) return outgoingDocuments.slice(0, 5);
     const term = searchTerm.toLowerCase();
-    return outgoingDocuments.filter(
-      (doc) => doc.code.toLowerCase().includes(term) || doc.title.toLowerCase().includes(term)
-    );
+    return outgoingDocuments
+      .filter((doc) => doc.code.toLowerCase().includes(term) || doc.title.toLowerCase().includes(term))
+      .slice(0, 5);
   }, [outgoingDocuments, searchTerm, serverOutgoing]);
 
   const handleIncomingRowClick = (row: DocumentItem, list: DocumentItem[]) => {

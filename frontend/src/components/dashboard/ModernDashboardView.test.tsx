@@ -279,6 +279,36 @@ describe('ModernDashboardView Component (Zero Mock Data)', () => {
     expect(screen.getAllByText('Đã hủy').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Nháp').length).toBeGreaterThan(0);
   });
+
+  it('limits search results to at most 5 incoming and 5 outgoing documents', () => {
+    const manyIncoming: DocumentItem[] = Array.from({ length: 8 }, (_, i) => ({
+      code: `${i + 1}/CV-DEN`,
+      title: `Văn bản đến test ${i + 1}`,
+      date: '26/12/2026',
+    }));
+    const manyOutgoing: DocumentItem[] = Array.from({ length: 8 }, (_, i) => ({
+      code: `${i + 1}/CV-DI`,
+      title: `Văn bản đi test ${i + 1}`,
+      date: '26/12/2026',
+    }));
+
+    render(
+      <MemoryRouter>
+        <ModernDashboardView
+          incomingDocuments={manyIncoming}
+          outgoingDocuments={manyOutgoing}
+        />
+      </MemoryRouter>
+    );
+
+    const searchInput = screen.getByPlaceholderText(/Nhập số ký hiệu/i);
+    fireEvent.change(searchInput, { target: { value: 'test' } });
+
+    expect(screen.getByText('5/CV-DEN')).toBeInTheDocument();
+    expect(screen.queryByText('6/CV-DEN')).not.toBeInTheDocument();
+    expect(screen.getByText('5/CV-DI')).toBeInTheDocument();
+    expect(screen.queryByText('6/CV-DI')).not.toBeInTheDocument();
+  });
 });
 
 
