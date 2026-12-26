@@ -1,6 +1,8 @@
 // Lớp gọi API dùng chung cho module Công việc.
 // Mọi lỗi từ máy chủ được chuyển thành câu tiếng Việt có hướng khắc phục để hiển thị thẳng cho người dùng.
 
+import apiClient from '@lib/apiClient';
+
 const RAW_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
   (import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL.replace(/\/+$/, '')}/api` : '/api');
@@ -122,7 +124,41 @@ export function messageForStatus(status: number): string {
   return 'Yêu cầu không thực hiện được. Hãy kiểm tra lại dữ liệu vừa nhập rồi thử lại.';
 }
 
+/**
+ * Access token hết hạn (401) thì nhờ lớp gọi API chung của dự án làm mới phiên.
+ * Lớp chung xếp hàng các lần làm mới đang diễn ra cùng lúc; tự gọi API làm mới ở đây sẽ đụng nhau,
+ * vì refresh token bị xoay vòng sau mỗi lần dùng. Trả true nếu đã có access token khác token cũ.
+ */
+async function renewAccessToken(previousToken: string): Promise<boolean> {
+  const current = getAccessToken();
+  // Một request khác đã làm mới xong trong lúc request này chờ phản hồi.
+  if (current && current !== previousToken) return true;
+  try {
+    // Request nhẹ, có sẵn của dự án: token hết hạn thì lớp chung tự làm mới rồi gửi lại.
+    await apiClient.get('/api/auth/me/permissions/');
+  } catch {
+    return false;
+  }
+  const renewed = getAccessToken();
+  return Boolean(renewed) && renewed !== previousToken;
+}
+
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const tokenUsed = getAccessToken();
+  try {
+    return await send<T>(path, options);
+  } catch (error) {
+    // Chỉ thử lại đúng một lần, và chỉ khi trước đó đã đăng nhập (có token).
+    if (error instanceof ApiError && error.status === 401 && tokenUsed && !options.signal?.aborted) {
+      if (await renewAccessToken(tokenUsed)) {
+        return send<T>(path, options);
+      }
+    }
+    throw error;
+  }
+}
+
+async function send<T>(path: string, options: RequestOptions): Promise<T> {
   const { method = 'GET', body, params, signal } = options;
   const headers = authHeaders();
 
