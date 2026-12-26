@@ -236,11 +236,11 @@ export const MAIN_MODULES: MainModule[] = [
     ],
   },
   {
-    id: 'workflow',
-    label: 'Công Việc & Ký Số',
-    shortLabel: 'Giao Việc & Ký',
+    id: 'tasks',
+    label: 'Quản Lý Công Việc',
+    shortLabel: 'Công Việc',
     icon: 'fa-list-check',
-    teamTag: 'Nhóm 5 & 6',
+    teamTag: 'Nhóm 6',
     defaultPage: 'tasks',
     subItems: [
       {
@@ -249,6 +249,16 @@ export const MAIN_MODULES: MainModule[] = [
         icon: 'fa-tasks',
         description: 'Theo dõi tiến độ, hạn xử lý và phân công',
       },
+    ],
+  },
+  {
+    id: 'approvals',
+    label: 'Trình Ký',
+    shortLabel: 'Trình Ký',
+    icon: 'fa-file-signature',
+    teamTag: 'Nhóm 5',
+    defaultPage: 'approvals',
+    subItems: [
       {
         id: 'approvals',
         label: 'Trình Ký',
