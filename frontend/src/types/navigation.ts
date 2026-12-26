@@ -1,4 +1,4 @@
-﻿export type ActivePageId =
+export type ActivePageId =
   | 'dashboard'
   | 'login'
   | 'profile'
@@ -37,14 +37,15 @@ export interface NavGroup {
 
 // ==========================================
 // CẤU TRÚC ĐIỀU HƯỚNG 2 TẦNG (TWO-TIER NAVIGATION)
-// Tầng 1: Sidebar dọc (6 Module lớn)
+// Tầng 1: Sidebar dọc (7 Module lớn)
 // Tầng 2: Thanh Tab ngang phụ ở đỉnh (Các trang con tương ứng)
 // ==========================================
 export type MainModuleId =
   | 'dashboard'
   | 'documents'
   | 'records_resources'
-  | 'workflow'
+  | 'tasks'
+  | 'approvals'
   | 'system'
   | 'ai';
 
