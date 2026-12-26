@@ -26,6 +26,8 @@ import { Attachment, TaskComment, TaskDetail } from '../types/task';
 interface TaskDetailPageProps {
   taskId: number;
   onBack: () => void;
+  /** Nhãn nút quay lại; mặc định "Quay lại danh sách". */
+  backLabel?: string;
 }
 
 type PendingAction = { type: 'approve' } | { type: 'unapprove' } | { type: 'deleteFile'; file: Attachment } | null;
@@ -45,8 +47,9 @@ function statusNotice(task: TaskDetail): { variant: WorkAlertVariant; message: s
   }
 }
 
-export default function TaskDetailPage({ taskId, onBack }: TaskDetailPageProps) {
+export default function TaskDetailPage({ taskId, onBack, backLabel }: TaskDetailPageProps) {
   const { t } = useTranslation();
+  const backText = backLabel || t('work.common.backToList');
   const isMobile = useIsMobile();
   const [task, setTask] = useState<TaskDetail | null>(null);
   const [comments, setComments] = useState<TaskComment[]>([]);
@@ -176,7 +179,7 @@ export default function TaskDetailPage({ taskId, onBack }: TaskDetailPageProps) 
             }}
           >
             <i className="fa-solid fa-arrow-left" />
-            {t('work.common.backToList')}
+            {backText}
           </button>
         </div>
       </div>
@@ -198,8 +201,8 @@ export default function TaskDetailPage({ taskId, onBack }: TaskDetailPageProps) 
         <button
           type="button"
           onClick={onBack}
-          aria-label={t('work.common.backToList')}
-          title={t('work.common.backToList')}
+          aria-label={backText}
+          title={backText}
           style={{
             width: '36px',
             height: '36px',

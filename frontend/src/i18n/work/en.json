@@ -33,6 +33,7 @@
       "closeNotification": "Close notification",
       "back": "Back",
       "backToList": "Back to list",
+      "backToDashboard": "Back to overview",
       "hidden": "Hidden",
       "hiddenTooltip": "Only the creator and administrators can see this task",
       "important": "Important",
@@ -310,6 +311,76 @@
       "errorTitle": "Could not extend the deadline",
       "successNotice": "Extended the deadline of task \"{title}\".",
       "successDetailNotice": "Task deadline extended."
+    },
+    "tabs": {
+      "label": "Task views",
+      "list": "List",
+      "dashboard": "Overview"
+    },
+    "dashboard": {
+      "title": "Task overview",
+      "subtitle": "Figures cover the tasks you can view, as of {date}.",
+      "subtitleLoading": "Figures cover the tasks you can view.",
+      "reload": "Refresh figures",
+      "loading": "Loading figures...",
+      "loadError": "Could not load the overview",
+      "retry": "Try again",
+      "empty": "There are no tasks you can view yet. Figures will appear here once you create or are assigned a task.",
+      "kpi": {
+        "total": "Total tasks",
+        "totalHint": "Within what you can view",
+        "open": "In progress",
+        "openHint": "{count} due within the next {days} days",
+        "openHintNone": "Nothing due within the next {days} days",
+        "pending": "Awaiting approval",
+        "pendingHint": "Results submitted, waiting for approval",
+        "late": "Late",
+        "lateHint": "{unopened} never opened · {opened} opened but unfinished",
+        "completed": "Completed",
+        "completedHint": "{rate}% completed on time",
+        "completedHintNone": "No task has been approved yet"
+      },
+      "status": {
+        "title": "By status",
+        "subtitle": "Click a status to open the list filtered by it.",
+        "openList": "Open the task list filtered by this status"
+      },
+      "trend": {
+        "title": "Last 6 months",
+        "subtitle": "{created} assigned · {completed} completed",
+        "created": "Assigned",
+        "completed": "Completed"
+      },
+      "donVi": {
+        "title": "By department",
+        "subtitle": "Departments attached to tasks; a task attached to several departments counts in each. Click a name to focus on it.",
+        "subtitleFiltered": "Figures for the selected department.",
+        "empty": "No task is attached to a department yet.",
+        "colName": "Department",
+        "colTotal": "Total",
+        "colOpen": "In progress",
+        "colPending": "Awaiting approval",
+        "colLate": "Late",
+        "colCompleted": "Completed",
+        "colRate": "Completion rate",
+        "select": "Show the overview for this department only",
+        "without": "{count} tasks have no department (not in the table).",
+        "showAll": "Show all {count} departments",
+        "collapse": "Show less"
+      },
+      "attention": {
+        "overdueTitle": "Longest overdue",
+        "overdueSubtitle": "Overdue tasks with no submitted result, oldest first.",
+        "dueSoonTitle": "Due soon (next {days} days)",
+        "dueSoonSubtitle": "Unfinished tasks with the nearest deadline.",
+        "overdueEmpty": "No overdue tasks.",
+        "dueSoonEmpty": "Nothing is due soon.",
+        "lateDays": "{count}d late",
+        "dueToday": "Due today",
+        "daysLeft": "{count}d left",
+        "due": "Due {date}",
+        "host": "Lead: {names}"
+      }
     }
   }
 }
