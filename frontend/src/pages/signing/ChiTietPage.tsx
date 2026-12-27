@@ -261,6 +261,8 @@ function ChiTietHoSo({ id }: { id: number }) {
             {loiTep ? <LoiTai thongBao={loi(loiTep)} /> : tep ? <XemPdf duLieu={tep} khung={khung} /> : <DangTai />}
           </div>
         </Card>
+        {/* Trao đổi đặt ngay dưới tài liệu, rộng bằng khung tài liệu */}
+        {hoSo.xem_trao_doi !== false && <HoSoChatPanel hoSoId={hoSo.id} />}
       </div>
       {/* lg:pb-20: nút trợ lý AI nổi ở góc dưới không che khối cuối của cột khi cuộn hết */}
       <div className="space-y-4 lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto lg:pb-20">
@@ -335,8 +337,6 @@ function ChiTietHoSo({ id }: { id: number }) {
             <TienTrinh luot={luot} toiId={toi?.id} />
           </Card>
         )}
-        {/* Trao đổi đặt dưới tiến trình ký: nhiều ý kiến không đẩy phần ký xuống dưới */}
-        {hoSo.xem_trao_doi !== false && <HoSoChatPanel hoSoId={hoSo.id} />}
         {hoSo.luot_trinh.slice(1).map((l) => (
           <details key={l.id} className="rounded-xl border border-border-subtle bg-surface p-4">
             <summary className="cursor-pointer text-sm font-bold text-secondary">
