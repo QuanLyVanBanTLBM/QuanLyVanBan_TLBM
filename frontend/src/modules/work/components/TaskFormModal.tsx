@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { t, useTranslation } from '@i18n/translate';
 import { ApiError, toMessage } from '../api/client';
 import { DonViOption, listAllDonVi } from '../api/donVi';
-import { listTaskRecipientGroups } from '../api/employees';
+import { listEmployees, listTaskRecipientGroups } from '../api/employees';
 import { downloadAttachment } from '../api/taskActions';
 import { createTask, getTask, updateTask } from '../api/tasks';
 import { Attachment, TaskDetail, TaskFormValues, TaskRecipientGroup } from '../types/task';
@@ -27,6 +27,7 @@ type FieldName =
   | 'hostId'
   | 'directorIds'
   | 'participantIds'
+  | 'donViIds'
   | 'nhomQuyenIds'
   | 'attachments';
 
@@ -40,6 +41,7 @@ const FIELD_NAMES: FieldName[] = [
   'hostId',
   'directorIds',
   'participantIds',
+  'donViIds',
   'nhomQuyenIds',
   'attachments',
 ];
@@ -70,7 +72,7 @@ function emptyValues(): TaskFormValues {
   };
 }
 
-function validate(values: TaskFormValues, isEdit: boolean): FieldErrors {
+function validate(values: TaskFormValues, isEdit: boolean, requireDonVi: boolean): FieldErrors {
   const errors: FieldErrors = {};
   const today = todayIso();
 
@@ -91,6 +93,7 @@ function validate(values: TaskFormValues, isEdit: boolean): FieldErrors {
     errors.dueDate = t('work.taskForm.errDueDatePast');
   }
 
+  if (requireDonVi && !values.donViIds.length) errors.donViIds = t('work.taskForm.errDonVi');
   if (values.hostId === null) errors.hostId = t('work.taskForm.errHost');
   if (!values.directorIds.length) errors.directorIds = t('work.taskForm.errDirectors');
   if (!values.participantIds.length) {
@@ -201,6 +204,33 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
   const [recipientGroups, setRecipientGroups] = useState<TaskRecipientGroup[]>([]);
   const [recipientGroupsLoaded, setRecipientGroupsLoaded] = useState(false);
   const [nhomQuyenSearch, setNhomQuyenSearch] = useState('');
+  // Phòng ban của từng cán bộ (id cán bộ -> id phòng ban) để bỏ chọn người không còn thuộc phòng ban.
+  const [employeeUnits, setEmployeeUnits] = useState<Record<number, number | null>>({});
+  const [donViNotice, setDonViNotice] = useState('');
+  // Công việc cũ (trước issue #948) có thể chưa có phòng ban hoặc có cán bộ ngoài phòng ban:
+  // giữ nguyên những người đó, chỉ áp quy tắc cho người được chọn mới.
+  const [legacy, setLegacy] = useState<{ hadDonVi: boolean; solverIds: number[] }>({
+    hadDonVi: false,
+    solverIds: [],
+  });
+  const requireDonVi = !isEdit || legacy.hadDonVi;
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const controller = new AbortController();
+    listEmployees('', controller.signal)
+      .then((items) => {
+        const units: Record<number, number | null> = {};
+        items.forEach((item) => {
+          units[item.id] = item.donViId ?? null;
+        });
+        setEmployeeUnits(units);
+      })
+      .catch(() => {
+        // Không tải được thì không tự bỏ chọn ai; backend vẫn kiểm tra lại khi lưu.
+      });
+    return () => controller.abort();
+  }, [open]);
 
   useEffect(() => {
     listAllDonVi().then(setDonViList).catch(() => {});
@@ -242,6 +272,8 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     setFormError('');
     setLockedReason('');
     setExistingFiles([]);
+    setDonViNotice('');
+    setLegacy({ hadDonVi: false, solverIds: [] });
 
     if (taskId === null) {
       setValues(emptyValues());
@@ -253,6 +285,13 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     getTask(taskId, controller.signal)
       .then((task) => {
         setValues(toFormValues(task));
+        setLegacy({
+          hadDonVi: task.donViIds.length > 0,
+          solverIds: [
+            ...(task.host ? [task.host.id] : []),
+            ...task.participants.map((person) => person.id),
+          ],
+        });
         setExistingFiles(task.attachments);
         if (!task.permissions.canEdit) {
           setLockedReason(
@@ -274,6 +313,27 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     setErrors((previous) => ({ ...previous, [key]: undefined }));
   };
 
+  /** Đổi phòng ban: bỏ chọn chủ trì / cán bộ tham gia không còn thuộc các phòng ban đã chọn. */
+  const changeDonVi = (next: number[]) => {
+    const allowed = new Set(next);
+    const keep = (employeeId: number) => {
+      if (legacy.solverIds.includes(employeeId) || !(employeeId in employeeUnits)) return true;
+      const unit = employeeUnits[employeeId];
+      return unit !== null && allowed.has(unit);
+    };
+    const hostKept = values.hostId === null || keep(values.hostId);
+    const participantIds = values.participantIds.filter(keep);
+    const removed = (hostKept ? 0 : 1) + values.participantIds.length - participantIds.length;
+    setValues((previous) => ({
+      ...previous,
+      donViIds: next,
+      hostId: hostKept ? previous.hostId : null,
+      participantIds: previous.participantIds.filter(keep),
+    }));
+    setErrors((previous) => ({ ...previous, donViIds: undefined }));
+    setDonViNotice(removed ? tr('work.taskForm.donViPruned', { count: String(removed) }) : '');
+  };
+
   const toggleRemoveFile = (attachmentId: number) => {
     setValues((previous) => ({
       ...previous,
@@ -284,7 +344,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
   };
 
   const handleSubmit = async () => {
-    const found = validate(values, isEdit);
+    const found = validate(values, isEdit, requireDonVi);
     const count = Object.values(found).filter(Boolean).length;
     if (count) {
       setErrors(found);
@@ -579,37 +639,10 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <Field
-                label={tr('work.taskForm.labelHost')}
-                required
-                hint={tr('work.taskForm.hostHint')}
-                error={errors.hostId}
-              >
-                <EmployeeSelect
-                  value={values.hostId}
-                  onChange={(next) => update('hostId', next)}
-                  excludeIds={[...values.directorIds, ...values.participantIds]}
-                  recipientGroups={recipientGroups}
-                  disabled={disabled}
-                  invalid={Boolean(errors.hostId)}
-                  placeholder={tr('work.taskForm.placeholderHost')}
-                />
-              </Field>
-
-              <Field label={tr('work.taskForm.labelDirectors')} required error={errors.directorIds}>
-                <EmployeeMultiSelect
-                  value={values.directorIds}
-                  onChange={(next) => update('directorIds', next)}
-                  excludeIds={[...(values.hostId !== null ? [values.hostId] : []), ...values.participantIds]}
-                  recipientGroups={recipientGroups}
-                  disabled={disabled}
-                  invalid={Boolean(errors.directorIds)}
-                  placeholder={tr('work.taskForm.placeholderDirectors')}
-                />
-              </Field>
-
-              <Field
                 label={tr('work.taskForm.labelDonVi')}
+                required={requireDonVi}
                 hint={tr('work.taskForm.donViHint')}
+                error={errors.donViIds}
               >
                 <div
                   style={{
@@ -617,7 +650,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                     flexDirection: 'column',
                     gap: '6px',
                     borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--border-subtle)',
+                    border: `1px solid ${errors.donViIds ? 'var(--color-danger)' : 'var(--border-subtle)'}`,
                     background: 'var(--bg-surface)',
                   }}
                 >
@@ -670,8 +703,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                             checked={checked}
                             disabled={disabled}
                             onChange={(event) =>
-                              update(
-                                'donViIds',
+                              changeDonVi(
                                 event.target.checked
                                   ? [...values.donViIds, donVi.id]
                                   : values.donViIds.filter((id) => id !== donVi.id),
@@ -689,6 +721,41 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                     )}
                   </div>
                 </div>
+                {donViNotice && (
+                  <div role="status" style={{ marginTop: '6px', fontSize: '0.76rem', color: 'var(--color-warning)', lineHeight: 1.5 }}>
+                    {donViNotice}
+                  </div>
+                )}
+              </Field>
+
+              <Field
+                label={tr('work.taskForm.labelHost')}
+                required
+                hint={tr('work.taskForm.hostHint')}
+                error={errors.hostId}
+              >
+                <EmployeeSelect
+                  value={values.hostId}
+                  onChange={(next) => update('hostId', next)}
+                  excludeIds={[...values.directorIds, ...values.participantIds]}
+                  recipientGroups={recipientGroups}
+                  donViIds={values.donViIds}
+                  disabled={disabled}
+                  invalid={Boolean(errors.hostId)}
+                  placeholder={tr('work.taskForm.placeholderHost')}
+                />
+              </Field>
+
+              <Field label={tr('work.taskForm.labelDirectors')} required error={errors.directorIds}>
+                <EmployeeMultiSelect
+                  value={values.directorIds}
+                  onChange={(next) => update('directorIds', next)}
+                  excludeIds={[...(values.hostId !== null ? [values.hostId] : []), ...values.participantIds]}
+                  recipientGroups={recipientGroups}
+                  disabled={disabled}
+                  invalid={Boolean(errors.directorIds)}
+                  placeholder={tr('work.taskForm.placeholderDirectors')}
+                />
               </Field>
 
               <Field
@@ -788,6 +855,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                   onChange={(next) => update('participantIds', next)}
                   excludeIds={[...(values.hostId !== null ? [values.hostId] : []), ...values.directorIds]}
                   recipientGroups={recipientGroups}
+                  donViIds={values.donViIds}
                   disabled={disabled}
                   invalid={Boolean(errors.participantIds)}
                   placeholder={tr('work.taskForm.placeholderParticipants')}

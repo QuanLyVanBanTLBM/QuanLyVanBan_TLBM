@@ -301,17 +301,19 @@ class TaskDepartmentAndDocumentApiTests(WorkTestBase):
             "hostId": self.host.pk,
             "directorIds": [self.director.pk],
             "participantIds": [self.member.pk],
+            "donViIds": [self.default_unit.pk],
         }
         data.update(overrides)
         return data
 
     def test_tao_cong_viec_gan_nhieu_phong_ban(self):
         self.login(self.creator)
-        unit_ids = [self.units[3].pk, self.units[5].pk]
+        # Cán bộ thử thuộc phòng ban mặc định nên phòng ban của việc phải có phòng ban đó (#948).
+        unit_ids = [self.default_unit.pk, self.units[3].pk, self.units[5].pk]
         response = self.client.post("/api/work/tasks/", self.payload(donViIds=unit_ids), format="multipart")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data["donViIds"], unit_ids)
-        self.assertEqual(TaskDonVi.objects.filter(task_id=response.data["id"]).count(), 2)
+        self.assertEqual(TaskDonVi.objects.filter(task_id=response.data["id"]).count(), 3)
 
     def test_sua_danh_sach_phong_ban(self):
         task = self.make_task()
@@ -1115,6 +1117,7 @@ class TaskCreateApiTests(WorkTestBase):
             "hostId": self.host.pk,
             "directorIds": [self.director.pk],
             "participantIds": [self.member.pk],
+            "donViIds": [self.default_unit.pk],
         }
         data.update(overrides)
         return data
@@ -1239,6 +1242,113 @@ class TaskCreateApiTests(WorkTestBase):
         self.assertIn("dưới 20 MB", str(response.data["attachments"]))
 
 
+class TaskDonViSolverRulesTests(WorkTestBase):
+    """Issue #948: công việc phải thuộc phòng ban; chủ trì và cán bộ tham gia thuộc các phòng ban đó."""
+
+    def setUp(self):
+        super().setUp()
+        self.ke_toan = self.units[5]
+        self.ke_toan_staff = User.objects.create_user(
+            "ketoan", ho_ten="Lê Thị Kế Toán", don_vi=self.ke_toan
+        )
+        self.other_staff = User.objects.create_user(
+            "phongkhac", ho_ten="Trần Văn Ngoài", don_vi=self.units[8]
+        )
+
+    def payload(self, **overrides):
+        data = {
+            "title": "Việc theo phòng ban",
+            "createdDate": self.today.isoformat(),
+            "dueDate": self.days(3).isoformat(),
+            "requirement": "Yêu cầu",
+            "hostId": self.host.pk,
+            "directorIds": [self.director.pk],
+            "participantIds": [self.member.pk],
+            "donViIds": [self.default_unit.pk],
+        }
+        data.update(overrides)
+        return data
+
+    def post(self, **overrides):
+        self.login(self.creator)
+        return self.client.post("/api/work/tasks/", self.payload(**overrides), format="multipart")
+
+    def test_tao_moi_thieu_phong_ban_bi_chan_kem_huong_dan(self):
+        data = self.payload()
+        del data["donViIds"]
+        self.login(self.creator)
+        response = self.client.post("/api/work/tasks/", data, format="multipart")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Hãy chọn ít nhất một phòng ban", str(response.data["donViIds"]))
+
+    def test_chu_tri_ngoai_phong_ban_bi_chan(self):
+        response = self.post(hostId=self.ke_toan_staff.pk)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        message = str(response.data["hostId"])
+        self.assertIn("Lê Thị Kế Toán", message)
+        self.assertIn(self.ke_toan.ten, message)
+        self.assertIn("chọn thêm phòng ban", message)
+
+    def test_can_bo_tham_gia_ngoai_phong_ban_bi_chan(self):
+        response = self.post(participantIds=[self.member.pk, self.other_staff.pk])
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        message = str(response.data["participantIds"])
+        self.assertIn("Trần Văn Ngoài", message)
+        self.assertIn(self.units[8].ten, message)
+
+    def test_chi_dao_ngoai_phong_ban_van_duoc(self):
+        response = self.post(directorIds=[self.ke_toan_staff.pk])
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+
+    def test_nhieu_phong_ban_chon_can_bo_cua_tung_phong(self):
+        response = self.post(
+            participantIds=[self.member.pk, self.ke_toan_staff.pk],
+            donViIds=[self.default_unit.pk, self.ke_toan.pk],
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+
+    def test_viec_cu_chua_co_phong_ban_van_sua_duoc(self):
+        task = self.make_task()
+        self.login(self.creator)
+        response = self.client.patch(self.task_url(task), {
+            "title": "Đổi tiêu đề",
+            "hostId": self.host.pk,
+            "directorIds": [self.director.pk],
+            "participantIds": [self.member.pk],
+            "clearDonVi": "true",
+        }, format="multipart")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+
+    def test_sua_giu_can_bo_cu_ngoai_phong_ban_nhung_chan_nguoi_moi(self):
+        task = self.make_task()
+        TaskDonVi.objects.create(task=task, don_vi=self.ke_toan)
+        self.login(self.creator)
+        people = {"hostId": self.host.pk, "directorIds": [self.director.pk], "donViIds": [self.ke_toan.pk]}
+
+        # Chủ trì và cán bộ tham gia cũ ở phòng ban khác: giữ nguyên thì vẫn lưu được.
+        keep = self.client.patch(
+            self.task_url(task), {**people, "participantIds": [self.member.pk]}, format="multipart"
+        )
+        self.assertEqual(keep.status_code, status.HTTP_200_OK, keep.data)
+
+        # Thêm người mới ngoài phòng ban thì bị chặn.
+        add = self.client.patch(
+            self.task_url(task),
+            {**people, "participantIds": [self.member.pk, self.outsider.pk]},
+            format="multipart",
+        )
+        self.assertEqual(add.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("participantIds", add.data)
+
+    def test_bo_het_phong_ban_cua_viec_da_co_phong_ban_bi_chan(self):
+        task = self.make_task()
+        TaskDonVi.objects.create(task=task, don_vi=self.default_unit)
+        self.login(self.creator)
+        response = self.client.patch(self.task_url(task), {"clearDonVi": "true"}, format="multipart")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("donViIds", response.data)
+
+
 class NewTaskMailTests(WorkTestBase):
     """Gửi mail khi tạo mới: cho chủ trì, chỉ đạo, tham gia; trừ người tạo; không gửi khi sửa."""
 
@@ -1257,6 +1367,7 @@ class NewTaskMailTests(WorkTestBase):
             "hostId": self.host.pk,
             "directorIds": [self.director.pk],
             "participantIds": [self.member.pk],
+            "donViIds": [self.default_unit.pk],
         }
         data.update(overrides)
         return data
@@ -1928,6 +2039,7 @@ class AnonymousAccessTests(WorkTestBase):
             "hostId": self.host.pk,
             "directorIds": [self.director.pk],
             "participantIds": [self.member.pk],
+            "donViIds": [self.default_unit.pk],
         }
 
     def test_khong_co_token_thi_khong_doc_duoc(self):
