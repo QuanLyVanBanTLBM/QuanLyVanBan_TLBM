@@ -18,7 +18,7 @@ import { BoLocKhung } from '@components/signing/BoLocTrinhKy';
 import { DangTai, LoiTai, Rong, TrangThaiHoSo } from '@components/signing/ChungUI';
 import { PhanTrang } from '@components/signing/PhanTrang';
 import { docLoi, SO_HO_SO_MOI_TRANG, signingApi } from '@lib/signing/api';
-import { dinhDangNgay, moTaVanBan } from '@lib/signing/dinhDang';
+import { dinhDangNgay, moTaVanBan, soHoSo } from '@lib/signing/dinhDang';
 import { coTheKyNhieu, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import { capTuHoSo } from '@lib/signing/tienTrinh';
@@ -161,7 +161,7 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                     {' '}<NhanPhienBan hoSo={h} />
                   </Link>
                   <div className="text-xs text-secondary font-medium dark:text-main/80 break-words">
-                    {t('danhSach.maHoSo')} #{h.id} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
+                    {t('danhSach.maHoSo')} {soHoSo(h)} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5">
                     <TrangThaiHoSo hoSo={h} />
@@ -236,7 +236,7 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                       </Link>
                       <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-secondary font-medium dark:text-main/75">
                         <span className="truncate" title={h.ten_quy_trinh}>
-                          {t('danhSach.maHoSo')} #{h.id} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
+                          {t('danhSach.maHoSo')} {soHoSo(h)} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
                         </span>
                         {h.xem_trao_doi !== false && (
                           <button

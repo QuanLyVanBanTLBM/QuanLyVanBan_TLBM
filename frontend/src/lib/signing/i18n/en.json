@@ -238,7 +238,7 @@
     "khongAiCho": "No signer is waiting.",
     "lyDoTuChoi": "Reason for rejection",
     "lyDoHuy": "Cancellation reason",
-    "hoSoGoc": "Resubmitted from request #{so}",
+    "hoSoGoc": "Resubmitted from request {so}",
     "suaHoSo": "Edit request",
     "ghiChu": "Notes",
     "dangKyVanBanDi": "Register an outgoing document",
@@ -698,7 +698,7 @@
   },
   "chatHoSo": {
     "tieuDe": "Comments & Discussion ({so})",
-    "tieuDeHop": "Discussion for request #{so}",
+    "tieuDeHop": "Discussion for request {so}",
     "moChat": "Chat",
     "moChatCoSo": "Chat ({so})",
     "lamMoi": "Refresh",

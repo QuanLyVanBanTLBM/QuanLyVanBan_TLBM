@@ -256,6 +256,8 @@ export interface HoSo {
   don_vi_phoi_hop?: Array<{ id: number; ten: string }>;
   /** Phiên bản trong chuỗi chuyển đơn vị: 1 là bản gốc, 2 trở đi là bản của đơn vị nhận */
   so_ban_chuyen?: number;
+  /** Số hồ sơ hiển thị: số của hồ sơ gốc trong chuỗi chuyển đơn vị */
+  so_ho_so?: number;
   /** Lượt chuyển đang hiệu lực; không kèm mã hồ sơ của đơn vị nhận */
   chuyen_don_vi?: { ten_don_vi_nhan: string; ghi_chu: string; created_at: string; da_tiep_nhan: boolean } | null;
   trang_thai: TrangThaiHoSo;
@@ -322,7 +324,7 @@ export interface TaiLieuThamKhao {
 
 export interface HoSoChiTiet extends HoSo {
   /** Các phiên bản trong chuỗi chuyển đơn vị mà người dùng xem được; rỗng khi chỉ có một */
-  chuoi_phien_ban?: Array<{ id: number; so_ban_chuyen: number; ten_don_vi: string | null; trang_thai: TrangThaiHoSo }>;
+  chuoi_phien_ban?: Array<{ id: number; so_ho_so?: number; so_ban_chuyen: number; ten_don_vi: string | null; trang_thai: TrangThaiHoSo }>;
   /** Thao tác theo đơn vị phòng ban mà người dùng làm được */
   thao_tac?: { huy?: boolean; chuyen_don_vi?: boolean; thu_hoi_chuyen?: boolean; tiep_nhan?: boolean };
   luot_trinh: LuotTrinh[];
@@ -469,6 +471,8 @@ export type LoaiTepTaiLieu = 'DU_THAO' | 'LUOT' | 'HOAN_TAT';
 /** Một tệp trên trang tài liệu (`GET /tai-lieu/`). */
 export interface TepTaiLieu {
   trinh_ky: number;
+  so_ho_so?: number;
+  so_ban_chuyen?: number;
   trang_thai_ho_so: TrangThaiHoSo;
   ten_quy_trinh: string;
   van_ban: { so_hieu?: string; trich_yeu?: string };

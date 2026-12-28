@@ -21,7 +21,7 @@ import HoSoChatPanel from '@components/signing/HoSoChatPanel';
 import XemPdf from '@components/signing/XemPdf';
 import { khungCuaLuot } from '@components/signing/khungLuot';
 import { docLoi, signingApi } from '@lib/signing/api';
-import { chiTietNhatKy, dinhDangNgay, inPdf, luuTep, moTaVanBan, tenTepTaiVe } from '@lib/signing/dinhDang';
+import { chiTietNhatKy, dinhDangNgay, inPdf, luuTep, moTaVanBan, tenTepTaiVe, soHoSo, maTepHoSo } from '@lib/signing/dinhDang';
 import { PhanTrang } from '@components/signing/PhanTrang';
 import { coTheChuyenVanBanDi, usePhanTrangTaiCho, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
@@ -174,10 +174,10 @@ function ChiTietHoSo({ id }: { id: number }) {
    *  gọi, lũy kế mọi chữ ký hiện có); chưa có chữ ký → tệp gốc. Đã có chữ ký mà lỗi thì báo lỗi, không rơi về tệp gốc. */
   const layTepChinh = async (): Promise<{ blob: Blob; ten: string } | null> => {
     if (hoSo.trang_thai === 'HOAN_THANH') {
-      return { blob: await signingApi.tepHoanTat(hoSo.id), ten: tenTepTaiVe(hoSo.id, 'HOAN_TAT') };
+      return { blob: await signingApi.tepHoanTat(hoSo.id), ten: tenTepTaiVe(maTepHoSo(hoSo), 'HOAN_TAT') };
     }
-    if (coChuKy) return { blob: await signingApi.tepDaKy(hoSo.id), ten: tenTepTaiVe(hoSo.id, 'DA_KY') };
-    return tep ? { blob: new Blob([tep], { type: 'application/pdf' }), ten: tenTepTaiVe(hoSo.id, 'DU_THAO') } : null;
+    if (coChuKy) return { blob: await signingApi.tepDaKy(hoSo.id), ten: tenTepTaiVe(maTepHoSo(hoSo), 'DA_KY') };
+    return tep ? { blob: new Blob([tep], { type: 'application/pdf' }), ten: tenTepTaiVe(maTepHoSo(hoSo), 'DU_THAO') } : null;
   };
   const xuLyTepChinh = async (dung: (blob: Blob, ten: string) => void) => {
     setLoiTaiTep('');
@@ -196,7 +196,7 @@ function ChiTietHoSo({ id }: { id: number }) {
       <div className="space-y-4 min-w-0">
         <Card className="p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-bold text-main">{t('danhSach.maHoSo')} #{hoSo.id}</h2>
+            <h2 className="text-xl font-bold text-main">{t('danhSach.maHoSo')} {soHoSo(hoSo)}</h2>
             <NhanPhienBan hoSo={hoSo} />
             <TrangThaiHoSo hoSo={hoSo} />
           </div>
@@ -319,7 +319,10 @@ function ChiTietHoSo({ id }: { id: number }) {
           )}
           {hoSo.ho_so_goc && (
             <Link to={`/approvals/${hoSo.ho_so_goc}`} className="text-sm font-medium text-primary hover:underline">
-              {t('chiTiet.hoSoGoc', { so: hoSo.ho_so_goc })}
+              {/* Trình lại giữ nguyên phiên bản chuyển đơn vị nên hai bản cùng số hiển thị */}
+              {t('chiTiet.hoSoGoc', {
+                so: (hoSo.so_ban_chuyen ?? 1) > 1 ? soHoSo(hoSo) : `#${hoSo.ho_so_goc}`,
+              })}
             </Link>
           )}
         </Card>
