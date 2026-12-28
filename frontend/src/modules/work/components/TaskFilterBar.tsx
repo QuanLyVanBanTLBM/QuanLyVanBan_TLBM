@@ -3,7 +3,19 @@ import { useTranslation } from '@i18n/translate';
 import { DonViOption, listDonViFilterOptions } from '../api/donVi';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { TASK_STATUS_LABELS, TaskFilters, TaskStatus } from '../types/task';
-import DateInput, { isoToDisplay } from './DateInput';
+import DateInput, { isoToDisplay, todayIso } from './DateInput';
+import {
+  DateField,
+  DateMode,
+  DateRange,
+  dateFieldOf,
+  detectDateMode,
+  monthRange,
+  rangeOf,
+  withDateRange,
+  yearOptions,
+  yearRange,
+} from './dateFilter';
 
 /**
  * Thanh lọc phía trên bảng. Ô tìm kiếm tự áp dụng sau khi ngừng gõ (debounce), kể cả khi
@@ -14,7 +26,7 @@ import DateInput, { isoToDisplay } from './DateInput';
 const SEARCH_DEBOUNCE_MS = 350;
 
 export type FilterDraft = Required<
-  Pick<TaskFilters, 'search' | 'status' | 'createdFrom' | 'createdTo' | 'donViId'>
+  Pick<TaskFilters, 'search' | 'status' | 'createdFrom' | 'createdTo' | 'dueFrom' | 'dueTo' | 'donViId'>
 >;
 
 interface TaskFilterBarProps {
@@ -27,6 +39,13 @@ interface TaskFilterBarProps {
 }
 
 const STATUS_OPTIONS = Object.entries(TASK_STATUS_LABELS) as [TaskStatus, string][];
+const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1);
+
+/** Nhãn ô "từ / đến" theo mốc thời gian đang lọc. */
+const RANGE_LABEL_KEYS: Record<DateField, { from: string; to: string }> = {
+  created: { from: 'work.filter.createdFrom', to: 'work.filter.createdTo' },
+  due: { from: 'work.filter.dueFrom', to: 'work.filter.dueTo' },
+};
 
 const fieldLabelStyle: React.CSSProperties = {
   display: 'block',
@@ -56,6 +75,11 @@ export default function TaskFilterBar({ value, busy = false, onSearch, onCreate,
   const [draft, setDraft] = useState<FilterDraft>(value);
   const [error, setError] = useState('');
   const [donViList, setDonViList] = useState<DonViOption[]>([]);
+  // Mốc thời gian và kiểu lọc suy ra từ khoảng ngày đang lưu (mở lại trang vẫn đúng kiểu lọc cũ).
+  const [dateField, setDateField] = useState<DateField>(() => dateFieldOf(value));
+  const [dateMode, setDateMode] = useState<DateMode>(
+    () => detectDateMode(rangeOf(value, dateFieldOf(value))).mode,
+  );
 
   // Danh mục phòng ban chỉ tải một lần khi mở trang. Gọi hỏng thì ô chọn chỉ còn mục
   // "Tất cả phòng ban", các bộ lọc khác vẫn dùng được bình thường.
@@ -68,18 +92,31 @@ export default function TaskFilterBar({ value, busy = false, onSearch, onCreate,
   }, []);
 
   const hasFilter = Boolean(
-    value.search || value.status || value.createdFrom || value.createdTo || value.donViId,
+    value.search ||
+      value.status ||
+      value.createdFrom ||
+      value.createdTo ||
+      value.dueFrom ||
+      value.dueTo ||
+      value.donViId,
   );
 
-  const submit = () => {
-    if (draft.createdFrom && draft.createdTo && draft.createdFrom > draft.createdTo) {
+  const submit = (next: FilterDraft = draft) => {
+    const field = dateFieldOf(next);
+    const range = rangeOf(next, field);
+    if (range.from && range.to && range.from > range.to) {
       setError(
-        t('work.filter.dateRangeError', { from: isoToDisplay(draft.createdFrom), to: isoToDisplay(draft.createdTo) }),
+        t('work.filter.dateRangeError', {
+          fromLabel: t(RANGE_LABEL_KEYS[field].from),
+          toLabel: t(RANGE_LABEL_KEYS[field].to),
+          from: isoToDisplay(range.from),
+          to: isoToDisplay(range.to),
+        }),
       );
       return;
     }
     setError('');
-    onSearch({ ...draft, search: draft.search.trim() });
+    onSearch({ ...next, search: next.search.trim() });
   };
 
   // Ô tìm kiếm tự áp dụng sau khi ngừng gõ; dropdown tình trạng áp dụng ngay khi chọn.
@@ -90,7 +127,7 @@ export default function TaskFilterBar({ value, busy = false, onSearch, onCreate,
       firstRender.current = false;
       return undefined;
     }
-    const timer = window.setTimeout(submit, SEARCH_DEBOUNCE_MS);
+    const timer = window.setTimeout(() => submit(), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.search]);
@@ -116,11 +153,70 @@ export default function TaskFilterBar({ value, busy = false, onSearch, onCreate,
   }, [draft.donViId]);
 
   const reset = () => {
-    const empty: FilterDraft = { search: '', status: '', createdFrom: '', createdTo: '', donViId: '' };
+    const empty: FilterDraft = {
+      search: '',
+      status: '',
+      createdFrom: '',
+      createdTo: '',
+      dueFrom: '',
+      dueTo: '',
+      donViId: '',
+    };
     setError('');
+    setDateField('created');
+    setDateMode('range');
     setDraft(empty);
     onSearch(empty);
   };
+
+  const today = todayIso();
+  const currentYear = Number(today.slice(0, 4));
+  const currentRange = rangeOf(draft, dateField);
+  const detected = detectDateMode(currentRange);
+  const selectedYear = detected.year ?? currentYear;
+  const selectedMonth = detected.month ?? Number(today.slice(5, 7));
+  const rangeLabels = RANGE_LABEL_KEYS[dateField];
+
+  /** Đặt khoảng ngày cho mốc đang chọn; chọn tháng / năm / mốc thì lọc ngay như ô Tình trạng. */
+  const applyRange = (field: DateField, range: DateRange, autoSubmit: boolean) => {
+    const next = withDateRange(draft, field, range);
+    setDraft(next);
+    if (autoSubmit) submit(next);
+  };
+
+  const changeDateField = (field: DateField) => {
+    setDateField(field);
+    applyRange(field, currentRange, Boolean(currentRange.from || currentRange.to));
+  };
+
+  const changeDateMode = (mode: DateMode) => {
+    setDateMode(mode);
+    if (mode === 'month') applyRange(dateField, monthRange(selectedYear, selectedMonth), true);
+    if (mode === 'year') applyRange(dateField, yearRange(selectedYear), true);
+  };
+
+  const yearSelect = (
+    <div>
+      <label htmlFor="work-filter-year" style={fieldLabelStyle}>
+        {t('work.filter.year')}
+      </label>
+      <select
+        id="work-filter-year"
+        value={selectedYear}
+        onChange={(event) => {
+          const year = Number(event.target.value);
+          applyRange(dateField, dateMode === 'month' ? monthRange(year, selectedMonth) : yearRange(year), true);
+        }}
+        style={inputStyle}
+      >
+        {yearOptions(currentYear, detected.year).map((year) => (
+          <option key={year} value={year}>
+            {year}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -173,24 +269,86 @@ export default function TaskFilterBar({ value, busy = false, onSearch, onCreate,
         </div>
 
         <div>
-          <span style={fieldLabelStyle}>{t('work.filter.createdFrom')}</span>
-          <DateInput
-            value={draft.createdFrom}
-            onChange={(createdFrom) => setDraft({ ...draft, createdFrom })}
-            max={draft.createdTo || undefined}
-            ariaLabel={t('work.filter.createdFrom')}
-          />
+          <label htmlFor="work-filter-date-field" style={fieldLabelStyle}>
+            {t('work.filter.dateField')}
+          </label>
+          <select
+            id="work-filter-date-field"
+            value={dateField}
+            onChange={(event) => changeDateField(event.target.value as DateField)}
+            style={inputStyle}
+          >
+            <option value="created">{t('work.filter.dateFieldCreated')}</option>
+            <option value="due">{t('work.filter.dateFieldDue')}</option>
+          </select>
         </div>
 
         <div>
-          <span style={fieldLabelStyle}>{t('work.filter.createdTo')}</span>
-          <DateInput
-            value={draft.createdTo}
-            onChange={(createdTo) => setDraft({ ...draft, createdTo })}
-            min={draft.createdFrom || undefined}
-            ariaLabel={t('work.filter.createdTo')}
-          />
+          <label htmlFor="work-filter-date-mode" style={fieldLabelStyle}>
+            {t('work.filter.dateMode')}
+          </label>
+          <select
+            id="work-filter-date-mode"
+            value={dateMode}
+            onChange={(event) => changeDateMode(event.target.value as DateMode)}
+            style={inputStyle}
+          >
+            <option value="range">{t('work.filter.dateModeRange')}</option>
+            <option value="month">{t('work.filter.dateModeMonth')}</option>
+            <option value="year">{t('work.filter.dateModeYear')}</option>
+          </select>
         </div>
+
+        {dateMode === 'range' && (
+          <>
+            <div>
+              <span style={fieldLabelStyle}>{t(rangeLabels.from)}</span>
+              <DateInput
+                value={currentRange.from}
+                onChange={(from) => applyRange(dateField, { ...currentRange, from }, false)}
+                max={currentRange.to || undefined}
+                ariaLabel={t(rangeLabels.from)}
+              />
+            </div>
+
+            <div>
+              <span style={fieldLabelStyle}>{t(rangeLabels.to)}</span>
+              <DateInput
+                value={currentRange.to}
+                onChange={(to) => applyRange(dateField, { ...currentRange, to }, false)}
+                min={currentRange.from || undefined}
+                ariaLabel={t(rangeLabels.to)}
+              />
+            </div>
+          </>
+        )}
+
+        {dateMode === 'month' && (
+          <>
+            <div>
+              <label htmlFor="work-filter-month" style={fieldLabelStyle}>
+                {t('work.filter.month')}
+              </label>
+              <select
+                id="work-filter-month"
+                value={selectedMonth}
+                onChange={(event) =>
+                  applyRange(dateField, monthRange(selectedYear, Number(event.target.value)), true)
+                }
+                style={inputStyle}
+              >
+                {MONTHS.map((month) => (
+                  <option key={month} value={month}>
+                    {t('work.filter.monthOption', { month: String(month) })}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {yearSelect}
+          </>
+        )}
+
+        {dateMode === 'year' && yearSelect}
       </div>
 
       {error && <div style={{ fontSize: '0.8rem', color: 'var(--color-danger)' }}>{error}</div>}
@@ -276,7 +434,7 @@ export default function TaskFilterBar({ value, busy = false, onSearch, onCreate,
           )}
           <button
             type="button"
-            onClick={submit}
+            onClick={() => submit()}
             disabled={busy}
             style={{
               display: 'inline-flex',

@@ -81,7 +81,19 @@
       "clearFilters": "Xóa bộ lọc",
       "search": "Tìm kiếm",
       "addTask": "Thêm công việc mới",
-      "dateRangeError": "\"Từ ngày tạo\" ({from}) đang sau \"Đến ngày tạo\" ({to}). Hãy chọn lại khoảng ngày."
+      "dateRangeError": "\"{fromLabel}\" ({from}) đang sau \"{toLabel}\" ({to}). Hãy chọn lại khoảng ngày.",
+      "dateField": "Lọc thời gian theo",
+      "dateFieldCreated": "Ngày tạo",
+      "dateFieldDue": "Hạn xử lý",
+      "dateMode": "Kiểu lọc thời gian",
+      "dateModeRange": "Khoảng ngày",
+      "dateModeMonth": "Theo tháng",
+      "dateModeYear": "Theo năm",
+      "month": "Tháng",
+      "year": "Năm",
+      "monthOption": "Tháng {month}",
+      "dueFrom": "Từ hạn xử lý",
+      "dueTo": "Đến hạn xử lý"
     },
     "taskList": {
       "title": "Danh sách nội dung công việc",

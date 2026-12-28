@@ -539,6 +539,59 @@ class TaskListApiTests(WorkTestBase):
         })
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
+    # ----- Issue #949: lọc theo hạn xử lý (tháng / năm frontend quy đổi thành khoảng ngày) -----
+
+    def test_loc_khoang_han_xu_ly(self):
+        self.make_task(title="Hạn sớm", due_offset=2)
+        self.make_task(title="Hạn giữa", due_offset=10)
+        self.make_task(title="Hạn muộn", due_offset=40)
+
+        self.login(self.member)
+        response = self.client.get("/api/work/tasks/", {
+            "dueFrom": self.days(5).isoformat(),
+            "dueTo": self.days(30).isoformat(),
+        })
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual([item["title"] for item in response.data["results"]], ["Hạn giữa"])
+
+    def test_loc_han_xu_ly_mot_dau_moc(self):
+        self.make_task(title="Hạn sớm", due_offset=2)
+        self.make_task(title="Hạn muộn", due_offset=40)
+        self.login(self.member)
+
+        tu = self.client.get("/api/work/tasks/", {"dueFrom": self.days(3).isoformat()})
+        den = self.client.get("/api/work/tasks/", {"dueTo": self.days(3).isoformat()})
+
+        self.assertEqual([item["title"] for item in tu.data["results"]], ["Hạn muộn"])
+        self.assertEqual([item["title"] for item in den.data["results"]], ["Hạn sớm"])
+
+    def test_loc_ket_hop_ngay_tao_va_han_xu_ly(self):
+        self.make_task(title="Tạo trước, hạn xa", created_offset=-5, due_offset=20)
+        self.make_task(title="Tạo trước, hạn gần", created_offset=-5, due_offset=2)
+        self.make_task(title="Tạo hôm nay, hạn xa", created_offset=0, due_offset=20)
+
+        self.login(self.member)
+        response = self.client.get("/api/work/tasks/", {
+            "createdTo": self.days(-1).isoformat(),
+            "dueFrom": self.days(10).isoformat(),
+        })
+
+        self.assertEqual([item["title"] for item in response.data["results"]], ["Tạo trước, hạn xa"])
+
+    def test_khoang_han_xu_ly_nguoc_va_sai_dinh_dang(self):
+        self.login(self.member)
+        nguoc = self.client.get("/api/work/tasks/", {
+            "dueFrom": self.days(5).isoformat(),
+            "dueTo": self.days(1).isoformat(),
+        })
+        self.assertEqual(nguoc.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Hãy chọn lại khoảng hạn xử lý", nguoc.data["dueFrom"][0])
+
+        sai = self.client.get("/api/work/tasks/", {"dueTo": "31/12/2026"})
+        self.assertEqual(sai.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("dueTo", sai.data)
+
 
 class TaskDonViFilterTests(WorkTestBase):
     """Lọc danh sách theo phòng ban được gắn cho công việc (bảng task_congviec_donvi)."""
