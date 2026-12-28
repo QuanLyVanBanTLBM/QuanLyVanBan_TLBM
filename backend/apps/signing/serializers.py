@@ -79,6 +79,7 @@ class QuyTrinhInputSerializer(serializers.Serializer):
     don_vi_ap_dung_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
     so_ngay_xu_ly = serializers.IntegerField(min_value=1, max_value=MAX_SO_NGAY_XU_LY, required=False, allow_null=True)
     cau_hinh_nhac_han = serializers.JSONField(required=False, allow_null=True)
+    hieu_luc_den = serializers.DateField(required=False, allow_null=True)
     cap_ky = CapKyInputSerializer(many=True, required=False)
 
     def validate_ma_quy_trinh(self, ma):
@@ -131,7 +132,8 @@ class QuyTrinhSerializer(serializers.ModelSerializer):
     class Meta:
         model = SigningProcess
         fields = ["id", "ma_quy_trinh", "ten_quy_trinh", "mo_ta", "phien_ban", "trang_thai", "pham_vi",
-                  "don_vi_ap_dung_id", "ten_don_vi_ap_dung", "so_ngay_xu_ly", "cau_hinh_nhac_han", "create_by", "created_at",
+                  "don_vi_ap_dung_id", "ten_don_vi_ap_dung", "so_ngay_xu_ly", "hieu_luc_den", "het_han", "cau_hinh_nhac_han",
+                  "create_by", "created_at",
                   "update_by", "update_at", "cap_ky", "so_ho_so"]
 
     def get_so_ho_so(self, obj):

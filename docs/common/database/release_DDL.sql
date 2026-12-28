@@ -1320,6 +1320,7 @@ CREATE TABLE signing_process (
     pham_vi VARCHAR(20) NOT NULL,
     don_vi_ap_dung_id BIGINT REFERENCES organizations_donvi (id) ON DELETE RESTRICT, -- [P7] bắt buộc khi PHONG_BAN
     so_ngay_xu_ly INTEGER CHECK (so_ngay_xu_ly >= 0),
+    hieu_luc_den DATE, -- ngày cuối còn hiệu lực; NULL là không thời hạn
     -- [6c] Bỏ kieu_ky_mac_dinh: cấp ký luôn tuần tự, song song là nhiều người trong một cấp.
     cau_hinh_nhac_han JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
