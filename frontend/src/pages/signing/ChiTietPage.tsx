@@ -196,7 +196,7 @@ function ChiTietHoSo({ id }: { id: number }) {
       <div className="space-y-4 min-w-0">
         <Card className="p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-bold text-main">{t('danhSach.maHoSo')} {soHoSo(hoSo)}</h2>
+            <h2 className="text-xl font-bold text-main">{t('danhSach.maHoSo')} #{hoSo.so_ho_so ?? hoSo.id}</h2>
             <NhanPhienBan hoSo={hoSo} />
             <TrangThaiHoSo hoSo={hoSo} />
           </div>
