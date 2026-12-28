@@ -356,25 +356,24 @@ class TaskWriteSerializer(serializers.Serializer):
             "incorrect_type": "Người chủ trì không hợp lệ. Hãy chọn lại người chủ trì trong danh sách.",
         },
     )
+    # Chỉ người chủ trì là bắt buộc; chỉ đạo và cán bộ tham gia có thể bỏ trống.
+    # `default=list` chỉ áp dụng khi tạo mới: PATCH (partial) bỏ qua default nên quy tắc
+    # "gửi đủ cả 3 vai trò khi đổi người liên quan" bên dưới vẫn giữ nguyên.
     directorIds = serializers.PrimaryKeyRelatedField(
         source="directors",
         many=True,
-        allow_empty=False,
+        required=False,
+        allow_empty=True,
+        default=list,
         queryset=User.objects.filter(is_active=True),
-        error_messages={
-            "required": "Hãy chọn ít nhất một người chỉ đạo - theo dõi tiến độ.",
-            "empty": "Hãy chọn ít nhất một người chỉ đạo - theo dõi tiến độ.",
-        },
     )
     participantIds = serializers.PrimaryKeyRelatedField(
         source="participants",
         many=True,
-        allow_empty=False,
+        required=False,
+        allow_empty=True,
+        default=list,
         queryset=User.objects.filter(is_active=True),
-        error_messages={
-            "required": "Hãy chọn ít nhất một cán bộ tham gia giải quyết công việc.",
-            "empty": "Hãy chọn ít nhất một cán bộ tham gia giải quyết công việc.",
-        },
     )
     isPublic = serializers.BooleanField(source="is_public", required=False, default=True)
     isImportant = serializers.BooleanField(source="is_important", required=False, default=False)
@@ -391,6 +390,10 @@ class TaskWriteSerializer(serializers.Serializer):
         error_messages={"invalid": "Danh sách nhóm quyền không hợp lệ. Hãy chọn lại nhóm quyền."},
     )
     clearDonVi = serializers.BooleanField(source="clear_don_vi", required=False, default=False)
+    # Form gửi multipart: danh sách rỗng không có mặt trong request. Khi sửa công việc và bỏ hết
+    # người chỉ đạo / cán bộ tham gia, frontend gửi cờ này để báo "danh sách rỗng" một cách tường minh.
+    clearDirectors = serializers.BooleanField(source="clear_directors", required=False, default=False)
+    clearParticipants = serializers.BooleanField(source="clear_participants", required=False, default=False)
     clearNhomQuyen = serializers.BooleanField(source="clear_nhom_quyen", required=False, default=False)
     documentType = serializers.ChoiceField(
         source="document_type",
@@ -458,6 +461,10 @@ class TaskWriteSerializer(serializers.Serializer):
                 "Hạn xử lý đã ở trong quá khứ nên công việc sẽ bị khóa ngay sau khi lưu. "
                 "Hãy chọn hạn xử lý từ hôm nay trở đi."
             )
+
+        for flag, field_name in (("clear_directors", "directors"), ("clear_participants", "participants")):
+            if attrs.pop(flag, False) and field_name not in attrs:
+                attrs[field_name] = []
 
         people_sent = [name for name in self.PEOPLE_FIELDS if name in attrs]
         if instance is not None and 0 < len(people_sent) < len(self.PEOPLE_FIELDS):
