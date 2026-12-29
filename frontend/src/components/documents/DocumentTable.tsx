@@ -505,11 +505,13 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                           {isUnread ? (
                             <span
                               data-testid={`unread-indicator-${doc.id}`}
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary border border-primary/25"
+                              className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white border border-rose-600 shadow-2xs"
                               title={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
                               aria-label={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
                             >
-                              <i className="fa-solid fa-envelope text-[10px]" />
+                              <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-white text-primary shrink-0">
+                                <i className="fa-solid fa-envelope text-[9px]" />
+                              </span>
                               <span>{t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}</span>
                             </span>
                           ) : (
@@ -947,11 +949,13 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                       {isUnread ? (
                         <span
                           data-testid={`unread-indicator-mobile-${doc.id}`}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/10 text-primary border border-primary/25"
+                          className="inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white border border-rose-600 shadow-2xs"
                           title={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
                           aria-label={t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}
                         >
-                          <i className="fa-solid fa-envelope text-[9px]" />
+                          <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-white text-primary shrink-0">
+                            <i className="fa-solid fa-envelope text-[8px]" />
+                          </span>
                           <span>{t('documents_ui.table.unreadTooltip') || 'Chưa đọc'}</span>
                         </span>
                       ) : (
