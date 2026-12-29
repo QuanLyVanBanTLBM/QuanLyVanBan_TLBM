@@ -238,6 +238,7 @@
     "hoSoGoc": "Resubmitted from request {so}",
     "suaHoSo": "Edit request",
     "ghiChu": "Notes",
+    "themVanBanDi": "Add outgoing document",
     "dangKyVanBanDi": "Register an outgoing document",
     "goiYLienKetVanBan": "If the outgoing document is already registered with the signed PDF, select it to link it to this request.",
     "moPhanVanBanDi": "Open Outgoing Documents to register the signed document",
