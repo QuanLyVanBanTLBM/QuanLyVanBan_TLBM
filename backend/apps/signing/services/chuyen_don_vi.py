@@ -131,7 +131,7 @@ def tiep_nhan(yeu_cau, nguoi, *, quy_trinh, dia_chi_ip=None):
     quy_trinh = SigningProcess.objects.get(pk=quy_trinh.pk)
     trinh_ky.kiem_tra_quy_trinh(quy_trinh, nguoi)
     luot = _luot_da_ky(yeu_cau, nguoi)
-    trich_yeu = (mo_ta_ho_so(yeu_cau).get("trich_yeu") or "").strip()[:1000] or f"Hồ sơ trình ký #{yeu_cau.pk}"
+    trich_yeu = (mo_ta_ho_so(yeu_cau).get("trich_yeu") or "").strip()[:1000] or f"Hồ sơ trình ký #{yeu_cau.so_ho_so}"
     moi = SigningRequest.objects.create(
         trich_yeu_van_ban=trich_yeu, quy_trinh=quy_trinh, phien_ban_quy_trinh=quy_trinh.phien_ban,
         don_vi_id=hien_hanh.don_vi_nhan_id, phien_ban_van_ban="1", vi_tri_luu_tep=luot.vi_tri_tep_hoan_tat,

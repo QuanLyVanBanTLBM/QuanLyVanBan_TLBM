@@ -160,8 +160,8 @@ export default function ChuyenDonViPanel({ hoSo, onXong }: { hoSo: HoSoChiTiet; 
             <li key={h.id} className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-bold text-primary">{t('chuyenDonVi.phienBan', { so: h.so_ban_chuyen })}</span>
               {h.id === hoSo.id
-                ? <span className="font-semibold text-main">{h.ten_don_vi || `#${h.id}`} · {t('chuyenDonVi.dangXem')}</span>
-                : <Link className="font-medium text-primary hover:underline" to={`/approvals/${h.id}`}>{h.ten_don_vi || t('danhSach.maHoSo')} · #{h.id}</Link>}
+                ? <span className="font-semibold text-main">{h.ten_don_vi || `#${h.so_ho_so ?? h.id}`} · {t('chuyenDonVi.dangXem')}</span>
+                : <Link className="font-medium text-primary hover:underline" to={`/approvals/${h.id}`}>{h.ten_don_vi || t('danhSach.maHoSo')} · #{h.so_ho_so ?? h.id}</Link>}
               <TrangThaiBadge trangThai={h.trang_thai} />
             </li>
           ))}

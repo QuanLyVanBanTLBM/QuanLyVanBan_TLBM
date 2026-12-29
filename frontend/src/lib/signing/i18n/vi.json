@@ -238,7 +238,7 @@
     "khongAiCho": "Không có người ký nào đang chờ.",
     "lyDoTuChoi": "Lý do từ chối",
     "lyDoHuy": "Lý do hủy",
-    "hoSoGoc": "Trình lại từ hồ sơ #{so}",
+    "hoSoGoc": "Trình lại từ hồ sơ {so}",
     "suaHoSo": "Sửa hồ sơ",
     "ghiChu": "Ghi chú",
     "dangKyVanBanDi": "Đăng ký văn bản đi",
@@ -698,7 +698,7 @@
   },
   "chatHoSo": {
     "tieuDe": "Ý kiến & Trao đổi ({so})",
-    "tieuDeHop": "Trao đổi hồ sơ #{so}",
+    "tieuDeHop": "Trao đổi hồ sơ {so}",
     "moChat": "Trao đổi",
     "moChatCoSo": "Trao đổi ({so})",
     "lamMoi": "Làm mới",
