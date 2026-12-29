@@ -114,7 +114,10 @@ export interface QuyTrinh {
   don_vi_ap_dung_id: number | null;
   ten_don_vi_ap_dung: string | null;
   so_ngay_xu_ly?: number | null;
-  /** Ngày cuối còn hiệu lực (YYYY-MM-DD); null là không thời hạn */
+  /** Số ngày hiệu lực kể từ ngày tạo; null là không thời hạn */
+  so_ngay_hieu_luc?: number | null;
+  created_at?: string;
+  /** Ngày cuối còn hiệu lực (YYYY-MM-DD), máy chủ tính từ số ngày */
   hieu_luc_den?: string | null;
   het_han?: boolean;
   cap_ky: CapKyQuyTrinh[];

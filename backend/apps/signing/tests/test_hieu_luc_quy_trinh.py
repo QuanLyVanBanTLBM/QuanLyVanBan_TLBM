@@ -38,22 +38,31 @@ class HieuLucQuyTrinhTests(TrinhKyBase):
         r = self.gui(pk)
         self.assertEqual((r.status_code, r.data["code"]), (409, "quy_trinh_het_han"))
 
-    def test_past_date_is_rejected_on_create(self):
+    def test_day_count_is_counted_from_creation_date(self):
+        nhap = self.tao_nhap_quy_trinh(so_ngay_hieu_luc=12)
+        self.assertEqual(nhap.hieu_luc_den, timezone.localdate() + timedelta(days=12))
+        self.assertEqual(nhap.so_ngay_hieu_luc, 12)
+
+    def test_edit_keeps_counting_from_creation_date(self):
+        nhap = self.tao_nhap_quy_trinh(so_ngay_hieu_luc=12)
+        SigningProcess.objects.filter(pk=nhap.pk).update(created_at=timezone.now() - timedelta(days=20))
         with self.assertRaises(SigningError) as ctx:
-            self.tao_nhap_quy_trinh(hieu_luc_den=timezone.localdate() - timedelta(days=1))
-        self.assertEqual(ctx.exception.get_codes(), "hieu_luc_den_khong_hop_le")
+            process_service.sua_quy_trinh(
+                nhap, self.tao, ten_quy_trinh="Có thời hạn", pham_vi="CONG_TY", so_ngay_hieu_luc=12)
+        self.assertEqual(ctx.exception.get_codes(), "so_ngay_hieu_luc_khong_hop_le")
 
     def test_expired_draft_process_cannot_be_activated(self):
-        nhap = self.tao_nhap_quy_trinh(hieu_luc_den=timezone.localdate())
+        nhap = self.tao_nhap_quy_trinh(so_ngay_hieu_luc=1)
         self.dat_hieu_luc(-1, nhap)
         with self.assertRaises(ConflictError):
             process_service.kich_hoat(nhap, self.tao)
 
-    def test_clone_drops_expired_date_and_keeps_future_date(self):
-        self.dat_hieu_luc(5)
-        self.assertIsNotNone(process_service.nhan_ban(self.process, self.tao).hieu_luc_den)
-        self.dat_hieu_luc(-1)
-        self.assertIsNone(process_service.nhan_ban(self.process, self.tao).hieu_luc_den)
+    def test_clone_counts_the_same_days_from_today(self):
+        nhap = self.tao_nhap_quy_trinh(so_ngay_hieu_luc=12)
+        SigningProcess.objects.filter(pk=nhap.pk).update(
+            created_at=timezone.now() - timedelta(days=30), hieu_luc_den=timezone.localdate() - timedelta(days=18))
+        moi = process_service.nhan_ban(SigningProcess.objects.get(pk=nhap.pk), self.tao)
+        self.assertEqual(moi.hieu_luc_den, timezone.localdate() + timedelta(days=12))
 
     def test_api_data_reports_expiry(self):
         self.dat_hieu_luc(-1)

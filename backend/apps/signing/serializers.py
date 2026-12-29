@@ -28,6 +28,7 @@ MAX_TIN_NHAN = 2000
 MA_QUY_TRINH = re.compile(r"[A-Za-z0-9_.\-]+")
 MAX_SO_GIO_XU_LY = 24 * 365  # một năm; lớn hơn thì tràn cột integer hoặc vượt phạm vi ngày giờ
 MAX_SO_NGAY_XU_LY = 365
+MAX_SO_NGAY_HIEU_LUC = 3650
 
 
 # ── Đầu vào: quy trình ───────────────────────────────────────────────────────
@@ -79,7 +80,7 @@ class QuyTrinhInputSerializer(serializers.Serializer):
     don_vi_ap_dung_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
     so_ngay_xu_ly = serializers.IntegerField(min_value=1, max_value=MAX_SO_NGAY_XU_LY, required=False, allow_null=True)
     cau_hinh_nhac_han = serializers.JSONField(required=False, allow_null=True)
-    hieu_luc_den = serializers.DateField(required=False, allow_null=True)
+    so_ngay_hieu_luc = serializers.IntegerField(min_value=1, max_value=MAX_SO_NGAY_HIEU_LUC, required=False, allow_null=True)
     cap_ky = CapKyInputSerializer(many=True, required=False)
 
     def validate_ma_quy_trinh(self, ma):
@@ -132,7 +133,7 @@ class QuyTrinhSerializer(serializers.ModelSerializer):
     class Meta:
         model = SigningProcess
         fields = ["id", "ma_quy_trinh", "ten_quy_trinh", "mo_ta", "phien_ban", "trang_thai", "pham_vi",
-                  "don_vi_ap_dung_id", "ten_don_vi_ap_dung", "so_ngay_xu_ly", "hieu_luc_den", "het_han", "cau_hinh_nhac_han",
+                  "don_vi_ap_dung_id", "ten_don_vi_ap_dung", "so_ngay_xu_ly", "so_ngay_hieu_luc", "hieu_luc_den", "het_han", "cau_hinh_nhac_han",
                   "create_by", "created_at",
                   "update_by", "update_at", "cap_ky", "so_ho_so"]
 
