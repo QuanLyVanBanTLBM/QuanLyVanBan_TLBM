@@ -23,7 +23,7 @@ import { khungCuaLuot } from '@components/signing/khungLuot';
 import { docLoi, signingApi } from '@lib/signing/api';
 import { chiTietNhatKy, dinhDangNgay, inPdf, luuTep, moTaVanBan, tenTepTaiVe, soHoSo, maTepHoSo } from '@lib/signing/dinhDang';
 import { PhanTrang } from '@components/signing/PhanTrang';
-import { coTheChuyenVanBanDi, usePhanTrangTaiCho, useTai, useToi } from '@lib/signing/hooks';
+import { coQuyen, coTheChuyenVanBanDi, usePhanTrangTaiCho, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import { sha256Hex } from '@lib/signing/hash';
 import type { HoSoChiTiet } from '@lib/signing/types';
@@ -209,6 +209,10 @@ function ChiTietHoSo({ id }: { id: number }) {
               {t('thayNguoiKy.nut')}
             </Button>
           )}
+          {coQuyen(toi, 'add_trinhky') && (
+            <Button size="sm" variant="secondary" icon="fa-file-circle-plus"
+              onClick={() => navigate(`/approvals/tao-moi?tu_ho_so=${hoSo.id}`)}>{t('taoTu.nut')}</Button>
+          )}
           {coTheChuyenDuThao && (
             <Button size="sm" icon="fa-file-export" onClick={() => setMoChuyenDuThao(true)}>{t('chuyenDuThao.nut')}</Button>
           )}
@@ -316,6 +320,11 @@ function ChiTietHoSo({ id }: { id: number }) {
               <Button size="sm" variant="secondary" icon="fa-link" disabled={!vanBanChon || vanBanDi.dangTai}
                 onClick={() => setMoXacNhanLienKet(true)}>{t('chiTiet.lienKetVanBanDi')}</Button>
             </div>
+          )}
+          {hoSo.ho_so_cu && (
+            <Link to={`/approvals/${hoSo.ho_so_cu.id}`} className="block text-sm font-medium text-primary hover:underline">
+              {t('taoTu.hoSoCu', { so: soHoSo(hoSo.ho_so_cu) })}
+            </Link>
           )}
           {hoSo.ho_so_goc && (
             <Link to={`/approvals/${hoSo.ho_so_goc}`} className="text-sm font-medium text-primary hover:underline">

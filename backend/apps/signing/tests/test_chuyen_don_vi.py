@@ -214,8 +214,6 @@ class ChuyenDonViTests(DonViBase):
         self.assertEqual(self.chuyen(self.nguoi_a, self.v1, self.ban_b).status_code, 403)
         self.assertEqual(self.chuyen(self.nguoi_c, self.v1, self.ban_b).status_code, 404)
         self.assertEqual(self.chuyen(self.tao, self.v1, self.ban_a).status_code, 400)
-        dang_ky = self.ho_so_da_gui()["id"]
-        self.assertEqual(self.chuyen(self.tao, dang_ky, self.ban_b).status_code, 409)
         self.assertEqual(self.chuyen(self.tao, self.v1, self.ban_b).status_code, 201)
         self.assertEqual(self.chuyen(self.tao, self.v1, self.ban_c).status_code, 409)
 
@@ -375,3 +373,91 @@ class ChuyenDonViTests(DonViBase):
         self.assertEqual(self.chi_tiet(van_thu[self.ban_a], v2).status_code, 404)
         self.assertEqual({b: self.ids(u) & chuoi for b, u in van_thu.items()},
                          {self.ban_a: {self.v1}, self.ban_b: chuoi, self.ban_c: chuoi})
+
+    # ── Chuyển khi chưa ký xong ─────────────────────────────────────────────
+
+    def ho_so_nhap(self, trich_yeu="Hồ sơ chưa ký"):
+        r = self.c.post(f"{BASE}/", {"trich_yeu_van_ban": trich_yeu, "quy_trinh": self.process.pk, "tep": tep_pdf(),
+                                     "don_vi": self.ban_a.pk}, format="multipart")
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data["id"]
+
+    def test_unsigned_draft_can_be_transferred_and_received(self):
+        nhap = self.ho_so_nhap()
+        self.assertTrue(self.chi_tiet(self.tao, nhap).data["thao_tac"]["chuyen_don_vi"])
+        self.assertEqual(self.chi_tiet(self.nguoi_b, nhap).status_code, 404)
+        self.assertEqual(self.chuyen(self.tao, nhap, self.ban_b).status_code, 201)
+        self.assertEqual(self.chi_tiet(self.nguoi_b, nhap).status_code, 200)
+        self.assertIn(nhap, self.ids(self.nguoi_b))
+        self.assertEqual(self.chi_tiet(self.nguoi_c, nhap).status_code, 404)
+        r = self.tiep_nhan(self.nguoi_b, nhap)
+        self.assertEqual(r.status_code, 201, r.data)
+        goc, v2 = SigningRequest.objects.get(pk=nhap), SigningRequest.objects.get(pk=r.data["id"])
+        self.assertEqual((v2.vi_tri_luu_tep, v2.ma_bam_tai_lieu, v2.so_ban_chuyen), (goc.vi_tri_luu_tep, goc.ma_bam_tai_lieu, 2))
+        self.assertEqual(r.data["ho_so_cu"]["id"], nhap)
+        self.assertEqual(self.chi_tiet(self.tao, v2.pk).status_code, 404)
+
+    def test_recalled_draft_is_hidden_again(self):
+        nhap = self.ho_so_nhap()
+        self.chuyen(self.tao, nhap, self.ban_b)
+        self.client_cua(self.tao).delete(f"{BASE}/{nhap}/chuyen-don-vi/")
+        self.assertEqual(self.chi_tiet(self.nguoi_b, nhap).status_code, 404)
+        self.assertNotIn(nhap, self.ids(self.nguoi_b))
+
+    def test_pending_request_can_be_transferred_and_keeps_signing(self):
+        dang_ky = self.ho_so_da_gui()["id"]
+        self.assertEqual(self.chuyen(self.tao, dang_ky, self.ban_b).status_code, 201)
+        self.assertEqual(SigningRequest.objects.get(pk=dang_ky).trang_thai, "CHO_KY")
+        r = self.tiep_nhan(self.nguoi_b, dang_ky)
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(SigningRequest.objects.get(pk=r.data["id"]).vi_tri_luu_tep,
+                         SigningRequest.objects.get(pk=dang_ky).vi_tri_luu_tep)
+
+    def test_cancelled_request_cannot_be_transferred_or_received(self):
+        nhap = self.ho_so_nhap()
+        self.chuyen(self.tao, nhap, self.ban_b)
+        SigningRequest.objects.filter(pk=nhap).update(trang_thai="HUY")
+        self.assertFalse(self.chi_tiet(self.nguoi_b, nhap).data["thao_tac"]["tiep_nhan"])
+        self.assertEqual(self.tiep_nhan(self.nguoi_b, nhap).status_code, 409)
+        for trang_thai in ("HUY", "TU_CHOI"):
+            pk = self.ho_so_nhap(trang_thai)
+            SigningRequest.objects.filter(pk=pk).update(trang_thai=trang_thai)
+            self.assertEqual(self.chuyen(self.tao, pk, self.ban_b).status_code, 409)
+
+    # ── Tạo hồ sơ mới dựa trên hồ sơ cũ ─────────────────────────────────────
+
+    def tao_tu(self, user, cu, don_vi, **kw):
+        return self.client_cua(user).post(f"{BASE}/", {
+            "trich_yeu_van_ban": "Hồ sơ kế thừa", "quy_trinh": self.process.pk, "don_vi": don_vi.pk, "tao_tu": cu,
+            **kw}, format="multipart")
+
+    def test_create_from_signed_request_copies_documents_and_links_back(self):
+        SigningReferenceFile.objects.create(trinh_ky_id=self.v1, ten_tep="kem.pdf", vi_tri_luu_tep="x/kem.pdf",
+                                            loai_noi_dung="application/pdf", kich_thuoc=1, ma_bam="0" * 64,
+                                            nguoi_tai_len=self.tao)
+        r = self.tao_tu(self.tao, self.v1, self.ban_a)
+        self.assertEqual(r.status_code, 201, r.data)
+        moi = SigningRequest.objects.get(pk=r.data["id"])
+        luot = luot_hien_hanh(SigningRequest.objects.get(pk=self.v1))
+        self.assertEqual((moi.tao_tu_id, moi.chuyen_tu_id, moi.so_ban_chuyen, moi.trang_thai), (self.v1, None, 1, "NHAP"))
+        self.assertEqual((moi.vi_tri_luu_tep, moi.ma_bam_tai_lieu), (luot.vi_tri_tep_hoan_tat, luot.ma_bam_tep_hoan_tat))
+        self.assertEqual([t["ten_tep"] for t in r.data["tai_lieu_tham_khao"]], ["kem.pdf"])
+        self.assertEqual(r.data["ho_so_cu"], {"id": self.v1, "so_ho_so": self.v1, "so_ban_chuyen": 1})
+
+    def test_create_from_request_requires_view_access(self):
+        r = self.tao_tu(self.nguoi_b, self.v1, self.ban_b)
+        self.assertEqual(r.status_code, 404, r.data)
+        self.chuyen(self.tao, self.v1, self.ban_b)
+        r = self.tao_tu(self.nguoi_b, self.v1, self.ban_b)
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["ho_so_cu"]["id"], self.v1)
+        # Liên kết không mở quyền xem hồ sơ cũ: thu hồi lượt chuyển khác phiên bản thì ẩn liên kết
+        moi = r.data["id"]
+        self.client_cua(self.tao).delete(f"{BASE}/{self.v1}/chuyen-don-vi/")
+        self.assertIsNone(self.chi_tiet(self.nguoi_b, moi).data["ho_so_cu"])
+
+    def test_create_from_request_accepts_replacement_file(self):
+        r = self.tao_tu(self.tao, self.v1, self.ban_a, tep=tep_pdf())
+        self.assertEqual(r.status_code, 201, r.data)
+        moi = SigningRequest.objects.get(pk=r.data["id"])
+        self.assertNotEqual(moi.vi_tri_luu_tep, luot_hien_hanh(SigningRequest.objects.get(pk=self.v1)).vi_tri_tep_hoan_tat)
