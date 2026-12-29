@@ -1,6 +1,7 @@
 from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
+from django.utils import timezone
 from rest_framework import status
 
 from accounts.models import Position
@@ -43,6 +44,18 @@ def _yeu_cau_ban_nhap(process):
             code="quy_trinh_khong_the_sua",
             detail="Chỉ được sửa quy trình ở trạng thái nháp; hãy nhân bản để tạo phiên bản mới.",
         )
+
+
+def _kiem_tra_hieu_luc_den(hieu_luc_den):
+    if hieu_luc_den is not None and hieu_luc_den < timezone.localdate():
+        raise SigningError(code="hieu_luc_den_khong_hop_le", detail="Ngày hết hiệu lực không được trước hôm nay.",
+                           fields={"hieu_luc_den": ["Đã qua."]})
+
+
+def _kiem_tra_con_hieu_luc(process):
+    if process.het_han:
+        raise ConflictError(code="quy_trinh_het_han",
+                            detail="Quy trình đã hết hiệu lực; hãy nhân bản và đặt thời hạn mới.")
 
 
 def _kiem_tra_thu_bac_chuc_vu_cap_ky(cap_ky):
@@ -147,13 +160,14 @@ def quy_trinh_xem_duoc(nguoi):
 
 @transaction.atomic
 def tao_quy_trinh(nguoi_tao, *, ma_quy_trinh, ten_quy_trinh, pham_vi, don_vi_ap_dung_id=None,
-                  so_ngay_xu_ly=None, mo_ta="", cau_hinh_nhac_han=None, cap_ky=()):
+                  so_ngay_xu_ly=None, mo_ta="", cau_hinh_nhac_han=None, cap_ky=(), hieu_luc_den=None):
     """Tạo quy trình nháp (phiên bản 1) kèm các cấp và người ký cấu hình sẵn.
 
     `cap_ky`: danh sách dict {cap_ky, ten_cap_ky, thu_tu, don_vi_id?, so_gio_xu_ly?, ghi_chu?,
     nguoi_ky: [{nguoi_ky?, chuc_vu_id?, nhom_quyen_id?, pham_vi_chuc_vu?, thu_tu}]}.
     """
     kiem_tra_pham_vi(pham_vi, don_vi_ap_dung_id)
+    _kiem_tra_hieu_luc_den(hieu_luc_den)
     _kiem_tra_tham_chieu(
         DonVi, don_vi_ap_dung_id, field="don_vi_ap_dung_id", code="don_vi_khong_ton_tai", ten="Đơn vị"
     )
@@ -164,7 +178,7 @@ def tao_quy_trinh(nguoi_tao, *, ma_quy_trinh, ten_quy_trinh, pham_vi, don_vi_ap_
         with transaction.atomic():
             process = SigningProcess.objects.create(
                 ma_quy_trinh=ma_quy_trinh, ten_quy_trinh=ten_quy_trinh, mo_ta=mo_ta, pham_vi=pham_vi,
-                don_vi_ap_dung_id=don_vi_ap_dung_id, so_ngay_xu_ly=so_ngay_xu_ly,
+                don_vi_ap_dung_id=don_vi_ap_dung_id, so_ngay_xu_ly=so_ngay_xu_ly, hieu_luc_den=hieu_luc_den,
                 cau_hinh_nhac_han=cau_hinh_nhac_han or CAU_HINH_NHAC_HAN_MAC_DINH,
                 phien_ban=1, create_by=nguoi_tao,
             )
@@ -276,6 +290,7 @@ def kich_hoat(process, nguoi_thuc_hien):
     process = next(p for p in cung_ma if p.pk == process.pk)
     if process.trang_thai != enums.TrangThaiQuyTrinh.NHAP:
         raise ConflictError(code="quy_trinh_khong_o_trang_thai_nhap", detail="Chỉ kích hoạt được quy trình nháp.")
+    _kiem_tra_con_hieu_luc(process)
     kiem_tra_truoc_khi_kich_hoat(process)
     for cu in cung_ma:
         if cu.pk != process.pk and cu.trang_thai == enums.TrangThaiQuyTrinh.HOAT_DONG:
@@ -317,6 +332,7 @@ def tiep_tuc(process, nguoi_thuc_hien):
     process = next(p for p in cung_ma if p.pk == process.pk)
     if process.trang_thai != enums.TrangThaiQuyTrinh.NGUNG:
         raise ConflictError(code="quy_trinh_khong_o_trang_thai_ngung", detail="Chỉ tiếp tục được quy trình đang ngừng.")
+    _kiem_tra_con_hieu_luc(process)
     kiem_tra_truoc_khi_kich_hoat(process)
     for cu in cung_ma:
         if cu.pk != process.pk and cu.trang_thai == enums.TrangThaiQuyTrinh.HOAT_DONG:
@@ -338,11 +354,13 @@ def tiep_tuc(process, nguoi_thuc_hien):
 
 @transaction.atomic
 def sua_quy_trinh(process, nguoi_thuc_hien, *, ten_quy_trinh, pham_vi, don_vi_ap_dung_id=None,
-                  so_ngay_xu_ly=None, mo_ta="", cau_hinh_nhac_han=None, cap_ky=(), ma_quy_trinh=None):
+                  so_ngay_xu_ly=None, mo_ta="", cau_hinh_nhac_han=None, cap_ky=(), ma_quy_trinh=None,
+                  hieu_luc_den=None):
     """Sửa quy trình nháp: cập nhật thông tin và thay toàn bộ cấp ký, người ký. Mã quy trình giữ nguyên."""
     process = _khoa(process.pk)
     _yeu_cau_ban_nhap(process)
     kiem_tra_pham_vi(pham_vi, don_vi_ap_dung_id)
+    _kiem_tra_hieu_luc_den(hieu_luc_den)
     _kiem_tra_tham_chieu(
         DonVi, don_vi_ap_dung_id, field="don_vi_ap_dung_id", code="don_vi_khong_ton_tai", ten="Đơn vị"
     )
@@ -350,6 +368,7 @@ def sua_quy_trinh(process, nguoi_thuc_hien, *, ten_quy_trinh, pham_vi, don_vi_ap
     process.ten_quy_trinh, process.mo_ta, process.pham_vi = ten_quy_trinh, mo_ta, pham_vi
     process.don_vi_ap_dung_id = don_vi_ap_dung_id
     process.so_ngay_xu_ly = so_ngay_xu_ly
+    process.hieu_luc_den = hieu_luc_den
     process.cau_hinh_nhac_han = cau_hinh_nhac_han or process.cau_hinh_nhac_han or CAU_HINH_NHAC_HAN_MAC_DINH
     process.update_by = nguoi_thuc_hien
     process.save()
@@ -392,6 +411,7 @@ def nhan_ban(process, nguoi_thuc_hien):
         ma_quy_trinh=nguon.ma_quy_trinh, ten_quy_trinh=nguon.ten_quy_trinh, mo_ta=nguon.mo_ta,
         pham_vi=nguon.pham_vi, don_vi_ap_dung_id=nguon.don_vi_ap_dung_id,
         so_ngay_xu_ly=nguon.so_ngay_xu_ly,
+        hieu_luc_den=None if nguon.het_han else nguon.hieu_luc_den,  # hạn đã qua thì khai lại
         cau_hinh_nhac_han=nguon.cau_hinh_nhac_han, phien_ban=ban_moi_nhat + 1,
         create_by=nguoi_thuc_hien,
     )

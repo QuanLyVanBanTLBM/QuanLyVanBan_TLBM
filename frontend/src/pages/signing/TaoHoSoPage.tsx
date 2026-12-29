@@ -63,8 +63,8 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
 
   // Người tạo chỉ chọn quy trình công ty hoặc quy trình phòng ban của đơn vị mình (server kiểm lại)
   const dungDuoc = (quyTrinh.duLieu || []).filter(
-    (p) => p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id));
-  const quyTrinhDangChon = dungDuoc.find((p) => String(p.id) === qtId) ?? null;
+    (p) => !p.het_han
+      && (p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id)));
 
   const quyTrinhChon = dungDuoc.find((p) => String(p.id) === qtId);
 
@@ -342,22 +342,11 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
               </Link>
             </ThongBao>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TruongNhap nhan={t('tao.hanXuLy')}>
-              <div className="rounded-xl border border-border-subtle bg-surface-subtle px-3.5 py-2 text-sm text-main">
-                {quyTrinhDangChon
-                  ? (quyTrinhDangChon.so_ngay_xu_ly
-                    ? t('tao.hanTheoQuyTrinh', { so: quyTrinhDangChon.so_ngay_xu_ly })
-                    : t('tao.khongGioiHanNgay'))
-                  : <span className="text-muted">{t('tao.chonQuyTrinhDeXemHan')}</span>}
-              </div>
+          {nguon === 'khac' && (
+            <TruongNhap nhan={t('tao.tep')} batBuoc ghiChu={t('tao.tepGhiChu')} loi={loiTep}>
+              <OChonTep accept="application/pdf" onChon={onChonTep} />
             </TruongNhap>
-            {nguon === 'khac' && (
-              <TruongNhap nhan={t('tao.tep')} batBuoc ghiChu={t('tao.tepGhiChu')} loi={loiTep}>
-                <OChonTep accept="application/pdf" onChon={onChonTep} />
-              </TruongNhap>
-            )}
-          </div>
+          )}
           <TruongNhap nhan={t('tao.ghiChu')} ghiChu={t('tao.ghiChuHuongDan')}>
             <textarea className={LOP_O_NHAP} rows={3} maxLength={GIOI_HAN.ghiChu} value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
           </TruongNhap>

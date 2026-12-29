@@ -211,10 +211,10 @@ describe('Kiểm tra tệp và hạn chót phía trình duyệt', () => {
     expect(api.taoNhap).not.toHaveBeenCalled();
   });
 
-  it('hạn xử lý hiển thị tự động theo số ngày của quy trình đã chọn và lưu nháp thành công', async () => {
+  it('màn tạo hồ sơ không còn ô hạn xử lý và vẫn lưu nháp được', async () => {
     const luu = await moFormNhapKhac();
     chonTep('a.pdf', 100);
-    expect(await screen.findByText('7 ngày làm việc (tính từ lúc tạo hồ sơ)')).toBeInTheDocument();
+    expect(screen.queryByText(/Hạn xử lý/)).not.toBeInTheDocument();
     await waitFor(() => expect(luu).toBeEnabled());
     fireEvent.click(luu);
     await waitFor(() => expect(api.taoNhap).toHaveBeenCalledTimes(1));

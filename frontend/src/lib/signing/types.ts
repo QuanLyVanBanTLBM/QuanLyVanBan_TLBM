@@ -114,6 +114,9 @@ export interface QuyTrinh {
   don_vi_ap_dung_id: number | null;
   ten_don_vi_ap_dung: string | null;
   so_ngay_xu_ly?: number | null;
+  /** Ngày cuối còn hiệu lực (YYYY-MM-DD); null là không thời hạn */
+  hieu_luc_den?: string | null;
+  het_han?: boolean;
   cap_ky: CapKyQuyTrinh[];
   /** Số hồ sơ trình ký (mọi trạng thái) dùng phiên bản này; khác 0 thì không xóa được */
   so_ho_so: number;
