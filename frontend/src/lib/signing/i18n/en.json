@@ -536,6 +536,7 @@
     "otp_het_han": "The OTP has expired or has already been used.",
     "otp_sai": "The OTP is incorrect.",
     "otp_sai_con_lai": "The OTP is incorrect. {so} attempts remain.",
+    "ho_so_khong_chuyen_duoc": "Cancelled or rejected requests cannot be transferred.",
     "ho_so_chua_hoan_tat": "The request can only be transferred after it is fully signed.",
     "ho_so_da_chuyen_don_vi": "The request has already been transferred.",
     "don_vi_nhan_trung": "The receiving department must differ from the request's department.",
@@ -848,8 +849,8 @@
   "chuyenDonVi": {
     "tieuDe": "Department transfer",
     "nut": "Transfer to another department",
-    "goiY": "A fully signed request can be transferred to another department for further processing.",
-    "moTaChuyen": "The receiving department can view this request and create the next version from the signed file. The sending department cannot view the receiving department's version.",
+    "goiY": "This request can be transferred to another unit without waiting for signing to finish.",
+    "moTaChuyen": "The receiving unit can view this request and create the next version from its documents (the signed file if fully signed). The sending unit cannot view the receiving unit's version.",
     "donViNhan": "Receiving department",
     "chonDonViNhan": "— Select receiving department —",
     "ghiChu": "Transfer note",
@@ -858,7 +859,7 @@
     "choTiepNhan": "Waiting for the receiving department to accept.",
     "daTiepNhan": "Accepted by the receiving department.",
     "tiepNhan": "Accept request",
-    "moTaTiepNhan": "Choose your department's process to create v{so} (draft) from the sender's signed file.",
+    "moTaTiepNhan": "Choose a process of your unit to create v{so} (draft) from the sending unit's documents.",
     "xacNhanTiepNhan": "Accept and create v{so}",
     "thuHoi": "Recall transfer",
     "xacNhanThuHoi": "Recall the request sent to {donVi}? That department will no longer be able to view it.",
@@ -866,5 +867,16 @@
     "dangXem": "viewing",
     "phienBan": "v{so}",
     "phienBanGoiY": "Version {so} in the department transfer chain"
+  },
+  "taoTu": {
+    "nut": "New request from this one",
+    "dangTao": "Creating from request",
+    "hoSoCu": "Previous request: {so}",
+    "moHoSoCu": "Open previous request",
+    "tepCu": "The previous request's file is used. Upload another one to replace it.",
+    "thamKhaoCu": "Reference files copied from the previous request:",
+    "taoQuyTrinh": "Create a new process for this request",
+    "huongDanQuyTrinh": "Creating a process based on request {so}. When done, activate it, then choose it for the request.",
+    "taoHoSo": "New request from this one"
   }
 }

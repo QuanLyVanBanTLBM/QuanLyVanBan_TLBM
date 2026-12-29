@@ -166,6 +166,8 @@ class SigningRequest(models.Model):
     )
     # Trình lại sau từ chối tạo yêu cầu mới trỏ về yêu cầu bị từ chối (#80 Phase 7)
     ho_so_goc = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="trinh_lai_set")
+    # Hồ sơ cũ được dùng làm nguồn khi "tạo hồ sơ mới dựa trên hồ sơ này"; không cấp quyền xem hồ sơ cũ
+    tao_tu = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     trang_thai = models.CharField(
         max_length=20, choices=enums.TrangThaiYeuCau.choices, db_default="NHAP", default=enums.TrangThaiYeuCau.NHAP
     )

@@ -209,6 +209,7 @@ class TrinhKyTaoSerializer(serializers.Serializer):
     ghi_chu = serializers.CharField(max_length=MAX_GHI_CHU, required=False, allow_blank=True, default="")
     tep = serializers.FileField(required=False)
     tep_dinh_kem_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    tao_tu = serializers.IntegerField(min_value=1, required=False, allow_null=True)
 
     def validate(self, attrs):
         co_van_ban = attrs.get("van_ban_id") is not None
@@ -226,7 +227,7 @@ class TrinhKyTaoSerializer(serializers.Serializer):
             loi = {}
             if co_tep_dinh_kem:
                 loi["tep_dinh_kem_id"] = "Chỉ chọn tệp đính kèm khi đã chọn văn bản đi."
-            if not co_tai_len:
+            if not co_tai_len and attrs.get("tao_tu") is None:
                 loi["tep"] = "Cần tải PDF dự thảo chưa vào sổ."
             if loi:
                 raise serializers.ValidationError(loi)
@@ -595,9 +596,10 @@ class TrinhKyChiTietSerializer(TrinhKySerializer):
 
     class Meta(TrinhKySerializer.Meta):
         fields = TrinhKySerializer.Meta.fields + ["luot_trinh", "lich_su", "tai_lieu_tham_khao", "chuoi_phien_ban",
-                                                  "thao_tac"]
+                                                  "thao_tac", "ho_so_cu"]
         read_only_fields = fields
 
+    ho_so_cu = serializers.SerializerMethodField()
     chuoi_phien_ban = serializers.SerializerMethodField()
     thao_tac = serializers.SerializerMethodField()
 
@@ -606,6 +608,16 @@ class TrinhKyChiTietSerializer(TrinhKySerializer):
         ds = chuyen_don_vi_service.chuoi_phien_ban(obj, request.user) if request is not None else []
         return [{"id": h.pk, "so_ho_so": h.so_ho_so, "so_ban_chuyen": h.so_ban_chuyen, "ten_don_vi": h.don_vi.ten if h.don_vi_id else None,
                  "trang_thai": h.trang_thai} for h in ds]
+
+    def get_ho_so_cu(self, obj):
+        """Hồ sơ cũ mà hồ sơ này được tạo từ đó (tạo mới dựa trên, hoặc tiếp nhận chuyển đơn vị); None khi người dùng
+        không xem được hồ sơ cũ."""
+        request = self.context.get("request")
+        cu_id = obj.tao_tu_id or (obj.chuyen_tu.trinh_ky_id if obj.chuyen_tu_id else None)
+        if request is None or cu_id is None:
+            return None
+        cu = trinh_ky_service.trinh_ky_xem_duoc(request.user).filter(pk=cu_id).first()
+        return None if cu is None else {"id": cu.pk, "so_ho_so": cu.so_ho_so, "so_ban_chuyen": cu.so_ban_chuyen}
 
     def get_thao_tac(self, obj):
         """Thao tác theo đơn vị phòng ban mà người dùng hiện tại làm được; máy chủ kiểm lại khi thực hiện."""

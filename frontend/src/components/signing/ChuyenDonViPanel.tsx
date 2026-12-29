@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button, Card } from '@components/common';
 import { signingApi } from '@lib/signing/api';
 import { dinhDangNgay, GIOI_HAN, LOP_O_NHAP } from '@lib/signing/dinhDang';
-import { useTai, useToi } from '@lib/signing/hooks';
+import { coQuyen, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSo, HoSoChiTiet } from '@lib/signing/types';
 import { HopThoai, LoiTai, ThongBao, TrangThaiBadge, TruongNhap } from './ChungUI';
@@ -114,6 +114,11 @@ function HopTiepNhan({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }
         </TruongNhap>
       )}
       {quyTrinh.duLieu && dungDuoc.length === 0 && <ThongBao loai="canh_bao">{t('tao.khongCoQuyTrinh')}</ThongBao>}
+      {coQuyen(toi, 'manage_signing_process') && (
+        <Link to={`/approvals/quy-trinh?ho_so=${hoSo.id}`} className="inline-block text-sm font-medium text-primary underline underline-offset-2">
+          {t('taoTu.taoQuyTrinh')}
+        </Link>
+      )}
       {thongBao && <ThongBao>{thongBao}</ThongBao>}
     </HopThoai>
   );
