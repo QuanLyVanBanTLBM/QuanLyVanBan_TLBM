@@ -429,8 +429,8 @@ def _kiem_tra_van_ban_co_the_trinh(document_type, van_ban_id, tru=None):
     if ho_so_hoan_tat is not None:
         raise ConflictError(
             code="van_ban_da_co_ho_so_hoan_tat",
-            detail=f"Văn bản đi đã có hồ sơ trình ký #{ho_so_hoan_tat.pk} hoàn tất. Tạo văn bản đi mới nếu cần ký bản khác.",
-            fields={"van_ban_id": [f"Đã có hồ sơ hoàn tất #{ho_so_hoan_tat.pk}."]},
+            detail=f"Văn bản đi đã có hồ sơ trình ký {ho_so_hoan_tat.nhan_so_ho_so} hoàn tất. Tạo văn bản đi mới nếu cần ký bản khác.",
+            fields={"van_ban_id": [f"Đã có hồ sơ hoàn tất {ho_so_hoan_tat.nhan_so_ho_so}."]},
         )
     dang_mo = SigningRequest.objects.filter(document_type=document_type, van_ban_id=van_ban_id,
                                             trang_thai__in=TRANG_THAI_DANG_MO)
@@ -440,8 +440,8 @@ def _kiem_tra_van_ban_co_the_trinh(document_type, van_ban_id, tru=None):
     if ho_so is not None:
         raise ConflictError(
             code="van_ban_da_co_ho_so_dang_mo",
-            detail=f"Văn bản đã có hồ sơ trình ký #{ho_so.pk} đang mở. Hoàn tất hoặc hủy hồ sơ đó trước khi trình hồ sơ mới.",
-            fields={"van_ban_id": [f"Đang có hồ sơ #{ho_so.pk}."]},
+            detail=f"Văn bản đã có hồ sơ trình ký {ho_so.nhan_so_ho_so} đang mở. Hoàn tất hoặc hủy hồ sơ đó trước khi trình hồ sơ mới.",
+            fields={"van_ban_id": [f"Đang có hồ sơ {ho_so.nhan_so_ho_so}."]},
         )
 
 
@@ -482,11 +482,13 @@ def _kiem_tra_trich_yeu(trich_yeu):
 
 
 def gan_ma_ho_so(yeu_cau):
-    """Ghi mã hồ sơ `HS-<năm>-<khóa chính 6 chữ số>` vào `so_hieu_van_ban` của hồ sơ PDF dự thảo.
+    """Ghi mã hồ sơ `HS-<năm>-<số hồ sơ 6 chữ số>` vào `so_hieu_van_ban` của hồ sơ PDF dự thảo.
 
-    Số thứ tự lấy từ khóa chính nên duy nhất kể cả khi tạo đồng thời; gọi trong transaction tạo hồ sơ."""
-    nam = timezone.localtime(yeu_cau.created_at).year
-    yeu_cau.so_hieu_van_ban = f"HS-{nam}-{yeu_cau.pk:06d}"
+    Số lấy từ khóa chính nên duy nhất giữa các hồ sơ kể cả khi tạo đồng thời; các phiên bản chuyển đơn vị dùng mã
+    (năm, số) của hồ sơ gốc. Gọi trong transaction tạo hồ sơ."""
+    goc = yeu_cau.chuoi_goc if yeu_cau.chuoi_goc_id else yeu_cau
+    nam = timezone.localtime(goc.created_at).year
+    yeu_cau.so_hieu_van_ban = f"HS-{nam}-{goc.pk:06d}"
     yeu_cau.save(update_fields=["so_hieu_van_ban"])
 
 
@@ -1128,7 +1130,7 @@ def trinh_lai(yeu_cau, nguoi, *, khoa_chong_trung, han_chot=None, dia_chi_ip=Non
         moi.han_chot = lich_lam_viec.cong_ngay(moi.created_at, quy_trinh.so_ngay_xu_ly)
         moi.save(update_fields=["han_chot"])
     if moi.van_ban_id is None:
-        gan_ma_ho_so(moi)  # hồ sơ trình lại là hồ sơ mới, có mã riêng
+        gan_ma_ho_so(moi)  # trình lại có mã riêng, trừ phiên bản chuyển đơn vị (dùng mã hồ sơ gốc)
     chep_tai_lieu_tham_khao(yeu_cau, moi)
     ghi_nhat_ky(nguoi, LOAI, yeu_cau.pk, "TRINH_LAI", trinh_ky=yeu_cau, dia_chi_ip=dia_chi_ip,
                 du_lieu_kem_theo={"khoa_chong_trung": khoa_chong_trung, "ho_so_moi": moi.pk})

@@ -239,6 +239,33 @@ class ChuyenDonViTests(DonViBase):
         hanh_dong = set(SigningAuditLog.objects.filter(trinh_ky_id=self.v1).values_list("hanh_dong", flat=True))
         self.assertLessEqual({"CHUYEN_DON_VI", "THU_HOI_CHUYEN_DON_VI", "TIEP_NHAN_CHUYEN_DON_VI"}, hanh_dong)
 
+    def test_versions_show_root_number(self):
+        goc = SigningRequest.objects.get(pk=self.v1)
+        d = self.chuyen_va_nhan(self.tao, self.v1, self.ban_b, self.nguoi_b)
+        v2 = SigningRequest.objects.get(pk=d["id"])
+        self.assertNotEqual(v2.pk, goc.pk)
+        self.assertEqual((d["so_ho_so"], d["so_ban_chuyen"], v2.nhan_so_ho_so), (self.v1, 2, f"#{self.v1} v2"))
+        self.assertEqual([x["so_ho_so"] for x in d["chuoi_phien_ban"]], [self.v1, self.v1])
+        self.assertTrue(v2.so_hieu_van_ban.endswith(f"-{self.v1:06d}"), v2.so_hieu_van_ban)
+
+        def tim(user, q):
+            r = self.client_cua(user).get(f"{BASE}/", {"hop": "tat_ca", "q": q})
+            return {x["id"] for x in r.data["results"]}
+
+        # Tìm theo số hiển thị; số khóa riêng của v2 không còn là số hồ sơ, quyền xem giữ nguyên
+        for q in (f"#{self.v1}", v2.so_hieu_van_ban):
+            self.assertIn(v2.pk, tim(self.nguoi_b, q))
+            self.assertNotIn(v2.pk, tim(self.nguoi_a, q))
+        self.assertNotIn(v2.pk, tim(self.nguoi_b, f"#{v2.pk}"))
+
+        self.gui_ho_so(self.nguoi_b, v2.pk)
+        self.pk = v2.pk
+        self.assertEqual(self.hanh_dong(self.ky1, "tu-choi", ly_do_tu_choi="Cần chỉnh lại số liệu").status_code, 200)
+        r = self.client_cua(self.nguoi_b).post(f"{BASE}/{v2.pk}/trinh-lai/", {}, format="json",
+                                               HTTP_IDEMPOTENCY_KEY="lai-so")
+        moi = SigningRequest.objects.get(pk=r.data["id"])
+        self.assertEqual((moi.nhan_so_ho_so, moi.so_hieu_van_ban), (f"#{self.v1} v2", v2.so_hieu_van_ban))
+
     def test_cancelled_v2_can_be_received_again(self):
         v2 = self.chuyen_va_nhan(self.tao, self.v1, self.ban_b, self.nguoi_b)["id"]
         self.pk = v2

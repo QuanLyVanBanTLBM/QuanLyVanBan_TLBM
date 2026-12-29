@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
 
-    dependencies = [("signing", "0031_don_vi_phoi_hop_va_chuyen_don_vi")]
+    dependencies = [("signing", "0032_ma_ho_so_theo_ho_so_goc")]
 
     operations = [
         migrations.AddField(

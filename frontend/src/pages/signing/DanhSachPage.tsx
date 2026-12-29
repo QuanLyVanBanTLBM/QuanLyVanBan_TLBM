@@ -161,7 +161,7 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                     {' '}<NhanPhienBan hoSo={h} />
                   </Link>
                   <div className="text-xs text-secondary font-medium dark:text-main/80 break-words">
-                    {t('danhSach.maHoSo')} #{h.id} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
+                    {t('danhSach.maHoSo')} #{h.so_ho_so ?? h.id} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5">
                     <TrangThaiHoSo hoSo={h} />
@@ -236,7 +236,7 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                       </Link>
                       <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-secondary font-medium dark:text-main/75">
                         <span className="truncate" title={h.ten_quy_trinh}>
-                          {t('danhSach.maHoSo')} #{h.id} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
+                          {t('danhSach.maHoSo')} #{h.so_ho_so ?? h.id} · {h.ten_quy_trinh}{h.ten_don_vi ? ` · ${h.ten_don_vi}` : ''}
                         </span>
                         {h.xem_trao_doi !== false && (
                           <button

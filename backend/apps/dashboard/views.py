@@ -24,6 +24,12 @@ ATTACHMENT_TYPES = {
 }
 
 
+def _ma_trinh_ky(item):
+    """Mã hiển thị theo số hồ sơ của module Trình ký; phiên bản chuyển đơn vị thêm nhãn `v2`."""
+    so_ban = item.get("so_ban_chuyen", 1)
+    return f"TK-{item.get('so_ho_so', item['id']):03d}" + (f" v{so_ban}" if so_ban > 1 else "")
+
+
 def _attachment_type(name):
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     for kind, exts in ATTACHMENT_TYPES.items():
@@ -205,8 +211,8 @@ def overview_view(request):
                     formatted_date = str(dt_val)[:10]
             recent_signing.append({
                 **item,
-                "code": f"TK-{item['id']:03d}",
-                "ma_trinh_ky": f"TK-{item['id']:03d}",
+                "code": _ma_trinh_ky(item),
+                "ma_trinh_ky": _ma_trinh_ky(item),
                 "title": item.get("tieu_de", ""),
                 "submitter": item.get("nguoi_trinh", ""),
                 "date": formatted_date,
