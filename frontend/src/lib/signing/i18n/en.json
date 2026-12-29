@@ -822,6 +822,7 @@
     "nhan": "Signing progress",
     "cap": "Level {so}: {ten}",
     "chuaCoNguoi": "No signer yet",
+    "nguoiKhac": "+{so} more",
     "xemTruoc": "Selected signing workflow",
     "trangThai": {
       "xong": "Done",

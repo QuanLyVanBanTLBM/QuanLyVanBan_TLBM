@@ -245,3 +245,43 @@ describe('cỡ số cấp trong khối xem trước quy trình', () => {
     }
   });
 });
+
+describe('gọn khi một cấp có nhiều người ký', () => {
+  const NHIEU = Array.from({ length: 15 }, (_, i) => nguoi(100 + i, `Trưởng phòng số ${i + 1}`, 'CHO_KY', true));
+  const HO_SO_NHIEU = {
+    ...HO_SO,
+    tien_trinh: [TIEN_TRINH[0], { cap_ky: 2, ten_cap_ky: 'Trưởng phòng', trang_thai: 'DANG_KY', nguoi_ky: NHIEU }, TIEN_TRINH[2]],
+    dang_cho: NHIEU.map((n) => ({ id: n.id, nguoi_ky: n.id, ten_nguoi_ky: n.ten_nguoi_ky, vai_tro_ky: 'KY_CHINH' })),
+  } as unknown as HoSo;
+
+  beforeEach(() => {
+    api.danhSach.mockResolvedValue({ count: 1, next: null, previous: null, results: [HO_SO_NHIEU] });
+  });
+
+  it('cột Đang chờ chỉ ghi người đầu tiên và +N cho những người còn lại', async () => {
+    trongKhung(<DanhSachPage hop="tat_ca" />);
+    const bang = within(await screen.findByRole('table'));
+    expect(await bang.findByText('Trưởng phòng số 1 +14')).toBeInTheDocument();
+    expect(bang.queryByText(/Trưởng phòng số 2\b/)).toBeNull();
+  });
+
+  it('khung rê chuột chỉ liệt kê 3 người, phần còn lại gộp thành "+12 người khác"', async () => {
+    trongKhung(<DanhSachPage hop="tat_ca" />);
+    const cham = within(await screen.findByRole('table')).getAllByRole('button', { name: /Cấp \d/ });
+    fireEvent.mouseEnter(cham[1]);
+    const khung = screen.getByRole('tooltip');
+    expect(within(khung).getAllByRole('listitem')).toHaveLength(4);
+    expect(khung).toHaveTextContent('+12 người khác');
+    expect(khung).not.toHaveTextContent('Trưởng phòng số 4');
+    // Cả cấp cùng chờ ký thì không lặp dòng trạng thái cho từng người
+    expect(khung.querySelectorAll('li .block')).toHaveLength(0);
+  });
+
+  it('chấm cấp đang ký dùng màu chính, không dùng màu đỏ của từ chối', async () => {
+    trongKhung(<DanhSachPage hop="tat_ca" />);
+    const cham = within(await screen.findByRole('table')).getAllByRole('button', { name: /Cấp \d/ });
+    const so = cham[1].querySelector('span') as HTMLElement;
+    expect(so.className).toMatch(/bg-primary/);
+    expect(so.className).not.toMatch(/danger/);
+  });
+});
