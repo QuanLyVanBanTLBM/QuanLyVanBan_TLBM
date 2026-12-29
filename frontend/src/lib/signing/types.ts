@@ -327,6 +327,8 @@ export interface TaiLieuThamKhao {
 
 export interface HoSoChiTiet extends HoSo {
   /** Các phiên bản trong chuỗi chuyển đơn vị mà người dùng xem được; rỗng khi chỉ có một */
+  /** Hồ sơ cũ mà hồ sơ này được tạo từ đó; null khi không có hoặc người dùng không xem được. */
+  ho_so_cu?: { id: number; so_ho_so: number; so_ban_chuyen: number } | null;
   chuoi_phien_ban?: Array<{ id: number; so_ho_so?: number; so_ban_chuyen: number; ten_don_vi: string | null; trang_thai: TrangThaiHoSo }>;
   /** Thao tác theo đơn vị phòng ban mà người dùng làm được */
   thao_tac?: { huy?: boolean; chuyen_don_vi?: boolean; thu_hoi_chuyen?: boolean; tiep_nhan?: boolean };
