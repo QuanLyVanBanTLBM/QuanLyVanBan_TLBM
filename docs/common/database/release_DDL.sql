@@ -1411,6 +1411,7 @@ CREATE TABLE signing_request (
     chuoi_goc_id BIGINT REFERENCES signing_request (id) ON DELETE RESTRICT, -- [CDV] hồ sơ v1 của chuỗi chuyển đơn vị; NULL khi chính nó là v1
     so_ban_chuyen SMALLINT NOT NULL DEFAULT 1 CHECK (so_ban_chuyen >= 0), -- [CDV] số phiên bản trong chuỗi
     chuyen_tu_id BIGINT, -- [CDV] lượt chuyển sinh ra hồ sơ; FK thêm sau khi có signing_transfer
+    tao_tu_id BIGINT REFERENCES signing_request (id) ON DELETE RESTRICT, -- hồ sơ cũ dùng làm nguồn khi tạo hồ sơ mới
     CONSTRAINT chk_signing_request_ma_bam_sha256 CHECK (ma_bam_tai_lieu IS NULL OR ma_bam_tai_lieu ~ '^[0-9a-f]{64}$'),
     CONSTRAINT chk_signing_request_van_ban CHECK ((document_type IS NOT NULL AND document_id IS NOT NULL) OR (document_type IS NULL AND document_id IS NULL AND trich_yeu_van_ban <> ''))
 );
@@ -1426,6 +1427,7 @@ CREATE INDEX idx_signing_request_don_vi ON signing_request (don_vi_id);
 CREATE UNIQUE INDEX uq_signing_completed_doc ON signing_request (document_type, document_id) WHERE (trang_thai = 'HOAN_THANH' AND document_id IS NOT NULL);
 CREATE INDEX idx_signing_request_chuoi_goc ON signing_request (chuoi_goc_id); -- [CDV]
 CREATE INDEX idx_signing_request_chuyen_tu ON signing_request (chuyen_tu_id); -- [CDV]
+CREATE INDEX idx_signing_request_tao_tu ON signing_request (tao_tu_id);
 
 -- 9.4a. [CDV] Đơn vị phòng ban phối hợp của hồ sơ trình ký (issue #901)
 CREATE TABLE signing_coordinating_unit (

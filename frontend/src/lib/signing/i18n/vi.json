@@ -533,6 +533,7 @@
     "otp_het_han": "Mã OTP đã hết hạn hoặc đã được sử dụng.",
     "otp_sai": "Mã OTP không đúng.",
     "otp_sai_con_lai": "Mã OTP không đúng. Còn {so} lần thử.",
+    "ho_so_khong_chuyen_duoc": "Hồ sơ đã hủy hoặc bị từ chối, không chuyển được.",
     "ho_so_chua_hoan_tat": "Chỉ chuyển được sau khi hồ sơ hoàn tất ký duyệt.",
     "ho_so_da_chuyen_don_vi": "Hồ sơ đã được chuyển sang đơn vị khác.",
     "don_vi_nhan_trung": "Đơn vị nhận phải khác đơn vị của hồ sơ.",
@@ -845,8 +846,8 @@
   "chuyenDonVi": {
     "tieuDe": "Chuyển đơn vị phòng ban",
     "nut": "Chuyển sang đơn vị phòng ban khác",
-    "goiY": "Hồ sơ đã ký xong có thể chuyển sang đơn vị phòng ban khác để xử lý tiếp.",
-    "moTaChuyen": "Đơn vị nhận xem được hồ sơ này và tạo phiên bản kế tiếp từ tệp đã ký. Đơn vị chuyển không xem được phiên bản của đơn vị nhận.",
+    "goiY": "Hồ sơ có thể chuyển sang đơn vị phòng ban khác để xử lý tiếp, không cần chờ ký xong.",
+    "moTaChuyen": "Đơn vị nhận xem được hồ sơ này và tạo phiên bản kế tiếp từ tài liệu của hồ sơ (bản đã ký nếu đã ký xong). Đơn vị chuyển không xem được phiên bản của đơn vị nhận.",
     "donViNhan": "Đơn vị phòng ban nhận",
     "chonDonViNhan": "— Chọn đơn vị phòng ban nhận —",
     "ghiChu": "Ghi chú chuyển",
@@ -855,7 +856,7 @@
     "choTiepNhan": "Đang chờ đơn vị nhận tiếp nhận.",
     "daTiepNhan": "Đơn vị nhận đã tiếp nhận.",
     "tiepNhan": "Tiếp nhận hồ sơ",
-    "moTaTiepNhan": "Chọn quy trình của đơn vị để tạo bản v{so} (nháp) từ tệp đã ký của đơn vị chuyển.",
+    "moTaTiepNhan": "Chọn quy trình của đơn vị để tạo bản v{so} (nháp) từ tài liệu của đơn vị chuyển.",
     "xacNhanTiepNhan": "Tiếp nhận và tạo v{so}",
     "thuHoi": "Thu hồi lượt chuyển",
     "xacNhanThuHoi": "Thu hồi hồ sơ đã chuyển đến {donVi}? Đơn vị này sẽ không còn xem được hồ sơ.",
@@ -863,5 +864,16 @@
     "dangXem": "đang xem",
     "phienBan": "v{so}",
     "phienBanGoiY": "Phiên bản {so} trong chuỗi chuyển đơn vị phòng ban"
+  },
+  "taoTu": {
+    "nut": "Tạo hồ sơ mới từ hồ sơ này",
+    "dangTao": "Tạo từ hồ sơ",
+    "hoSoCu": "Hồ sơ cũ: {so}",
+    "moHoSoCu": "Mở hồ sơ cũ",
+    "tepCu": "Dùng tệp của hồ sơ cũ. Tải tệp khác nếu muốn thay.",
+    "thamKhaoCu": "Tài liệu tham khảo chép từ hồ sơ cũ:",
+    "taoQuyTrinh": "Tạo quy trình mới cho hồ sơ này",
+    "huongDanQuyTrinh": "Đang tạo quy trình dựa trên hồ sơ {so}. Tạo xong bấm Kích hoạt, rồi chọn quy trình đó cho hồ sơ.",
+    "taoHoSo": "Tạo hồ sơ dựa trên hồ sơ này"
   }
 }
