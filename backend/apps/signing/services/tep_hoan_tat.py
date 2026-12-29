@@ -24,7 +24,7 @@ from ..pdf_hoan_tat import LoiTaoTep, dung_tep_da_ky_tien_trinh, dung_tep_hoan_t
 from ..permissions import XEM_NHAT_KY, co_quyen
 from ..storage import StorageError, get_storage, xoa_tep_sau_commit
 from .audit import ghi_nhat_ky
-from .bang_chung import bang_chung_cua, noi_dung_bang_chung
+from .bang_chung import bang_chung_cua, bo_ghi_chu_ky, noi_dung_bang_chung
 from .trinh_ky import luot_hien_hanh
 
 logger = logging.getLogger(__name__)
@@ -109,6 +109,27 @@ def tao_tep_hoan_tat(luot_id, nguoi_id):
         logger.exception("Lỗi không xác định khi tạo tệp hoàn tất lượt %s", luot_id)
         return _ket_thuc(luot_id, nguoi_id, loi="loi_khong_xac_dinh")
     return _ket_thuc(luot_id, nguoi_id, vi_tri=meta.vi_tri_luu_tep, ma_bam=crypto.sha256_hex(du_lieu))
+
+
+def _co_ghi_chu_ky(noi_dung):
+    return any((n.get("chu_ky") or {}).get("ghi_chu_ky") for c in noi_dung["cap_ky"] for n in c["nguoi_ky"])
+
+
+def tep_khong_ghi_chu(luot):
+    """(bytes, đã dựng lại) của tệp hoàn tất dành cho người chỉ được xem nội dung văn bản: trang phê duyệt và tệp bằng
+    chứng đính kèm không mang ghi chú khi ký. Không có ghi chú thì là chính tệp hoàn tất. Gọi sau `doc_tep_hoan_tat`."""
+    du_lieu = doc_tep_hoan_tat(luot)
+    manifest = bang_chung_cua(luot)
+    if manifest is None or not _co_ghi_chu_ky(manifest.noi_dung_chuan_hoa):
+        return du_lieu, False
+    storage = get_storage()
+    try:
+        goc = storage.read_bytes(luot.vi_tri_luu_tep)
+    except StorageError as exc:
+        raise ConflictError(code="tep_hoan_tat_chua_san_sang", detail="Không đọc được tệp gốc của hồ sơ.") from exc
+    noi_dung = manifest.noi_dung_chuan_hoa
+    return dung_tep_hoan_tat(goc, bo_ghi_chu_ky(noi_dung), manifest.ma_bam_bang_chung,
+                             _anh_chu_ky_theo_bang_chung(noi_dung, storage)), True
 
 
 def bat_dau_sau_commit(luot, nguoi):

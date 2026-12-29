@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button, Card } from '@components/common';
 import { signingApi } from '@lib/signing/api';
 import { dinhDangNgay, GIOI_HAN, LOP_O_NHAP } from '@lib/signing/dinhDang';
-import { useTai, useToi } from '@lib/signing/hooks';
+import { coQuyen, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSo, HoSoChiTiet } from '@lib/signing/types';
 import { HopThoai, LoiTai, ThongBao, TrangThaiBadge, TruongNhap } from './ChungUI';
@@ -81,7 +81,8 @@ function HopTiepNhan({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }
   const [thongBao, setThongBao] = useState('');
   // Cùng điều kiện với bước tạo hồ sơ; máy chủ kiểm lại
   const dungDuoc = (quyTrinh.duLieu ?? []).filter(
-    (p) => p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id));
+    (p) => !p.het_han
+      && (p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id)));
   const gui = async () => {
     setDangLam(true);
     setThongBao('');
@@ -113,6 +114,11 @@ function HopTiepNhan({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }
         </TruongNhap>
       )}
       {quyTrinh.duLieu && dungDuoc.length === 0 && <ThongBao loai="canh_bao">{t('tao.khongCoQuyTrinh')}</ThongBao>}
+      {coQuyen(toi, 'manage_signing_process') && (
+        <Link to={`/approvals/quy-trinh?ho_so=${hoSo.id}`} className="inline-block text-sm font-medium text-primary underline underline-offset-2">
+          {t('taoTu.taoQuyTrinh')}
+        </Link>
+      )}
       {thongBao && <ThongBao>{thongBao}</ThongBao>}
     </HopThoai>
   );
@@ -160,8 +166,8 @@ export default function ChuyenDonViPanel({ hoSo, onXong }: { hoSo: HoSoChiTiet; 
             <li key={h.id} className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-bold text-primary">{t('chuyenDonVi.phienBan', { so: h.so_ban_chuyen })}</span>
               {h.id === hoSo.id
-                ? <span className="font-semibold text-main">{h.ten_don_vi || `#${h.id}`} · {t('chuyenDonVi.dangXem')}</span>
-                : <Link className="font-medium text-primary hover:underline" to={`/approvals/${h.id}`}>{h.ten_don_vi || t('danhSach.maHoSo')} · #{h.id}</Link>}
+                ? <span className="font-semibold text-main">{h.ten_don_vi || `#${h.so_ho_so ?? h.id}`} · {t('chuyenDonVi.dangXem')}</span>
+                : <Link className="font-medium text-primary hover:underline" to={`/approvals/${h.id}`}>{h.ten_don_vi || t('danhSach.maHoSo')} · #{h.so_ho_so ?? h.id}</Link>}
               <TrangThaiBadge trangThai={h.trang_thai} />
             </li>
           ))}

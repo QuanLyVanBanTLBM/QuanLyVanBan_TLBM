@@ -322,6 +322,12 @@ def _lop_phu(rong, cao, dong_chan, khoi_ky, phong, phong_dam):
     return buf.getvalue()
 
 
+def _nhan_so(ho_so):
+    """Số hồ sơ in trên tệp: `#59`, hoặc `#59 v2` cho phiên bản chuyển đơn vị."""
+    so = f"#{ho_so.get('so_ho_so', ho_so['id'])}"
+    return f"{so} v{ho_so['so_ban_chuyen']}" if ho_so.get("so_ban_chuyen", 1) > 1 else so
+
+
 def _trang_phe_duyet(noi_dung, ma_bam_bang_chung, phong, phong_dam):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
@@ -345,7 +351,7 @@ def _trang_phe_duyet(noi_dung, ma_bam_bang_chung, phong, phong_dam):
     mo_ta_vb = " — ".join(x for x in (van_ban.get("so_hieu"), van_ban.get("trich_yeu")) if x)
     quy_trinh = ho_so["quy_trinh"]
     thong_tin = [
-        ("Hồ sơ trình ký", f"#{ho_so['id']} — lượt {luot['so_luot']}"),
+        ("Hồ sơ trình ký", f"{_nhan_so(ho_so)} — lượt {luot['so_luot']}"),
         ("Văn bản trình ký", mo_ta_vb or (f"Văn bản #{ho_so['van_ban_id']}" if ho_so.get("van_ban_id") else "—")),
         ("Quy trình", f"{quy_trinh['ma']} — {quy_trinh['ten']} (phiên bản {quy_trinh['phien_ban']})"),
         ("Người trình", ho_so["nguoi_tao"]["ten"]),
@@ -374,7 +380,7 @@ def _trang_phe_duyet(noi_dung, ma_bam_bang_chung, phong, phong_dam):
 
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=18 * mm,
-                            bottomMargin=18 * mm, title=f"Trang phê duyệt nội bộ — hồ sơ #{ho_so['id']}")
+                            bottomMargin=18 * mm, title=f"Trang phê duyệt nội bộ — hồ sơ {_nhan_so(ho_so)}")
     doc.build([
         p("TRANG PHÊ DUYỆT NỘI BỘ", tieu_de), Spacer(1, 3 * mm),
         p(noi_dung["nhan_dien"], nhan),
@@ -405,7 +411,7 @@ def dung_tep_hoan_tat(tep_goc: bytes, noi_dung: dict, ma_bam_bang_chung: str, an
         raise LoiTaoTep("tep_goc_khong_doc_duoc", str(exc)) from exc
 
     ho_so, luot = noi_dung["ho_so"], noi_dung["luot_trinh"]
-    dong_chan = (f"{noi_dung['nhan_dien']} · Hồ sơ trình ký #{ho_so['id']}, lượt {luot['so_luot']} · "
+    dong_chan = (f"{noi_dung['nhan_dien']} · Hồ sơ trình ký {_nhan_so(ho_so)}, lượt {luot['so_luot']} · "
                  f"Mã bằng chứng {ma_bam_bang_chung[:16]}")
     khoi_theo_trang = {}
     vung_theo_trang = {}
@@ -441,7 +447,7 @@ def dung_tep_hoan_tat(tep_goc: bytes, noi_dung: dict, ma_bam_bang_chung: str, an
     for trang in PdfReader(io.BytesIO(_trang_phe_duyet(noi_dung, ma_bam_bang_chung, phong, phong_dam))).pages:
         writer.add_page(trang)
     writer.add_attachment(f"bang-chung-{luot['id']}.json", ma_hoa_chuan(noi_dung))
-    writer.add_metadata({"/Title": f"Bản duyệt nội bộ — hồ sơ trình ký #{ho_so['id']}",
+    writer.add_metadata({"/Title": f"Bản duyệt nội bộ — hồ sơ trình ký {_nhan_so(ho_so)}",
                          "/Subject": noi_dung["nhan_dien"], "/Producer": "QLVB TLBM — Trình ký"})
     buf = io.BytesIO()
     writer.write(buf)
@@ -468,7 +474,7 @@ def dung_tep_da_ky_tien_trinh(tep_goc: bytes, noi_dung: dict, anh_chu_ky=None) -
         raise LoiTaoTep("tep_goc_khong_doc_duoc", str(exc)) from exc
 
     ho_so, luot = noi_dung["ho_so"], noi_dung["luot_trinh"]
-    dong_chan = f"{noi_dung['nhan_dien']} · Hồ sơ trình ký #{ho_so['id']}, lượt {luot['so_luot']}"
+    dong_chan = f"{noi_dung['nhan_dien']} · Hồ sơ trình ký {_nhan_so(ho_so)}, lượt {luot['so_luot']}"
     khoi_theo_trang = {}
     vung_theo_trang = {}
     tong_so_trang = len(trang_goc)
@@ -500,7 +506,7 @@ def dung_tep_da_ky_tien_trinh(tep_goc: bytes, noi_dung: dict, anh_chu_ky=None) -
         lop = _lop_phu(float(hop.width), float(hop.height), dong_chan, khoi_theo_trang.get(so, []), phong, phong_dam)
         trang.merge_transformed_page(PdfReader(io.BytesIO(lop)).pages[0],
                                      Transformation().translate(float(hop.left), float(hop.bottom)))
-    writer.add_metadata({"/Title": f"Bản ký tiến trình — hồ sơ trình ký #{ho_so['id']}",
+    writer.add_metadata({"/Title": f"Bản ký tiến trình — hồ sơ trình ký {_nhan_so(ho_so)}",
                          "/Subject": noi_dung["nhan_dien"], "/Producer": "QLVB TLBM — Trình ký"})
     buf = io.BytesIO()
     writer.write(buf)

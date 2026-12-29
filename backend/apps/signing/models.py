@@ -35,6 +35,8 @@ class SigningProcess(models.Model):
         "organizations.DonVi", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     so_ngay_xu_ly = models.PositiveIntegerField(null=True, blank=True)
+    # Ngày cuối còn hiệu lực (tính cả ngày đó); trống là không thời hạn.
+    hieu_luc_den = models.DateField(null=True, blank=True)
     cau_hinh_nhac_han = models.JSONField(null=True, blank=True)
     create_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+", db_column="nguoi_tao_id")
     created_at = models.DateTimeField(auto_now_add=True, db_default=DB_NOW)
@@ -53,6 +55,17 @@ class SigningProcess(models.Model):
                 name="chk_signing_process_don_vi_ap_dung",
             ),
         ]
+
+    @property
+    def so_ngay_hieu_luc(self):
+        """Số ngày hiệu lực kể từ ngày tạo, như người dùng đã nhập; None là không thời hạn."""
+        if self.hieu_luc_den is None:
+            return None
+        return (self.hieu_luc_den - timezone.localdate(self.created_at)).days
+
+    @property
+    def het_han(self):
+        return self.hieu_luc_den is not None and self.hieu_luc_den < timezone.localdate()
 
     def __str__(self):
         return f"{self.ma_quy_trinh} v{self.phien_ban}"
@@ -153,6 +166,8 @@ class SigningRequest(models.Model):
     )
     # Trình lại sau từ chối tạo yêu cầu mới trỏ về yêu cầu bị từ chối (#80 Phase 7)
     ho_so_goc = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="trinh_lai_set")
+    # Hồ sơ cũ được dùng làm nguồn khi "tạo hồ sơ mới dựa trên hồ sơ này"; không cấp quyền xem hồ sơ cũ
+    tao_tu = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     trang_thai = models.CharField(
         max_length=20, choices=enums.TrangThaiYeuCau.choices, db_default="NHAP", default=enums.TrangThaiYeuCau.NHAP
     )
@@ -170,6 +185,21 @@ class SigningRequest(models.Model):
         User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", db_column="nguoi_cap_nhat_id"
     )
     update_at = models.DateTimeField(auto_now=True, db_column="updated_at", db_default=DB_NOW)
+
+    @property
+    def so_ho_so(self):
+        """Số hồ sơ hiển thị: mọi phiên bản chuyển đơn vị dùng số của hồ sơ gốc; `pk` vẫn là khóa riêng."""
+        return self.chuoi_goc_id or self.pk
+
+    @property
+    def nhan_so_ho_so(self):
+        """`#59`, hoặc `#59 v2` cho phiên bản của đơn vị nhận."""
+        return f"#{self.so_ho_so}" + (f" v{self.so_ban_chuyen}" if self.so_ban_chuyen > 1 else "")
+
+    @property
+    def ma_tep(self):
+        """Phần số hồ sơ trong tên tệp tải về: `59` hoặc `59-v2`."""
+        return f"{self.so_ho_so}" + (f"-v{self.so_ban_chuyen}" if self.so_ban_chuyen > 1 else "")
 
     class Meta:
         db_table = "signing_request"

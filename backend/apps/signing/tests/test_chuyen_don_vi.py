@@ -1,9 +1,11 @@
 """Đơn vị phòng ban phối hợp và chuyển hồ sơ giữa các đơn vị phòng ban (#901)."""
 
+import io
 import tempfile
 
 from django.contrib.auth import get_user_model
 from django.test import override_settings
+from pypdf import PdfReader
 
 from signing.models import (
     SigningAttempt, SigningAuditLog, SigningChangeThread, SigningComment, SigningCommentFile, SigningNotification, SigningReferenceFile, SigningRequest, SigningTransfer,
@@ -52,12 +54,12 @@ class DonViBase(KyBase):
     def tiep_nhan(self, user, pk):
         return self.goi(user, pk, "tiep-nhan", quy_trinh=self.process.pk)
 
-    def ky_xong(self, pk=None):
+    def ky_xong(self, pk=None, **ky_them):
         """Ba người ký hết hồ sơ `pk`; chạy cả bước sinh tệp hoàn tất sau commit."""
         self.pk = pk or self.pk
         ma_bam = luot_hien_hanh(SigningRequest.objects.get(pk=self.pk)).ma_bam_tai_lieu
         for nguoi in (self.ky1, self.ky2, self.ky3):
-            r = self.ky(nguoi, f"ky-{self.pk}-{nguoi.pk}", hash_tai_lieu=ma_bam)
+            r = self.ky(nguoi, f"ky-{self.pk}-{nguoi.pk}", hash_tai_lieu=ma_bam, **ky_them)
             self.assertEqual(r.status_code, 200, r.data)
         return self.pk
 
@@ -212,8 +214,6 @@ class ChuyenDonViTests(DonViBase):
         self.assertEqual(self.chuyen(self.nguoi_a, self.v1, self.ban_b).status_code, 403)
         self.assertEqual(self.chuyen(self.nguoi_c, self.v1, self.ban_b).status_code, 404)
         self.assertEqual(self.chuyen(self.tao, self.v1, self.ban_a).status_code, 400)
-        dang_ky = self.ho_so_da_gui()["id"]
-        self.assertEqual(self.chuyen(self.tao, dang_ky, self.ban_b).status_code, 409)
         self.assertEqual(self.chuyen(self.tao, self.v1, self.ban_b).status_code, 201)
         self.assertEqual(self.chuyen(self.tao, self.v1, self.ban_c).status_code, 409)
 
@@ -238,6 +238,33 @@ class ChuyenDonViTests(DonViBase):
         self.assertEqual(thu_hoi(self.tao).status_code, 409)
         hanh_dong = set(SigningAuditLog.objects.filter(trinh_ky_id=self.v1).values_list("hanh_dong", flat=True))
         self.assertLessEqual({"CHUYEN_DON_VI", "THU_HOI_CHUYEN_DON_VI", "TIEP_NHAN_CHUYEN_DON_VI"}, hanh_dong)
+
+    def test_versions_show_root_number(self):
+        goc = SigningRequest.objects.get(pk=self.v1)
+        d = self.chuyen_va_nhan(self.tao, self.v1, self.ban_b, self.nguoi_b)
+        v2 = SigningRequest.objects.get(pk=d["id"])
+        self.assertNotEqual(v2.pk, goc.pk)
+        self.assertEqual((d["so_ho_so"], d["so_ban_chuyen"], v2.nhan_so_ho_so), (self.v1, 2, f"#{self.v1} v2"))
+        self.assertEqual([x["so_ho_so"] for x in d["chuoi_phien_ban"]], [self.v1, self.v1])
+        self.assertTrue(v2.so_hieu_van_ban.endswith(f"-{self.v1:06d}"), v2.so_hieu_van_ban)
+
+        def tim(user, q):
+            r = self.client_cua(user).get(f"{BASE}/", {"hop": "tat_ca", "q": q})
+            return {x["id"] for x in r.data["results"]}
+
+        # Tìm theo số hiển thị; số khóa riêng của v2 không còn là số hồ sơ, quyền xem giữ nguyên
+        for q in (f"#{self.v1}", v2.so_hieu_van_ban):
+            self.assertIn(v2.pk, tim(self.nguoi_b, q))
+            self.assertNotIn(v2.pk, tim(self.nguoi_a, q))
+        self.assertNotIn(v2.pk, tim(self.nguoi_b, f"#{v2.pk}"))
+
+        self.gui_ho_so(self.nguoi_b, v2.pk)
+        self.pk = v2.pk
+        self.assertEqual(self.hanh_dong(self.ky1, "tu-choi", ly_do_tu_choi="Cần chỉnh lại số liệu").status_code, 200)
+        r = self.client_cua(self.nguoi_b).post(f"{BASE}/{v2.pk}/trinh-lai/", {}, format="json",
+                                               HTTP_IDEMPOTENCY_KEY="lai-so")
+        moi = SigningRequest.objects.get(pk=r.data["id"])
+        self.assertEqual((moi.nhan_so_ho_so, moi.so_hieu_van_ban), (f"#{self.v1} v2", v2.so_hieu_van_ban))
 
     def test_cancelled_v2_can_be_received_again(self):
         v2 = self.chuyen_va_nhan(self.tao, self.v1, self.ban_b, self.nguoi_b)["id"]
@@ -315,6 +342,26 @@ class ChuyenDonViTests(DonViBase):
         self.assertIn("ghi_chu_ky", str(c.get(f"{goc}bang-chung/").data["noi_dung_chuan_hoa"]))
         self.assertTrue(thong_bao.cua_toi(self.nguoi_a, loai=("BINH_LUAN",)).exists())
 
+    def test_receiving_unit_gets_signed_file_without_sender_sign_notes(self):
+        bi_mat = "Ghi chu noi bo cua phong A"
+        v1 = self.ho_so_da_gui()["id"]
+        SigningRequest.objects.filter(pk=v1).update(don_vi=self.ban_a)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.ky_xong(v1, ghi_chu_ky=bi_mat)
+        v2 = self.chuyen_va_nhan(self.tao, v1, self.ban_b, self.nguoi_b)["id"]
+
+        def noi_dung_tep(user, duong_dan):
+            r = self.client_cua(user).get(f"{BASE}/{duong_dan}")
+            self.assertEqual(r.status_code, 200, duong_dan)
+            pdf = PdfReader(io.BytesIO(r.content))
+            chu = " ".join(p.extract_text() for p in pdf.pages)
+            return chu + "".join(d.decode() for ds in pdf.attachments.values() for d in ds)
+
+        for duong_dan in ("tep/", "tep/?da_ky=1", "tep-da-ky/", "tep-hoan-tat/"):
+            self.assertNotIn(bi_mat, noi_dung_tep(self.nguoi_b, f"{v1}/{duong_dan}"), duong_dan)
+            self.assertIn(bi_mat, noi_dung_tep(self.tao, f"{v1}/{duong_dan}"), duong_dan)
+        self.assertNotIn(bi_mat, noi_dung_tep(self.nguoi_b, f"{v2}/tep/"))
+
     def test_sender_registry_clerk_does_not_see_completed_next_version(self):
         van_thu = {ban: self.nguoi_dung(f"van_thu_{i}", ban, "view_all_trinhky")
                    for i, ban in enumerate((self.ban_a, self.ban_b, self.ban_c))}
@@ -326,3 +373,91 @@ class ChuyenDonViTests(DonViBase):
         self.assertEqual(self.chi_tiet(van_thu[self.ban_a], v2).status_code, 404)
         self.assertEqual({b: self.ids(u) & chuoi for b, u in van_thu.items()},
                          {self.ban_a: {self.v1}, self.ban_b: chuoi, self.ban_c: chuoi})
+
+    # ── Chuyển khi chưa ký xong ─────────────────────────────────────────────
+
+    def ho_so_nhap(self, trich_yeu="Hồ sơ chưa ký"):
+        r = self.c.post(f"{BASE}/", {"trich_yeu_van_ban": trich_yeu, "quy_trinh": self.process.pk, "tep": tep_pdf(),
+                                     "don_vi": self.ban_a.pk}, format="multipart")
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data["id"]
+
+    def test_unsigned_draft_can_be_transferred_and_received(self):
+        nhap = self.ho_so_nhap()
+        self.assertTrue(self.chi_tiet(self.tao, nhap).data["thao_tac"]["chuyen_don_vi"])
+        self.assertEqual(self.chi_tiet(self.nguoi_b, nhap).status_code, 404)
+        self.assertEqual(self.chuyen(self.tao, nhap, self.ban_b).status_code, 201)
+        self.assertEqual(self.chi_tiet(self.nguoi_b, nhap).status_code, 200)
+        self.assertIn(nhap, self.ids(self.nguoi_b))
+        self.assertEqual(self.chi_tiet(self.nguoi_c, nhap).status_code, 404)
+        r = self.tiep_nhan(self.nguoi_b, nhap)
+        self.assertEqual(r.status_code, 201, r.data)
+        goc, v2 = SigningRequest.objects.get(pk=nhap), SigningRequest.objects.get(pk=r.data["id"])
+        self.assertEqual((v2.vi_tri_luu_tep, v2.ma_bam_tai_lieu, v2.so_ban_chuyen), (goc.vi_tri_luu_tep, goc.ma_bam_tai_lieu, 2))
+        self.assertEqual(r.data["ho_so_cu"]["id"], nhap)
+        self.assertEqual(self.chi_tiet(self.tao, v2.pk).status_code, 404)
+
+    def test_recalled_draft_is_hidden_again(self):
+        nhap = self.ho_so_nhap()
+        self.chuyen(self.tao, nhap, self.ban_b)
+        self.client_cua(self.tao).delete(f"{BASE}/{nhap}/chuyen-don-vi/")
+        self.assertEqual(self.chi_tiet(self.nguoi_b, nhap).status_code, 404)
+        self.assertNotIn(nhap, self.ids(self.nguoi_b))
+
+    def test_pending_request_can_be_transferred_and_keeps_signing(self):
+        dang_ky = self.ho_so_da_gui()["id"]
+        self.assertEqual(self.chuyen(self.tao, dang_ky, self.ban_b).status_code, 201)
+        self.assertEqual(SigningRequest.objects.get(pk=dang_ky).trang_thai, "CHO_KY")
+        r = self.tiep_nhan(self.nguoi_b, dang_ky)
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(SigningRequest.objects.get(pk=r.data["id"]).vi_tri_luu_tep,
+                         SigningRequest.objects.get(pk=dang_ky).vi_tri_luu_tep)
+
+    def test_cancelled_request_cannot_be_transferred_or_received(self):
+        nhap = self.ho_so_nhap()
+        self.chuyen(self.tao, nhap, self.ban_b)
+        SigningRequest.objects.filter(pk=nhap).update(trang_thai="HUY")
+        self.assertFalse(self.chi_tiet(self.nguoi_b, nhap).data["thao_tac"]["tiep_nhan"])
+        self.assertEqual(self.tiep_nhan(self.nguoi_b, nhap).status_code, 409)
+        for trang_thai in ("HUY", "TU_CHOI"):
+            pk = self.ho_so_nhap(trang_thai)
+            SigningRequest.objects.filter(pk=pk).update(trang_thai=trang_thai)
+            self.assertEqual(self.chuyen(self.tao, pk, self.ban_b).status_code, 409)
+
+    # ── Tạo hồ sơ mới dựa trên hồ sơ cũ ─────────────────────────────────────
+
+    def tao_tu(self, user, cu, don_vi, **kw):
+        return self.client_cua(user).post(f"{BASE}/", {
+            "trich_yeu_van_ban": "Hồ sơ kế thừa", "quy_trinh": self.process.pk, "don_vi": don_vi.pk, "tao_tu": cu,
+            **kw}, format="multipart")
+
+    def test_create_from_signed_request_copies_documents_and_links_back(self):
+        SigningReferenceFile.objects.create(trinh_ky_id=self.v1, ten_tep="kem.pdf", vi_tri_luu_tep="x/kem.pdf",
+                                            loai_noi_dung="application/pdf", kich_thuoc=1, ma_bam="0" * 64,
+                                            nguoi_tai_len=self.tao)
+        r = self.tao_tu(self.tao, self.v1, self.ban_a)
+        self.assertEqual(r.status_code, 201, r.data)
+        moi = SigningRequest.objects.get(pk=r.data["id"])
+        luot = luot_hien_hanh(SigningRequest.objects.get(pk=self.v1))
+        self.assertEqual((moi.tao_tu_id, moi.chuyen_tu_id, moi.so_ban_chuyen, moi.trang_thai), (self.v1, None, 1, "NHAP"))
+        self.assertEqual((moi.vi_tri_luu_tep, moi.ma_bam_tai_lieu), (luot.vi_tri_tep_hoan_tat, luot.ma_bam_tep_hoan_tat))
+        self.assertEqual([t["ten_tep"] for t in r.data["tai_lieu_tham_khao"]], ["kem.pdf"])
+        self.assertEqual(r.data["ho_so_cu"], {"id": self.v1, "so_ho_so": self.v1, "so_ban_chuyen": 1})
+
+    def test_create_from_request_requires_view_access(self):
+        r = self.tao_tu(self.nguoi_b, self.v1, self.ban_b)
+        self.assertEqual(r.status_code, 404, r.data)
+        self.chuyen(self.tao, self.v1, self.ban_b)
+        r = self.tao_tu(self.nguoi_b, self.v1, self.ban_b)
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["ho_so_cu"]["id"], self.v1)
+        # Liên kết không mở quyền xem hồ sơ cũ: thu hồi lượt chuyển khác phiên bản thì ẩn liên kết
+        moi = r.data["id"]
+        self.client_cua(self.tao).delete(f"{BASE}/{self.v1}/chuyen-don-vi/")
+        self.assertIsNone(self.chi_tiet(self.nguoi_b, moi).data["ho_so_cu"])
+
+    def test_create_from_request_accepts_replacement_file(self):
+        r = self.tao_tu(self.tao, self.v1, self.ban_a, tep=tep_pdf())
+        self.assertEqual(r.status_code, 201, r.data)
+        moi = SigningRequest.objects.get(pk=r.data["id"])
+        self.assertNotEqual(moi.vi_tri_luu_tep, luot_hien_hanh(SigningRequest.objects.get(pk=self.v1)).vi_tri_tep_hoan_tat)

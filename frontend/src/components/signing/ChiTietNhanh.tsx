@@ -10,8 +10,8 @@ import { DangTai, HopThoai, LoiTai, TrangThaiHoSo } from '@components/signing/Ch
 import TaiLieuPanel from '@components/signing/TaiLieuPanel';
 import TienTrinh from '@components/signing/TienTrinh';
 import { signingApi } from '@lib/signing/api';
-import { chiTietNhatKy, dinhDangNgay, moTaVanBan } from '@lib/signing/dinhDang';
-import { coTheChuyenVanBanDi, useTai, useToi } from '@lib/signing/hooks';
+import { chiTietNhatKy, dinhDangNgay, moTaVanBan, soHoSo } from '@lib/signing/dinhDang';
+import { coQuyen, coTheChuyenVanBanDi, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSo, NhatKy } from '@lib/signing/types';
 
@@ -67,13 +67,17 @@ export default function ChiTietNhanh({
         </Button>
       </>}>
       {/* Đặt ở đầu hộp: hàng nút cuối nằm sau phần cuộn nên dễ bị khuất */}
-      {coTheChuyenVanBanDi(chiTiet.duLieu ?? hoSo, toi) && (
-        <div>
+      <div className="flex flex-wrap gap-2 empty:hidden">
+        {coTheChuyenVanBanDi(chiTiet.duLieu ?? hoSo, toi) && (
           <Button size="sm" icon="fa-file-export" onClick={chuyenVanBanDi}>{t('chuyenDuThao.nut')}</Button>
-        </div>
-      )}
+        )}
+        {coQuyen(toi, 'add_trinhky') && (
+          <Button size="sm" variant="secondary" icon="fa-file-circle-plus"
+            onClick={() => navigate(`/approvals/tao-moi?tu_ho_so=${hoSo.id}`)}>{t('taoTu.nut')}</Button>
+        )}
+      </div>
       <div className="space-y-0.5">
-        <Dong nhan={t('danhSach.maHoSo')}>#{hoSo.id}</Dong>
+        <Dong nhan={t('danhSach.maHoSo')}>{soHoSo(hoSo)}</Dong>
         <Dong nhan={hoSo.van_ban_id == null ? t('chiTiet.taiLieu') : t('danhSach.vanBan')}>{moTaVanBan(hoSo.van_ban, t)}</Dong>
         <Dong nhan={t('danhSach.trangThai')}><TrangThaiHoSo hoSo={hoSo} /></Dong>
         <Dong nhan={t('danhSach.quyTrinh')}>{hoSo.ten_quy_trinh}</Dong>

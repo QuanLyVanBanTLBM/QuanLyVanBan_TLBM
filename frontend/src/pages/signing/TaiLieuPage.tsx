@@ -13,7 +13,7 @@ import LocKhoangNgay from '@components/signing/LocKhoangNgay';
 import { PhanTrang } from '@components/signing/PhanTrang';
 import XemPdf from '@components/signing/XemPdf';
 import { docLoi, SO_HO_SO_MOI_TRANG, signingApi } from '@lib/signing/api';
-import { dinhDangNgay, inPdf, LOP_O_NHAP, moTaVanBan, taiXuong, tenTepTaiVe } from '@lib/signing/dinhDang';
+import { dinhDangNgay, inPdf, LOP_O_NHAP, moTaVanBan, taiXuong, tenTepTaiVe, soHoSo, maTepHoSo } from '@lib/signing/dinhDang';
 import { useTai } from '@lib/signing/hooks';
 import { useSigningT, type HamDich } from '@lib/signing/i18n';
 import type { BoLocTaiLieu, LoaiTepTaiLieu, TepTaiLieu } from '@lib/signing/types';
@@ -101,7 +101,7 @@ export default function TaiLieuPage() {
     if (!tepXem || taiVe.dang) return;
     setTaiVe({ dang: true, loi: null });
     try {
-      taiXuong(await layTep(tepXem), tenTepTaiVe(tepXem.trinh_ky, tepXem.loai, tepXem.so_luot));
+      taiXuong(await layTep(tepXem), tenTepTaiVe(maTepHoSo({ ...tepXem, id: tepXem.trinh_ky }), tepXem.loai, tepXem.so_luot));
       setTaiVe({ dang: false, loi: null });
     } catch (err) {
       setTaiVe({ dang: false, loi: err });
@@ -165,7 +165,7 @@ export default function TaiLieuPage() {
                 <button type="button" onClick={() => xemChiTiet(tep)} title={t('chiTiet.xemChiTiet')}
                   className="block break-all text-left text-xs text-secondary hover:text-primary hover:underline">{nhanTep(tep, t)}</button>
                 <div className="flex flex-wrap gap-x-2 text-xs text-muted">
-                  <Link to={`/approvals/${tep.trinh_ky}`} className="font-medium text-secondary hover:text-primary hover:underline">{t('danhSach.maHoSo')} #{tep.trinh_ky}</Link>
+                  <Link to={`/approvals/${tep.trinh_ky}`} className="font-medium text-secondary hover:text-primary hover:underline">{t('danhSach.maHoSo')} {soHoSo({ ...tep, id: tep.trinh_ky })}</Link>
                   <span>{tep.ten_quy_trinh}</span>
                   <span>{dinhDangNgay(tep.thoi_diem, lang)}</span>
                 </div>
@@ -220,7 +220,7 @@ export default function TaiLieuPage() {
                     </td>
                     <td className="px-2.5 py-3 text-center whitespace-nowrap"><Badge variant={MAU_LOAI_TEP[tep.loai]} size="sm">{t(`taiLieu.loai.${tep.loai}`)}</Badge></td>
                     <td className="px-3 py-3 text-center whitespace-nowrap font-medium text-secondary">
-                      <Link to={`/approvals/${tep.trinh_ky}`} className="hover:text-primary hover:underline">{t('danhSach.maHoSo')} #{tep.trinh_ky}</Link>
+                      <Link to={`/approvals/${tep.trinh_ky}`} className="hover:text-primary hover:underline">{t('danhSach.maHoSo')} {soHoSo({ ...tep, id: tep.trinh_ky })}</Link>
                     </td>
                     <td className="px-3 py-3 text-center text-secondary" title={tep.ten_quy_trinh}>
                       <div className="line-clamp-2 break-words">{tep.ten_quy_trinh}</div>
@@ -251,7 +251,7 @@ export default function TaiLieuPage() {
                 </div>
                 <div className="text-xs text-secondary truncate mt-0.5">
                   <Link to={`/approvals/${tepXem.trinh_ky}`} className="font-bold text-primary hover:underline mr-2">
-                    {t('danhSach.maHoSo')} #{tepXem.trinh_ky}
+                    {t('danhSach.maHoSo')} {soHoSo({ ...tepXem, id: tepXem.trinh_ky })}
                   </Link>
                   {[tepXem.van_ban.so_hieu, tepXem.van_ban.trich_yeu].filter(Boolean).join(' — ') || tepXem.ten_quy_trinh}
                 </div>

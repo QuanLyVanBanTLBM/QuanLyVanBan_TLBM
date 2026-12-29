@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ThayNguoiKyDialog from '@components/signing/ThayNguoiKyDialog';
 import { signingApi } from '@lib/signing/api';
 import { SigningContext } from '@lib/signing/hooks';
+import { chonMuc } from '../../test/chonMuc';
 import type { HoSoChiTiet, NguoiDungHienTai, NguoiKyLuot } from '@lib/signing/types';
 import ChiTietPage from './ChiTietPage';
 
@@ -62,7 +63,7 @@ describe('ThayNguoiKyDialog', () => {
     const nutXacNhan = screen.getByRole('button', { name: 'Thay người ký' });
     expect(nutXacNhan).toBeDisabled();
     await waitFor(() => expect(api.ungVienThayNguoiKy).toHaveBeenCalledWith(12, 21, ''));
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Chọn người ký mới' }), { target: { value: '31' } });
+    await chonMuc(screen.getByRole('combobox', { name: 'Chọn người ký mới' }), '31');
     expect(nutXacNhan).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/Lý do thay người ký/), { target: { value: '   ' } });
     expect(nutXacNhan).toBeDisabled();
@@ -78,9 +79,25 @@ describe('ThayNguoiKyDialog', () => {
   it('tìm ứng viên theo từ khóa và hiện thông báo khi không có ai phù hợp', async () => {
     api.ungVienThayNguoiKy.mockResolvedValue([]);
     mo();
-    fireEvent.change(screen.getByLabelText('Tìm theo tên, chức vụ, đơn vị'), { target: { value: 'xyz' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Chọn người ký mới' }), { target: { value: 'xyz' } });
     await waitFor(() => expect(api.ungVienThayNguoiKy).toHaveBeenCalledWith(12, 21, 'xyz'));
     expect(await screen.findByText(/Không có tài khoản phù hợp/)).toBeInTheDocument();
+  });
+
+  it('tra người ngay trong ô chọn theo kết quả máy chủ và giữ người đã chọn sau khi đóng danh sách', async () => {
+    api.ungVienThayNguoiKy.mockImplementation(async (_id, _nguoiKy, q) => (q
+      ? [{ id: 44, ten: 'Người ngoài 30 dòng đầu', chuc_vu: null, don_vi: null }]
+      : [{ id: 31, ten: 'Phó phòng B', chuc_vu: 'Phó phòng', don_vi: 'Phòng Kế toán' }]));
+    mo();
+    const o = screen.getByRole('combobox', { name: 'Chọn người ký mới' });
+    fireEvent.click(o);
+    await screen.findByRole('option', { name: /Phó phòng B/ });
+    // Từ khóa khớp tên đăng nhập ở máy chủ, không khớp nhãn: ô chọn không lọc lại
+    fireEvent.change(o, { target: { value: 'nguyenvana' } });
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('option', { name: 'Người ngoài 30 dòng đầu' }));
+    await waitFor(() => expect(api.ungVienThayNguoiKy).toHaveBeenLastCalledWith(12, 21, ''));
+    expect(o).toHaveValue('Người ngoài 30 dòng đầu');
   });
 
   it('hiện lỗi nghiệp vụ của máy chủ và không đóng hộp thoại', async () => {
@@ -88,7 +105,7 @@ describe('ThayNguoiKyDialog', () => {
       status: 409, data: { code: 'nguoi_ky_khong_the_thay' },
     }));
     const onXong = mo();
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Chọn người ký mới' }), { target: { value: '32' } });
+    await chonMuc(screen.getByRole('combobox', { name: 'Chọn người ký mới' }), '32');
     fireEvent.change(screen.getByLabelText(/Lý do thay người ký/), { target: { value: 'Lý do' } });
     fireEvent.click(screen.getByRole('button', { name: 'Thay người ký' }));
     await waitFor(() => expect(api.thayNguoiKy).toHaveBeenCalled());

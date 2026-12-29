@@ -313,6 +313,14 @@ def _doc_khoang_ngay(tham_so):
     return khoang
 
 
+def _doc_tep_hoan_tat_cho(request, ho_so, luot):
+    """Tệp hoàn tất theo người xem: người không được xem trao đổi nội bộ (đơn vị nhận chuyển đến) nhận bản không ghi chú
+    khi ký."""
+    if trinh_ky_service.trao_doi_xem_duoc(request.user).filter(pk=ho_so.pk).exists():
+        return tep_hoan_tat_service.doc_tep_hoan_tat(luot)
+    return tep_hoan_tat_service.tep_khong_ghi_chu(luot)[0]
+
+
 def _du_lieu_chi_tiet_trinh_ky(ho_so, request):
     return TrinhKyChiTietSerializer(ho_so, context={"request": request}).data
 
@@ -371,7 +379,8 @@ def _loc_ho_so(queryset, tham_so):
         ma_ho_so = tu_khoa.lstrip("#")
         if (ma_ho_so.isascii() and ma_ho_so.isdigit() and len(ma_ho_so) <= BIGINT_SO_CHU_SO
                 and int(ma_ho_so) <= BIGINT_TOI_DA):
-            dieu_kien |= Q(pk=int(ma_ho_so))
+            # Tìm theo số hiển thị: phiên bản chuyển đơn vị mang số của hồ sơ gốc
+            dieu_kien |= Q(chuoi_goc_id=int(ma_ho_so)) | Q(pk=int(ma_ho_so), chuoi_goc__isnull=True)
         queryset = tim_kiem.chu_thich(queryset, *cot).filter(dieu_kien)
     khoang = _doc_khoang_ngay(tham_so)
     if khoang.get("tu_ngay"):
@@ -654,7 +663,7 @@ class TrinhKyTepView(SigningAPIView):
         if luot_id:
             luot = get_object_or_404(ho_so.luot_trinh_set, pk=_doc_so_nguyen(luot_id, "luot"))
             vi_tri = luot.vi_tri_luu_tep
-            ten_tep = f"trinh-ky-{ho_so.pk}-luot-{luot.so_luot}.pdf"
+            ten_tep = f"trinh-ky-{ho_so.ma_tep}-luot-{luot.so_luot}.pdf"
         else:
             luot = trinh_ky_service.luot_hien_hanh(ho_so)
             if luot and ho_so.trang_thai == enums.TrangThaiYeuCau.HOAN_THANH:
@@ -666,15 +675,18 @@ class TrinhKyTepView(SigningAPIView):
                     luot.refresh_from_db()
                 if luot.trang_thai_tep_hoan_tat == enums.TrangThaiTepHoanTat.THANH_CONG and luot.vi_tri_tep_hoan_tat:
                     vi_tri = luot.vi_tri_tep_hoan_tat
-                    ten_tep = f"trinh-ky-{ho_so.pk}-da-ky.pdf"
+                    ten_tep = f"trinh-ky-{ho_so.ma_tep}-da-ky.pdf"
                 else:
                     vi_tri = luot.vi_tri_luu_tep
-                    ten_tep = f"trinh-ky-{ho_so.pk}.pdf"
+                    ten_tep = f"trinh-ky-{ho_so.ma_tep}.pdf"
             else:
                 vi_tri = luot.vi_tri_luu_tep if luot else ho_so.vi_tri_luu_tep
-                ten_tep = f"trinh-ky-{ho_so.pk}-luot-{luot.so_luot}.pdf" if luot else f"trinh-ky-{ho_so.pk}.pdf"
+                ten_tep = f"trinh-ky-{ho_so.ma_tep}-luot-{luot.so_luot}.pdf" if luot else f"trinh-ky-{ho_so.ma_tep}.pdf"
         try:
-            data = get_storage().read_bytes(vi_tri)
+            if luot and vi_tri == luot.vi_tri_tep_hoan_tat:
+                data = _doc_tep_hoan_tat_cho(request, ho_so, luot)
+            else:
+                data = get_storage().read_bytes(vi_tri)
         except StorageError:
             raise SigningError(code="khong_doc_duoc_tep", detail="Không đọc được tệp của hồ sơ.",
                                status_code=status.HTTP_404_NOT_FOUND)
@@ -824,9 +836,9 @@ class TepHoanTatView(SigningAPIView):
                     luot.save(update_fields=["trang_thai_tep_hoan_tat", "update_at"])
                 tep_hoan_tat_service.tao_tep_hoan_tat(luot.pk, request.user.pk)
                 luot.refresh_from_db()
-        data = tep_hoan_tat_service.doc_tep_hoan_tat(luot)
+        data = _doc_tep_hoan_tat_cho(request, ho_so, luot)
         response = HttpResponse(data, content_type="application/pdf")
-        response["Content-Disposition"] = f'attachment; filename="trinh-ky-{ho_so.pk}-ban-duyet-noi-bo.pdf"'
+        response["Content-Disposition"] = f'attachment; filename="trinh-ky-{ho_so.ma_tep}-ban-duyet-noi-bo.pdf"'
         response["Cache-Control"] = "no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response
@@ -850,11 +862,11 @@ class TrinhKyTepDaKyView(SigningAPIView):
                     luot.save(update_fields=["trang_thai_tep_hoan_tat", "update_at"])
                 tep_hoan_tat_service.tao_tep_hoan_tat(luot.pk, request.user.pk)
                 luot.refresh_from_db()
-            data = tep_hoan_tat_service.doc_tep_hoan_tat(luot)
-            ten_tep = f"trinh-ky-{ho_so.pk}-ban-duyet-noi-bo.pdf"
+            data = _doc_tep_hoan_tat_cho(request, ho_so, luot)
+            ten_tep = f"trinh-ky-{ho_so.ma_tep}-ban-duyet-noi-bo.pdf"
         elif luot and SigningSignature.objects.filter(luot_trinh=luot).exists():
             data = tep_hoan_tat_service.sinh_tep_da_ky_tien_trinh(luot)
-            ten_tep = f"trinh-ky-{ho_so.pk}-da-ky.pdf"
+            ten_tep = f"trinh-ky-{ho_so.ma_tep}-da-ky.pdf"
         else:
             vi_tri = luot.vi_tri_luu_tep if luot else ho_so.vi_tri_luu_tep
             try:
@@ -862,7 +874,7 @@ class TrinhKyTepDaKyView(SigningAPIView):
             except StorageError:
                 raise SigningError(code="khong_doc_duoc_tep", detail="Không đọc được tệp của hồ sơ.",
                                    status_code=status.HTTP_404_NOT_FOUND)
-            ten_tep = f"trinh-ky-{ho_so.pk}.pdf"
+            ten_tep = f"trinh-ky-{ho_so.ma_tep}.pdf"
         response = HttpResponse(data, content_type="application/pdf")
         response["Content-Disposition"] = f'attachment; filename="{ten_tep}"'
         response["Cache-Control"] = "no-store"
@@ -958,23 +970,23 @@ class TaiLieuView(SigningAPIView):
         mo_ta = mo_ta_nhieu_ho_so(ho_so)
         tep = []
         for h in ho_so:
-            chung = {"trinh_ky": h.pk, "trang_thai_ho_so": h.trang_thai, "ten_quy_trinh": h.quy_trinh.ten_quy_trinh,
+            chung = {"trinh_ky": h.pk, "so_ho_so": h.so_ho_so, "so_ban_chuyen": h.so_ban_chuyen, "trang_thai_ho_so": h.trang_thai, "ten_quy_trinh": h.quy_trinh.ten_quy_trinh,
                      "van_ban": mo_ta.get(h.pk, {})}
             cac_luot = sorted(h.luot_trinh_set.all(), key=lambda x: x.so_luot)
             if not cac_luot and h.vi_tri_luu_tep:
                 tep.append({**chung, "loai": "DU_THAO", "luot": None, "so_luot": None, "phien_ban": h.phien_ban_van_ban,
                             "ma_bam": h.ma_bam_tai_lieu, "thoi_diem": h.created_at,
-                            "ten_tep": f"trinh-ky-{h.pk}-du-thao.pdf"})
+                            "ten_tep": f"trinh-ky-{h.ma_tep}-du-thao.pdf"})
             for luot in cac_luot:
                 tep.append({**chung, "loai": "LUOT", "luot": luot.pk, "so_luot": luot.so_luot,
                             "phien_ban": luot.phien_ban_van_ban, "ma_bam": luot.ma_bam_tai_lieu,
                             "thoi_diem": luot.thoi_diem_gui or luot.created_at,
-                            "ten_tep": f"trinh-ky-{h.pk}-luot-{luot.so_luot}.pdf"})
+                            "ten_tep": f"trinh-ky-{h.ma_tep}-luot-{luot.so_luot}.pdf"})
                 if luot.trang_thai_tep_hoan_tat == enums.TrangThaiTepHoanTat.THANH_CONG and luot.vi_tri_tep_hoan_tat:
                     tep.append({**chung, "loai": "HOAN_TAT", "luot": luot.pk, "so_luot": luot.so_luot,
                                 "phien_ban": luot.phien_ban_van_ban, "ma_bam": luot.ma_bam_tep_hoan_tat,
                                 "thoi_diem": luot.thoi_diem_hoan_thanh or luot.created_at,
-                                "ten_tep": f"trinh-ky-{h.pk}-ban-duyet-noi-bo.pdf"})
+                                "ten_tep": f"trinh-ky-{h.ma_tep}-ban-duyet-noi-bo.pdf"})
         if loai:
             tep = [x for x in tep if x["loai"] == loai]
         if khoang.get("tu_ngay"):

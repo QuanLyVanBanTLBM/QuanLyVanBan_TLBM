@@ -658,6 +658,38 @@ describe('Mục 9, Mục 10, Mục 11, Mục 12', () => {
     expect(screen.getByRole('button', { name: 'Chuyển sang văn bản đi' })).toBeInTheDocument();
   });
 
+  it.each([
+    ['người có quyền thêm, hồ sơ ký xong chưa gắn văn bản', QUAN_TRI, {}, true],
+    ['người không có quyền thêm văn bản đi', { ...QUAN_TRI, la_quan_tri: false, quyen: {} }, {}, false],
+    ['hồ sơ đã gắn văn bản đi', QUAN_TRI, { van_ban_id: 88 }, false],
+    ['hồ sơ chưa ký xong', QUAN_TRI, { trang_thai: 'CHO_KY' }, false],
+  ])('nút thêm văn bản đi dẫn sang form thêm mới: %s', async (_ten, toi, doi, hien) => {
+    api.chiTiet.mockResolvedValue({ ...hoSoMau, ...doi } as HoSoChiTiet);
+    api.tepGoc.mockResolvedValue(new Blob([new Uint8Array(8)]));
+    api.anhChuKy.mockResolvedValue(new Blob(['img']));
+    api.binhLuan.mockResolvedValue([]);
+    api.timVanBanDi.mockResolvedValue([]);
+    const boTrang = createMemoryRouter([
+      { path: '/approvals/:id', element: <ChiTietPage /> },
+      { path: '/documents/outgoing', element: <div /> },
+    ], { initialEntries: ['/approvals/50'] });
+    render(
+      <SigningContext.Provider value={{ toi, taiLaiToi: () => undefined }}>
+        <RouterProvider router={boTrang} />
+      </SigningContext.Provider>,
+    );
+
+    await screen.findByRole('heading', { name: /#50/ });
+    const nut = screen.queryByRole('button', { name: 'Thêm văn bản đi' });
+    if (!hien) {
+      expect(nut).not.toBeInTheDocument();
+      return;
+    }
+    fireEvent.click(nut!);
+    await waitFor(() => expect(boTrang.state.location.pathname).toBe('/documents/outgoing'));
+    expect(boTrang.state.location.search).toBe('?action=create');
+  });
+
   it('Bug 6 (FE): mở sửa quy trình nháp theo chức vụ tự khôi phục chuc_vu_cap_id và lọc đúng cán bộ cùng chức vụ', async () => {
     const qtNhap: QuyTrinh = {
       id: 21,

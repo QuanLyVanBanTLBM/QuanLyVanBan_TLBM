@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Button, Card } from '@components/common';
 import { ThongBao } from '@components/signing/ChungUI';
 import { signingApi } from '@lib/signing/api';
-import { dinhDangDungLuong, dinhDangNgay, luuTep, tenBangChungTaiVe, tenTepTaiVe, TEP_TOI_DA_BYTE } from '@lib/signing/dinhDang';
+import { dinhDangDungLuong, dinhDangNgay, luuTep, tenBangChungTaiVe, tenTepTaiVe, TEP_TOI_DA_BYTE, maTepHoSo } from '@lib/signing/dinhDang';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSoChiTiet } from '@lib/signing/types';
 
@@ -33,7 +33,7 @@ export default function TaiLieuPanel({
   };
   const taiBangChung = () => tai(async () => new Blob(
     [JSON.stringify(await signingApi.bangChung(hoSo.id), null, 2)], { type: 'application/json' },
-  ), tenBangChungTaiVe(hoSo.id));
+  ), tenBangChungTaiVe(maTepHoSo(hoSo)));
 
   // Lượt hiện hành là lượt đầu danh sách; endpoint bản đã ký chỉ xét lượt này
   const coChuKy = (hoSo.luot_trinh.slice(0, 1)).some((l) =>
@@ -102,17 +102,17 @@ export default function TaiLieuPanel({
         <ul className="divide-y divide-border-subtle">
           {hoSo.luot_trinh.length === 0 && dong('nhap', t('chiTiet.banDuThao'),
             '',
-            () => tai(() => signingApi.tepGoc(hoSo.id), tenTepTaiVe(hoSo.id, 'DU_THAO')))}
+            () => tai(() => signingApi.tepGoc(hoSo.id), tenTepTaiVe(maTepHoSo(hoSo), 'DU_THAO')))}
           {hoSo.luot_trinh.map((l) => dong(`luot-${l.id}`,
             hoSo.luot_trinh.length > 1 ? `${t('chiTiet.banLuot')} (${t('chiTiet.luot', { so: l.so_luot })})` : t('chiTiet.banLuot'),
             dinhDangNgay(l.thoi_diem_gui, lang),
-            () => tai(() => signingApi.tepCuaLuot(hoSo.id, l.id), tenTepTaiVe(hoSo.id, 'LUOT', l.so_luot))))}
+            () => tai(() => signingApi.tepCuaLuot(hoSo.id, l.id), tenTepTaiVe(maTepHoSo(hoSo), 'LUOT', l.so_luot))))}
           {hoSo.trang_thai !== 'HOAN_THANH' && coChuKy && dong('da-ky-tien-trinh',
             t('chiTiet.banDaKy'), '',
-            () => tai(() => signingApi.tepDaKy(hoSo.id), tenTepTaiVe(hoSo.id, 'DA_KY')))}
+            () => tai(() => signingApi.tepDaKy(hoSo.id), tenTepTaiVe(maTepHoSo(hoSo), 'DA_KY')))}
           {hoSo.trang_thai === 'HOAN_THANH' && dong('hoan-tat',
             t('chiTiet.tepHoanTat'), '',
-            () => tai(() => signingApi.tepHoanTat(hoSo.id), tenTepTaiVe(hoSo.id, 'HOAN_TAT')))}
+            () => tai(() => signingApi.tepHoanTat(hoSo.id), tenTepTaiVe(maTepHoSo(hoSo), 'HOAN_TAT')))}
         </ul>
         {hoSo.trang_thai === 'HOAN_THANH' && (
           <Button size="sm" variant="secondary" icon="fa-file-code" onClick={taiBangChung}>{t('chiTiet.bangChungJson')}</Button>
