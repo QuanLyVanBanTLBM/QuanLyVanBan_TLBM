@@ -263,21 +263,17 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
                   {chiTietVanBan.dangTai ? <DangTai /> : chiTietVanBan.loi ? (
                     <LoiTai thongBao={loi(chiTietVanBan.loi)} onThuLai={chiTietVanBan.tai} />
                   ) : tepPdf.length ? (
-                    <select
+                    <OChonTim
                       aria-label={t('tao.tepDinhKem')}
-                      className={LOP_O_NHAP}
                       value={tepDinhKemId}
-                      onChange={(e) => {
-                        setTepDinhKemId(e.target.value);
+                      nhanRong={t('tao.chonTepDinhKem')}
+                      muc={tepPdf.map((item) => ({ value: String(item.id), nhan: item.name }))}
+                      onDoi={(v) => {
+                        setTepDinhKemId(v);
                         setLoiTepDinhKem('');
                         setThongBao('');
                       }}
-                    >
-                      <option value="">{t('tao.chonTepDinhKem')}</option>
-                      {tepPdf.map((item) => (
-                        <option key={item.id} value={item.id}>{item.name}</option>
-                      ))}
-                    </select>
+                    />
                   ) : <p className="text-sm text-muted">{t('tao.khongCoTepPdf')}</p>}
                 </TruongNhap>
               )}
