@@ -74,6 +74,17 @@ def duoc_tiep_nhan(yeu_cau, nguoi):
             and _la_ben_nhan(chuyen, nguoi))
 
 
+def _con_xu_ly(chuyen):
+    """Đơn vị nhận còn phiên bản đang soạn, đang ký hoặc đã ký xong (bản hủy, bản bị từ chối không tính)."""
+    bo_qua = (enums.TrangThaiYeuCau.HUY, enums.TrangThaiYeuCau.TU_CHOI)
+    return any(h.trang_thai not in bo_qua for h in chuyen.ho_so_moi_set.all())
+
+
+def duoc_tra_lai(yeu_cau, nguoi):
+    chuyen = luot_chuyen_hien_hanh(yeu_cau)
+    return chuyen is not None and not _con_xu_ly(chuyen) and _la_ben_nhan(chuyen, nguoi)
+
+
 @transaction.atomic
 def chuyen(yeu_cau, nguoi, *, don_vi_nhan, ghi_chu="", dia_chi_ip=None):
     yeu_cau = SigningRequest.objects.select_for_update().get(pk=yeu_cau.pk)
@@ -114,6 +125,28 @@ def thu_hoi(yeu_cau, nguoi, *, dia_chi_ip=None):
                 trang_thai_truoc=yeu_cau.trang_thai, trang_thai_sau=yeu_cau.trang_thai,
                 chi_tiet=hien_hanh.don_vi_nhan.ten, dia_chi_ip=dia_chi_ip, du_lieu_kem_theo={"chuyen": hien_hanh.pk})
     return yeu_cau
+
+
+@transaction.atomic
+def tra_lai(yeu_cau, nguoi, *, ly_do, dia_chi_ip=None):
+    """Đơn vị nhận trả hồ sơ về đơn vị chuyển kèm lý do. Lượt chuyển hết hiệu lực nên đơn vị chuyển chuyển lại được."""
+    yeu_cau = SigningRequest.objects.select_for_update().get(pk=yeu_cau.pk)
+    hien_hanh = luot_chuyen_hien_hanh(yeu_cau)
+    if hien_hanh is None:
+        raise ConflictError(code="ho_so_chua_chuyen_don_vi", detail="Hồ sơ không có lượt chuyển đang hiệu lực.")
+    if not _la_ben_nhan(hien_hanh, nguoi):
+        raise _cam("Chỉ người thuộc đơn vị nhận và có quyền tạo hồ sơ được trả lại.")
+    if _con_xu_ly(hien_hanh):
+        raise ConflictError(code="don_vi_nhan_dang_xu_ly",
+                            detail="Đơn vị nhận đang xử lý phiên bản kế tiếp; hãy hủy phiên bản đó trước khi trả lại.")
+    hien_hanh.thu_hoi_luc = timezone.now()
+    hien_hanh.save(update_fields=["thu_hoi_luc"])
+    nhat_ky = ghi_nhat_ky(
+        nguoi, trinh_ky.LOAI, yeu_cau.pk, "TRA_LAI_CHUYEN_DON_VI", trinh_ky=yeu_cau,
+        trang_thai_truoc=yeu_cau.trang_thai, trang_thai_sau=yeu_cau.trang_thai,
+        chi_tiet=f"{hien_hanh.don_vi_nhan.ten}: {ly_do.strip()}", dia_chi_ip=dia_chi_ip,
+        du_lieu_kem_theo={"chuyen": hien_hanh.pk})
+    thong_bao.tra_lai_chuyen_don_vi(nhat_ky, {yeu_cau.create_by, hien_hanh.nguoi_chuyen} - {nguoi})
 
 
 @transaction.atomic

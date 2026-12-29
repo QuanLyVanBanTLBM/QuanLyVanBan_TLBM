@@ -133,6 +133,10 @@ nhận thông báo `THAY_NGUOI_KY` (chuông và email) kèm người thực hi�
 Hồ sơ đang có lượt chuyển đơn vị chưa thu hồi thì không chuyển sang hoặc liên kết văn bản đi được
 (`ho_so_da_chuyen_don_vi`); văn bản đi tạo từ phiên bản của đơn vị nhận.
 
+Đơn vị nhận trả lại được hồ sơ (`POST trinh-ky/<pk>/tra-lai-chuyen/ {ly_do}`, bắt buộc có lý do) khi không còn phiên bản
+đang xử lý (bản đã hủy hoặc bị từ chối không tính). Lượt chuyển hết hiệu lực nên đơn vị chuyển chuyển lại được; người tạo
+và người chuyển nhận thông báo `TRA_LAI_CHUYEN_DON_VI`, lý do ghi vào lịch sử hồ sơ.
+
 Trao đổi mới trên hồ sơ (`BINH_LUAN`) báo cho người tạo, người ký đã được mở ở lượt hiện hành và người từng trao đổi, nếu còn
 xem được trao đổi. Thông báo hiện ở tab Chờ Duyệt của chuông, không gửi email.
 

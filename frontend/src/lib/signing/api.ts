@@ -115,6 +115,9 @@ export const signingApi = {
     apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/chuyen-don-vi/`, body),
   thuHoiChuyenDonVi: (id: number) =>
     apiClient.delete<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/chuyen-don-vi/`),
+  /** Đơn vị nhận trả hồ sơ về đơn vị chuyển; không trả dữ liệu vì hết quyền xem. */
+  traLaiChuyenDonVi: (id: number, ly_do: string) =>
+    apiClient.post<void>(`${SIGNING_BASE}/trinh-ky/${id}/tra-lai-chuyen/`, { ly_do }),
   /** Trả hồ sơ nháp mới của đơn vị nhận. */
   tiepNhanChuyenDonVi: (id: number, quy_trinh: number) =>
     apiClient.post<HoSoChiTiet>(`${SIGNING_BASE}/trinh-ky/${id}/tiep-nhan/`, { quy_trinh }),

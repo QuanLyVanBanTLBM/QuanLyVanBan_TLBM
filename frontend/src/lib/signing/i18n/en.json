@@ -567,7 +567,8 @@
     "CHUYEN_VAN_BAN_DI_DU_THAO": "Converted to draft outgoing document",
     "CHUYEN_DON_VI": "Transferred to department",
     "THU_HOI_CHUYEN_DON_VI": "Department transfer recalled",
-    "TIEP_NHAN_CHUYEN_DON_VI": "Accepted by receiving department"
+    "TIEP_NHAN_CHUYEN_DON_VI": "Accepted by receiving department",
+    "TRA_LAI_CHUYEN_DON_VI": "Returned by receiving department"
   },
   "taiLieu": {
     "goiYTim": "Number, summary, request number, process…",
@@ -848,6 +849,10 @@
     "ghiChu": "You can choose several. People in these departments can view the request once it is submitted."
   },
   "chuyenDonVi": {
+    "traLai": "Return document",
+    "xacNhanTraLai": "Return to sender",
+    "lyDoTraLai": "Reason for returning",
+    "moTaTraLai": "The document goes back to the sending department with your reason. Your department will no longer see it.",
     "tieuDe": "Department transfer",
     "nut": "Transfer to another department",
     "goiY": "This request can be transferred to another unit without waiting for signing to finish.",
