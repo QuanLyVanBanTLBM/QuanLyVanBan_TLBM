@@ -452,7 +452,7 @@ class TrinhKySerializer(serializers.ModelSerializer):
         model = SigningRequest
         fields = ["id", "document_type", "van_ban_id", "so_hieu_van_ban", "trich_yeu_van_ban", "van_ban", "quy_trinh", "ma_quy_trinh", "ten_quy_trinh",
                   "phien_ban_quy_trinh", "so_ngay_xu_ly", "don_vi", "ten_don_vi", "don_vi_phoi_hop",
-                  "so_ban_chuyen", "chuyen_don_vi", "trang_thai", "han_chot", "ngay_gui", "ngay_hoan_thanh",
+                  "so_ho_so", "so_ban_chuyen", "chuyen_don_vi", "trang_thai", "han_chot", "ngay_gui", "ngay_hoan_thanh",
                   "ngay_tu_choi", "ly_do_tu_choi", "ngay_huy", "ly_do_huy", "ghi_chu", "ho_so_goc",
                   "phien_ban_van_ban", "ma_bam_tai_lieu", "create_by", "ten_nguoi_tao", "created_at", "update_at",
                   "dang_cho", "tien_trinh", "trang_thai_luot", "qua_han", "qua_han_cap", "han_xu_ly_cap", "so_binh_luan",
@@ -601,7 +601,7 @@ class TrinhKyChiTietSerializer(TrinhKySerializer):
     def get_chuoi_phien_ban(self, obj):
         request = self.context.get("request")
         ds = chuyen_don_vi_service.chuoi_phien_ban(obj, request.user) if request is not None else []
-        return [{"id": h.pk, "so_ban_chuyen": h.so_ban_chuyen, "ten_don_vi": h.don_vi.ten if h.don_vi_id else None,
+        return [{"id": h.pk, "so_ho_so": h.so_ho_so, "so_ban_chuyen": h.so_ban_chuyen, "ten_don_vi": h.don_vi.ten if h.don_vi_id else None,
                  "trang_thai": h.trang_thai} for h in ds]
 
     def get_thao_tac(self, obj):

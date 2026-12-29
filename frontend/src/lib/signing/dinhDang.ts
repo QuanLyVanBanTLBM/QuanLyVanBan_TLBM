@@ -35,8 +35,21 @@ export function loiTepHoanTatHienThi(ma: string, t: HamDich): string {
   return thongDiep === khoa || thongDiep === '—' ? t('chiTiet.loiTaoTepKhongRo') : thongDiep;
 }
 
+type CoSoHoSo = { id: number; so_ho_so?: number; so_ban_chuyen?: number };
+
+/** Số hồ sơ hiển thị: `#59`, hoặc `#59 v2` cho phiên bản của đơn vị nhận. `id` chỉ dùng cho đường dẫn và API. */
+export function soHoSo(h: CoSoHoSo): string {
+  const so = `#${h.so_ho_so ?? h.id}`;
+  return (h.so_ban_chuyen ?? 1) > 1 ? `${so} v${h.so_ban_chuyen}` : so;
+}
+
+/** Phần số hồ sơ trong tên tệp: `59` hoặc `59-v2`. */
+export function maTepHoSo(h: CoSoHoSo): string {
+  return soHoSo(h).slice(1).replace(' ', '-');
+}
+
 /** Tên tệp tải về có nhãn hồ sơ và nội dung dễ nhận biết. */
-export function tenTepTaiVe(hoSoId: number, loai: LoaiTepTaiLieu | 'DA_KY', soLuot?: number | null): string {
+export function tenTepTaiVe(hoSoId: number | string, loai: LoaiTepTaiLieu | 'DA_KY', soLuot?: number | null): string {
   const hoSo = `ho-so-${hoSoId}`;
   if (loai === 'DU_THAO') return `${hoSo}-ban-du-thao.pdf`;
   if (loai === 'HOAN_TAT') return `${hoSo}-ban-hoan-tat.pdf`;
@@ -44,7 +57,7 @@ export function tenTepTaiVe(hoSoId: number, loai: LoaiTepTaiLieu | 'DA_KY', soLu
   return soLuot == null ? `${hoSo}-ban-trinh-ky.pdf` : `${hoSo}-luot-${soLuot}.pdf`;
 }
 
-export function tenBangChungTaiVe(hoSoId: number): string {
+export function tenBangChungTaiVe(hoSoId: number | string): string {
   return `ho-so-${hoSoId}-bang-chung.json`;
 }
 

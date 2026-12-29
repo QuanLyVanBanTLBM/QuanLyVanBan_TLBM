@@ -171,6 +171,21 @@ class SigningRequest(models.Model):
     )
     update_at = models.DateTimeField(auto_now=True, db_column="updated_at", db_default=DB_NOW)
 
+    @property
+    def so_ho_so(self):
+        """Số hồ sơ hiển thị: mọi phiên bản chuyển đơn vị dùng số của hồ sơ gốc; `pk` vẫn là khóa riêng."""
+        return self.chuoi_goc_id or self.pk
+
+    @property
+    def nhan_so_ho_so(self):
+        """`#59`, hoặc `#59 v2` cho phiên bản của đơn vị nhận."""
+        return f"#{self.so_ho_so}" + (f" v{self.so_ban_chuyen}" if self.so_ban_chuyen > 1 else "")
+
+    @property
+    def ma_tep(self):
+        """Phần số hồ sơ trong tên tệp tải về: `59` hoặc `59-v2`."""
+        return f"{self.so_ho_so}" + (f"-v{self.so_ban_chuyen}" if self.so_ban_chuyen > 1 else "")
+
     class Meta:
         db_table = "signing_request"
         indexes = [
