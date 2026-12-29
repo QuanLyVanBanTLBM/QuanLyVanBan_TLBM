@@ -522,7 +522,8 @@ def chep_tai_lieu_tham_khao(nguon, dich):
 
 def tai_lieu_cua(yeu_cau, nguoi):
     """(vị trí, mã băm) tài liệu dùng cho hồ sơ kế thừa: bản đã ký khi hồ sơ đã ký xong (tệp chưa sinh hoặc sinh lỗi thì
-    thử sinh lại một lần), ngược lại là tệp đang trình."""
+    thử sinh lại một lần), ngược lại là tệp đang trình. Bản đã ký được bỏ ghi chú khi ký vì đó là trao đổi nội bộ của
+    hồ sơ nguồn."""
     if yeu_cau.trang_thai != enums.TrangThaiYeuCau.HOAN_THANH:
         return yeu_cau.vi_tri_luu_tep, yeu_cau.ma_bam_tai_lieu
     from . import tep_hoan_tat  # tep_hoan_tat nhập trinh_ky
@@ -537,7 +538,10 @@ def tai_lieu_cua(yeu_cau, nguoi):
     if luot is None or luot.trang_thai_tep_hoan_tat != thanh_cong or not luot.vi_tri_tep_hoan_tat:
         raise ConflictError(code="tep_hoan_tat_chua_san_sang",
                             detail="Tệp hoàn tất chưa sẵn sàng; hãy thử lại sau khi tệp hoàn tất được tạo xong.")
-    return luot.vi_tri_tep_hoan_tat, luot.ma_bam_tep_hoan_tat
+    du_lieu, dung_lai = tep_hoan_tat.tep_khong_ghi_chu(luot)
+    if not dung_lai:
+        return luot.vi_tri_tep_hoan_tat, luot.ma_bam_tep_hoan_tat
+    return luu_du_lieu_pdf(du_lieu)
 
 
 def _ho_so_nguon(nguoi, ho_so_id):
