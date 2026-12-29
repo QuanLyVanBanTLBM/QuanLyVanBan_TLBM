@@ -272,24 +272,24 @@ function Buoc1({ tuHoSo, onXong }: {
               )}
               {!chon && (
                 <TruongNhap nhan={t('tao.chonVanBanDi')} batBuoc loi={loiVanBan}>
-                  <input className={LOP_O_NHAP} placeholder={t('tao.timVanBan')} aria-label={t('tao.timVanBan')} value={q}
-                    onChange={(e) => { setThongBao(''); setLoiVanBan(''); setQ(e.target.value); }} />
+                  <OChonTim
+                    aria-label={t('tao.timVanBan')}
+                    goiY={t('tao.timVanBan')}
+                    value=""
+                    muc={(vanBan.duLieu ?? []).map((vb) => ({ value: String(vb.id), nhan: moTaVanBan(vb, t) }))}
+                    onTim={(v) => { if (v) { setThongBao(''); setLoiVanBan(''); } setQ(v); }}
+                    dangTim={q.trim() !== qTim || vanBan.dangTai}
+                    onDoi={(v) => {
+                      setChon(vanBan.duLieu?.find((vb) => String(vb.id) === v) ?? null);
+                      setTepDinhKemId('');
+                      setLoiVanBan('');
+                    }}
+                  />
                 </TruongNhap>
               )}
-              {!chon && (
-                vanBan.dangTai ? <DangTai /> : vanBan.loi ? <LoiTai thongBao={loi(vanBan.loi)} onThuLai={vanBan.tai} /> : (
-                  <div className="max-h-48 overflow-y-auto rounded-lg border border-border-subtle">
-                    {vanBan.duLieu?.length === 0 && <div className="p-3 text-sm text-muted">{t('tao.khongCoVanBan')}</div>}
-                    {vanBan.duLieu?.map((vb) => (
-                      <button type="button" key={vb.id} onClick={() => { setChon(vb); setTepDinhKemId(''); setLoiVanBan(''); }}
-                        className={`block w-full px-3 py-2 text-left text-sm border-b border-border-subtle last:border-0 ${
-                          chon?.id === vb.id ? 'bg-primary-subtle text-primary font-semibold' : 'hover:bg-surface-hover text-main'}`}>
-                        {moTaVanBan(vb, t)}
-                      </button>
-                    ))}
-                  </div>
-                )
-              )}
+              {!chon && (vanBan.loi ? <LoiTai thongBao={loi(vanBan.loi)} onThuLai={vanBan.tai} />
+                : !vanBan.dangTai && !qTim && vanBan.duLieu?.length === 0
+                  ? <p className="text-sm text-muted">{t('tao.khongCoVanBan')}</p> : null)}
               {chon && (
                 <TruongNhap nhan={t('tao.tepDinhKem')} batBuoc loi={loiTepDinhKem}>
                   {chiTietVanBan.dangTai ? <DangTai /> : chiTietVanBan.loi ? (
