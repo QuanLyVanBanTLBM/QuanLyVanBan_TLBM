@@ -57,6 +57,13 @@ class SigningProcess(models.Model):
         ]
 
     @property
+    def so_ngay_hieu_luc(self):
+        """Số ngày hiệu lực kể từ ngày tạo, như người dùng đã nhập; None là không thời hạn."""
+        if self.hieu_luc_den is None:
+            return None
+        return (self.hieu_luc_den - timezone.localdate(self.created_at)).days
+
+    @property
     def het_han(self):
         return self.hieu_luc_den is not None and self.hieu_luc_den < timezone.localdate()
 
