@@ -94,7 +94,7 @@ describe('TaoHoSoPage', () => {
     expect(await screen.findByText('Vui lòng chọn một văn bản đi từ danh sách.')).toBeInTheDocument();
     expect(screen.getByText('Vui lòng chọn đơn vị phòng ban.')).toBeInTheDocument();
     expect(api.taoNhap).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole('button', { name: /15\/TTr/ }));
+    await chonMuc(screen.getByLabelText('Tìm theo số hiệu hoặc trích yếu…'), '7');
     await chonMuc(await screen.findByLabelText('Tệp PDF trên văn bản đi'), '99');
     await chonMuc(screen.getByLabelText(/^Đơn vị phòng ban/), '1');
     await chonMuc(screen.getByLabelText(/Quy trình ký/), '2');
