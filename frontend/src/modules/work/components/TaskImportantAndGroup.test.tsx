@@ -112,7 +112,7 @@ describe('TaskFormModal — Quan trọng & Nhóm phân quyền được xem', ()
     );
   });
 
-  it('mặc định thu gọn Phòng ban phối hợp & Nhóm phân quyền, bấm mở để tìm/chọn/bỏ chọn và đánh dấu quan trọng', async () => {
+  it('chuyển đổi 3 chế độ Theo Phòng ban / Theo Nhóm phân quyền / Kết hợp cả 2, thu gọn dropdown và giữ lựa chọn tạm khi đổi tab', async () => {
     vi.spyOn(employeeApi, 'listTaskRecipientGroups').mockResolvedValue([
       { id: 10, name: 'Ban Giám đốc', ma_nhom_quyen: 'BGD' },
       { id: 11, name: 'Nhóm Kiểm toán mới', ma_nhom_quyen: 'KT' },
@@ -127,39 +127,13 @@ describe('TaskFormModal — Quan trọng & Nhóm phân quyền được xem', ()
     fireEvent.click(importantCb);
     expect(importantCb.checked).toBe(true);
 
-    // Ban đầu 2 ô chọn đều thu gọn
+    // Mặc định đang ở chế độ Theo Phòng ban: chỉ hiện Phòng ban phối hợp (thu gọn)
     const donViBox = screen.getByTestId('task-don-vi-box');
-    const groupBox = screen.getByTestId('task-nhom-quyen-box');
     const donViTrigger = within(donViBox).getByRole('button');
-    const groupTrigger = within(groupBox).getByRole('button');
     expect(donViTrigger).toHaveAttribute('aria-expanded', 'false');
-    expect(groupTrigger).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('Ban Giám đốc')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('task-nhom-quyen-box')).not.toBeInTheDocument();
 
-    // Bấm mở Nhóm phân quyền được xem -> hiện danh sách động, tìm kiếm & chọn mục
-    fireEvent.click(groupTrigger);
-    expect(groupTrigger).toHaveAttribute('aria-expanded', 'true');
-
-    await waitFor(() => {
-      expect(within(groupBox).getByText('Ban Giám đốc')).toBeInTheDocument();
-      expect(within(groupBox).getByText('Nhóm Kiểm toán mới')).toBeInTheDocument();
-    });
-
-    const groupSearch = within(groupBox).getByPlaceholderText('Tìm nhóm phân quyền...');
-    fireEvent.change(groupSearch, { target: { value: 'KT' } });
-    expect(within(groupBox).queryByText('Ban Giám đốc')).not.toBeInTheDocument();
-    expect(within(groupBox).getByText('Nhóm Kiểm toán mới')).toBeInTheDocument();
-
-    const ktCheckbox = within(groupBox).getByRole('checkbox');
-    fireEvent.click(ktCheckbox);
-    expect(within(groupBox).getByText('Đã chọn: 1')).toBeInTheDocument();
-
-    // Bấm Xong đóng dropdown và giữ tên mục đã chọn trên nút thu gọn
-    fireEvent.click(within(groupBox).getByRole('button', { name: 'Xong' }));
-    expect(groupTrigger).toHaveAttribute('aria-expanded', 'false');
-    expect(groupTrigger).toHaveTextContent('Nhóm Kiểm toán mới');
-
-    // Mở Phòng ban phối hợp -> tự đóng Nhóm quyền nếu đang mở, chọn 2 phòng ban và xóa nhanh
+    // Chọn 2 phòng ban
     fireEvent.click(donViTrigger);
     await waitFor(() => {
       expect(within(donViBox).getByText('Ban CNTT')).toBeInTheDocument();
@@ -171,29 +145,147 @@ describe('TaskFormModal — Quan trọng & Nhóm phân quyền được xem', ()
     fireEvent.click(within(donViBox).getByRole('button', { name: 'Xong' }));
     expect(donViTrigger).toHaveTextContent('2 phòng ban');
 
-    fireEvent.click(within(donViBox).getByRole('button', { name: 'Bỏ chọn phòng ban' }));
-    expect(donViTrigger).toHaveTextContent('-- Chọn phòng ban phối hợp --');
+    // Chuyển sang Theo Nhóm phân quyền -> ẩn Phòng ban, hiện Nhóm quyền (thu gọn)
+    fireEvent.click(screen.getByTestId('task-scope-mode-group'));
+    expect(screen.queryByTestId('task-don-vi-box')).not.toBeInTheDocument();
+    const groupBox = screen.getByTestId('task-nhom-quyen-box');
+    const groupTrigger = within(groupBox).getByRole('button');
+    expect(groupTrigger).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(groupTrigger);
+    await waitFor(() => {
+      expect(within(groupBox).getByText('Ban Giám đốc')).toBeInTheDocument();
+      expect(within(groupBox).getByText('Nhóm Kiểm toán mới')).toBeInTheDocument();
+    });
+
+    const groupSearch = within(groupBox).getByPlaceholderText('Tìm nhóm phân quyền...');
+    fireEvent.change(groupSearch, { target: { value: 'KT' } });
+    expect(within(groupBox).queryByText('Ban Giám đốc')).not.toBeInTheDocument();
+    expect(within(groupBox).getByText('Nhóm Kiểm toán mới')).toBeInTheDocument();
+
+    fireEvent.click(within(groupBox).getByRole('checkbox'));
+    expect(within(groupBox).getByText('Đã chọn: 1')).toBeInTheDocument();
+    fireEvent.click(within(groupBox).getByRole('button', { name: 'Xong' }));
+    expect(groupTrigger).toHaveTextContent('Nhóm Kiểm toán mới');
+
+    // Chuyển sang Kết hợp cả 2 -> hiện đồng thời cả Phòng ban (vẫn giữ 2 phòng ban đã tick) & Nhóm quyền
+    fireEvent.click(screen.getByTestId('task-scope-mode-both'));
+    expect(screen.getByTestId('task-don-vi-box')).toHaveTextContent('2 phòng ban');
+    expect(screen.getByTestId('task-nhom-quyen-box')).toHaveTextContent('Nhóm Kiểm toán mới');
+
+    fireEvent.click(within(screen.getByTestId('task-don-vi-box')).getByRole('button', { name: 'Bỏ chọn phòng ban' }));
+    expect(screen.getByTestId('task-don-vi-box')).toHaveTextContent('-- Chọn phòng ban phối hợp --');
   });
 
-  it('hiển thị đúng phòng ban và nhóm phân quyền đã lưu khi mở sửa công việc cũ', async () => {
+  it('tự động bật đúng chế độ Kết hợp cả 2 hoặc Theo Nhóm phân quyền khi mở sửa công việc cũ', async () => {
     vi.spyOn(employeeApi, 'listTaskRecipientGroups').mockResolvedValue([
       { id: 10, name: 'Ban Giám đốc', ma_nhom_quyen: 'BGD' },
     ]);
     vi.spyOn(employeeApi, 'listEmployees').mockResolvedValue([]);
+    vi.spyOn(taskApi, 'getTask')
+      .mockResolvedValueOnce({
+        id: 55,
+        title: 'Việc cũ cả 2 nguồn',
+        requirement: 'Yêu cầu cũ',
+        createdDate: '2026-12-20',
+        dueDate: '2026-12-30',
+        status: 'CHO_XU_LY',
+        statusLabel: 'Chờ xử lý',
+        isPublic: true,
+        isImportant: true,
+        creator: baseEmployee,
+        host: baseEmployee,
+        directors: [baseEmployee],
+        participants: [],
+        donViIds: [1],
+        donViList: [{ id: 1, ten: 'Ban CNTT' }],
+        nhomQuyenIds: [10],
+        nhomQuyenList: [{ id: 10, name: 'Ban Giám đốc', ma_nhom_quyen: 'BGD' }],
+        attachments: [],
+        evidenceFiles: [],
+        comments: [],
+        logs: [],
+        myRoles: ['NGUOI_TAO'],
+        permissions: {
+          canEdit: true,
+          canDelete: true,
+          canApprove: false,
+          canUnapprove: false,
+          canExtend: false,
+        },
+      } as never)
+      .mockResolvedValueOnce({
+        id: 56,
+        title: 'Việc cũ chỉ nhóm quyền',
+        requirement: 'Yêu cầu nhóm quyền',
+        createdDate: '2026-12-20',
+        dueDate: '2026-12-30',
+        status: 'CHO_XU_LY',
+        statusLabel: 'Chờ xử lý',
+        isPublic: true,
+        isImportant: false,
+        creator: baseEmployee,
+        host: baseEmployee,
+        directors: [baseEmployee],
+        participants: [],
+        donViIds: [],
+        donViList: [],
+        nhomQuyenIds: [10],
+        nhomQuyenList: [{ id: 10, name: 'Ban Giám đốc', ma_nhom_quyen: 'BGD' }],
+        attachments: [],
+        evidenceFiles: [],
+        comments: [],
+        logs: [],
+        myRoles: ['NGUOI_TAO'],
+        permissions: {
+          canEdit: true,
+          canDelete: true,
+          canApprove: false,
+          canUnapprove: false,
+          canExtend: false,
+        },
+      } as never);
+
+    const { rerender } = render(
+      <TaskFormModal open={true} taskId={55} onClose={vi.fn()} onSaved={vi.fn()} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('task-don-vi-box')).toHaveTextContent('Ban CNTT');
+      expect(screen.getByTestId('task-nhom-quyen-box')).toHaveTextContent('Ban Giám đốc');
+    });
+
+    rerender(<TaskFormModal open={true} taskId={56} onClose={vi.fn()} onSaved={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('task-don-vi-box')).not.toBeInTheDocument();
+      expect(screen.getByTestId('task-nhom-quyen-box')).toHaveTextContent('Ban Giám đốc');
+    });
+  });
+
+  it('khi lưu ở chế độ Theo Nhóm phân quyền sẽ chỉ gửi nhomQuyenIds và xóa donViIds không thuộc tab đang chọn', async () => {
+    vi.spyOn(employeeApi, 'listTaskRecipientGroups').mockResolvedValue([
+      { id: 10, name: 'Ban Giám đốc', ma_nhom_quyen: 'BGD' },
+    ]);
+    vi.spyOn(employeeApi, 'listEmployees').mockResolvedValue([]);
+    const updateSpy = vi.spyOn(taskApi, 'updateTask').mockResolvedValue({
+      id: 57,
+      title: 'Việc đổi sang nhóm quyền',
+    } as never);
     vi.spyOn(taskApi, 'getTask').mockResolvedValue({
-      id: 55,
-      title: 'Việc cũ cần sửa',
-      requirement: 'Yêu cầu cũ',
+      id: 57,
+      title: 'Việc đổi sang nhóm quyền',
+      requirement: 'Yêu cầu xử lý',
       createdDate: '2026-12-20',
-      dueDate: '2026-12-30',
+      dueDate: '2099-12-30',
       status: 'CHO_XU_LY',
       statusLabel: 'Chờ xử lý',
       isPublic: true,
-      isImportant: true,
+      isImportant: false,
       creator: baseEmployee,
       host: baseEmployee,
-      directors: [baseEmployee],
-      participants: [],
+      directors: [{ ...baseEmployee, id: 2, fullName: 'Trần Thị B' }],
+      participants: [{ ...baseEmployee, id: 3, fullName: 'Lê Văn C' }],
       donViIds: [1],
       donViList: [{ id: 1, ten: 'Ban CNTT' }],
       nhomQuyenIds: [10],
@@ -212,12 +304,22 @@ describe('TaskFormModal — Quan trọng & Nhóm phân quyền được xem', ()
       },
     } as never);
 
-    render(<TaskFormModal open={true} taskId={55} onClose={vi.fn()} onSaved={vi.fn()} />);
+    render(<TaskFormModal open={true} taskId={57} onClose={vi.fn()} onSaved={vi.fn()} />);
 
     await waitFor(() => {
       expect(screen.getByTestId('task-don-vi-box')).toHaveTextContent('Ban CNTT');
       expect(screen.getByTestId('task-nhom-quyen-box')).toHaveTextContent('Ban Giám đốc');
     });
+
+    fireEvent.click(screen.getByTestId('task-scope-mode-group'));
+    fireEvent.click(screen.getByRole('button', { name: /Lưu công việc/i }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(updateSpy.mock.calls[0][0]).toBe(57);
+    expect(updateSpy.mock.calls[0][1].donViIds).toEqual([]);
+    expect(updateSpy.mock.calls[0][1].nhomQuyenIds).toEqual([10]);
   });
 });
 

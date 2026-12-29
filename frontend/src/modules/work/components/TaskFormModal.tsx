@@ -32,6 +32,7 @@ type FieldName =
   | 'attachments';
 
 type FieldErrors = Partial<Record<FieldName, string>>;
+type ScopeSourceMode = 'unit' | 'group' | 'both';
 
 const FIELD_NAMES: FieldName[] = [
   'title',
@@ -202,6 +203,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
   const [recipientGroups, setRecipientGroups] = useState<TaskRecipientGroup[]>([]);
   const [recipientGroupsLoaded, setRecipientGroupsLoaded] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<'donVi' | 'nhomQuyen' | null>(null);
+  const [scopeMode, setScopeMode] = useState<ScopeSourceMode>('unit');
 
   useEffect(() => {
     listAllDonVi()
@@ -255,6 +257,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
 
     if (taskId === null) {
       setValues(emptyValues());
+      setScopeMode('unit');
       return undefined;
     }
 
@@ -262,8 +265,16 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     setLoading(true);
     getTask(taskId, controller.signal)
       .then((task) => {
-        setValues(toFormValues(task));
+        const nextValues = toFormValues(task);
+        setValues(nextValues);
         setExistingFiles(task.attachments);
+        if (nextValues.donViIds.length > 0 && nextValues.nhomQuyenIds.length > 0) {
+          setScopeMode('both');
+        } else if (nextValues.nhomQuyenIds.length > 0) {
+          setScopeMode('group');
+        } else {
+          setScopeMode('unit');
+        }
         if (!task.permissions.canEdit) {
           setLockedReason(
             t('work.taskForm.lockedReason', { status: task.statusLabel }),
@@ -294,7 +305,12 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
   };
 
   const handleSubmit = async () => {
-    const found = validate(values, isEdit);
+    const effectiveValues: TaskFormValues = {
+      ...values,
+      donViIds: scopeMode === 'group' ? [] : values.donViIds,
+      nhomQuyenIds: scopeMode === 'unit' ? [] : values.nhomQuyenIds,
+    };
+    const found = validate(effectiveValues, isEdit);
     const count = Object.values(found).filter(Boolean).length;
     if (count) {
       setErrors(found);
@@ -305,7 +321,9 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     setSaving(true);
     setFormError('');
     try {
-      const saved = isEdit ? await updateTask(taskId as number, values) : await createTask(values);
+      const saved = isEdit
+        ? await updateTask(taskId as number, effectiveValues)
+        : await createTask(effectiveValues);
       onSaved(saved, isEdit ? 'edit' : 'create');
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -617,55 +635,135 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                 />
               </Field>
 
-              <Field
-                label={tr('work.taskForm.labelDonVi')}
-                hint={tr('work.taskForm.donViHint')}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-surface-hover)',
+                }}
               >
-                <CompactMultiCheckDropdown
-                  testId="task-don-vi-box"
-                  options={donViOptions}
-                  value={values.donViIds}
-                  onChange={(next) => update('donViIds', next)}
-                  open={openDropdown === 'donVi'}
-                  onOpenChange={(nextOpen) => setOpenDropdown(nextOpen ? 'donVi' : null)}
-                  disabled={disabled}
-                  loading={!donViLoaded}
-                  placeholder={tr('work.taskForm.donViPlaceholder')}
-                  searchPlaceholder={tr('work.taskForm.donViSearchPlaceholder')}
-                  loadingText={tr('work.taskForm.donViLoading')}
-                  noResultsText={tr('work.taskForm.donViNoResults')}
-                  countLabel={tr('work.taskForm.donViCount', { count: String(values.donViIds.length) })}
-                  selectedSummaryText={tr('work.taskForm.multiSelectedCount', { count: String(values.donViIds.length) })}
-                  clearLabel={tr('work.taskForm.donViClear')}
-                  doneLabel={tr('work.taskForm.multiDone')}
-                />
-              </Field>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                  <i className="fa-solid fa-sliders" style={{ fontSize: '0.78rem', color: 'var(--color-primary)' }} />
+                  <span>{tr('work.taskForm.scopeModeLabel')}</span>
+                </div>
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    flexWrap: 'wrap',
+                    gap: '4px',
+                    padding: '4px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-surface)',
+                  }}
+                >
+                  {(
+                    [
+                      { mode: 'unit' as ScopeSourceMode, label: tr('work.taskForm.scopeModeUnit'), icon: 'fa-building' },
+                      { mode: 'group' as ScopeSourceMode, label: tr('work.taskForm.scopeModeGroup'), icon: 'fa-users-gear' },
+                      { mode: 'both' as ScopeSourceMode, label: tr('work.taskForm.scopeModeBoth'), icon: 'fa-layer-group' },
+                    ]
+                  ).map((opt) => {
+                    const active = scopeMode === opt.mode;
+                    return (
+                      <button
+                        key={opt.mode}
+                        type="button"
+                        disabled={disabled}
+                        data-testid={`task-scope-mode-${opt.mode}`}
+                        onClick={() => {
+                          if (disabled) return;
+                          setScopeMode(opt.mode);
+                          setOpenDropdown(null);
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '5px 10px',
+                          borderRadius: 'var(--radius-sm)',
+                          border: 'none',
+                          background: active ? 'var(--color-primary)' : 'transparent',
+                          color: active ? '#ffffff' : 'var(--text-secondary)',
+                          fontFamily: 'inherit',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          cursor: disabled ? 'not-allowed' : 'pointer',
+                          opacity: disabled ? 0.65 : 1,
+                        }}
+                      >
+                        <i className={`fa-solid ${opt.icon}`} style={{ fontSize: '0.72rem' }} />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                  {scopeMode === 'unit'
+                    ? tr('work.taskForm.scopeModeUnitHint')
+                    : scopeMode === 'group'
+                      ? tr('work.taskForm.scopeModeGroupHint')
+                      : tr('work.taskForm.scopeModeBothHint')}
+                </div>
+              </div>
 
-              <Field
-                label={tr('work.taskForm.labelNhomQuyen')}
-                hint={tr('work.taskForm.nhomQuyenHint')}
-                error={errors.nhomQuyenIds}
-              >
-                <CompactMultiCheckDropdown
-                  testId="task-nhom-quyen-box"
-                  options={recipientGroupOptions}
-                  value={values.nhomQuyenIds}
-                  onChange={(next) => update('nhomQuyenIds', next)}
-                  open={openDropdown === 'nhomQuyen'}
-                  onOpenChange={(nextOpen) => setOpenDropdown(nextOpen ? 'nhomQuyen' : null)}
-                  disabled={disabled}
-                  loading={!recipientGroupsLoaded}
-                  invalid={Boolean(errors.nhomQuyenIds)}
-                  placeholder={tr('work.taskForm.nhomQuyenPlaceholder')}
-                  searchPlaceholder={tr('work.taskForm.nhomQuyenSearchPlaceholder')}
-                  loadingText={tr('work.taskForm.nhomQuyenLoading')}
-                  noResultsText={tr('work.taskForm.nhomQuyenNoResults')}
-                  countLabel={tr('work.taskForm.nhomQuyenCount', { count: String(values.nhomQuyenIds.length) })}
-                  selectedSummaryText={tr('work.taskForm.multiSelectedCount', { count: String(values.nhomQuyenIds.length) })}
-                  clearLabel={tr('work.taskForm.nhomQuyenClear')}
-                  doneLabel={tr('work.taskForm.multiDone')}
-                />
-              </Field>
+              {(scopeMode === 'unit' || scopeMode === 'both') && (
+                <Field
+                  label={tr('work.taskForm.labelDonVi')}
+                  hint={tr('work.taskForm.donViHint')}
+                >
+                  <CompactMultiCheckDropdown
+                    testId="task-don-vi-box"
+                    options={donViOptions}
+                    value={values.donViIds}
+                    onChange={(next) => update('donViIds', next)}
+                    open={openDropdown === 'donVi'}
+                    onOpenChange={(nextOpen) => setOpenDropdown(nextOpen ? 'donVi' : null)}
+                    disabled={disabled}
+                    loading={!donViLoaded}
+                    placeholder={tr('work.taskForm.donViPlaceholder')}
+                    searchPlaceholder={tr('work.taskForm.donViSearchPlaceholder')}
+                    loadingText={tr('work.taskForm.donViLoading')}
+                    noResultsText={tr('work.taskForm.donViNoResults')}
+                    countLabel={tr('work.taskForm.donViCount', { count: String(values.donViIds.length) })}
+                    selectedSummaryText={tr('work.taskForm.multiSelectedCount', { count: String(values.donViIds.length) })}
+                    clearLabel={tr('work.taskForm.donViClear')}
+                    doneLabel={tr('work.taskForm.multiDone')}
+                  />
+                </Field>
+              )}
+
+              {(scopeMode === 'group' || scopeMode === 'both') && (
+                <Field
+                  label={tr('work.taskForm.labelNhomQuyen')}
+                  hint={tr('work.taskForm.nhomQuyenHint')}
+                  error={errors.nhomQuyenIds}
+                >
+                  <CompactMultiCheckDropdown
+                    testId="task-nhom-quyen-box"
+                    options={recipientGroupOptions}
+                    value={values.nhomQuyenIds}
+                    onChange={(next) => update('nhomQuyenIds', next)}
+                    open={openDropdown === 'nhomQuyen'}
+                    onOpenChange={(nextOpen) => setOpenDropdown(nextOpen ? 'nhomQuyen' : null)}
+                    disabled={disabled}
+                    loading={!recipientGroupsLoaded}
+                    invalid={Boolean(errors.nhomQuyenIds)}
+                    placeholder={tr('work.taskForm.nhomQuyenPlaceholder')}
+                    searchPlaceholder={tr('work.taskForm.nhomQuyenSearchPlaceholder')}
+                    loadingText={tr('work.taskForm.nhomQuyenLoading')}
+                    noResultsText={tr('work.taskForm.nhomQuyenNoResults')}
+                    countLabel={tr('work.taskForm.nhomQuyenCount', { count: String(values.nhomQuyenIds.length) })}
+                    selectedSummaryText={tr('work.taskForm.multiSelectedCount', { count: String(values.nhomQuyenIds.length) })}
+                    clearLabel={tr('work.taskForm.nhomQuyenClear')}
+                    doneLabel={tr('work.taskForm.multiDone')}
+                  />
+                </Field>
+              )}
 
               <Field label={tr('work.taskForm.labelParticipants')} required error={errors.participantIds}>
                 <EmployeeMultiSelect
