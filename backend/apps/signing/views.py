@@ -313,6 +313,14 @@ def _doc_khoang_ngay(tham_so):
     return khoang
 
 
+def _doc_tep_hoan_tat_cho(request, ho_so, luot):
+    """Tệp hoàn tất theo người xem: người không được xem trao đổi nội bộ (đơn vị nhận chuyển đến) nhận bản không ghi chú
+    khi ký."""
+    if trinh_ky_service.trao_doi_xem_duoc(request.user).filter(pk=ho_so.pk).exists():
+        return tep_hoan_tat_service.doc_tep_hoan_tat(luot)
+    return tep_hoan_tat_service.tep_khong_ghi_chu(luot)[0]
+
+
 def _du_lieu_chi_tiet_trinh_ky(ho_so, request):
     return TrinhKyChiTietSerializer(ho_so, context={"request": request}).data
 
@@ -675,7 +683,10 @@ class TrinhKyTepView(SigningAPIView):
                 vi_tri = luot.vi_tri_luu_tep if luot else ho_so.vi_tri_luu_tep
                 ten_tep = f"trinh-ky-{ho_so.ma_tep}-luot-{luot.so_luot}.pdf" if luot else f"trinh-ky-{ho_so.ma_tep}.pdf"
         try:
-            data = get_storage().read_bytes(vi_tri)
+            if luot and vi_tri == luot.vi_tri_tep_hoan_tat:
+                data = _doc_tep_hoan_tat_cho(request, ho_so, luot)
+            else:
+                data = get_storage().read_bytes(vi_tri)
         except StorageError:
             raise SigningError(code="khong_doc_duoc_tep", detail="Không đọc được tệp của hồ sơ.",
                                status_code=status.HTTP_404_NOT_FOUND)
@@ -825,7 +836,7 @@ class TepHoanTatView(SigningAPIView):
                     luot.save(update_fields=["trang_thai_tep_hoan_tat", "update_at"])
                 tep_hoan_tat_service.tao_tep_hoan_tat(luot.pk, request.user.pk)
                 luot.refresh_from_db()
-        data = tep_hoan_tat_service.doc_tep_hoan_tat(luot)
+        data = _doc_tep_hoan_tat_cho(request, ho_so, luot)
         response = HttpResponse(data, content_type="application/pdf")
         response["Content-Disposition"] = f'attachment; filename="trinh-ky-{ho_so.ma_tep}-ban-duyet-noi-bo.pdf"'
         response["Cache-Control"] = "no-store"
@@ -851,7 +862,7 @@ class TrinhKyTepDaKyView(SigningAPIView):
                     luot.save(update_fields=["trang_thai_tep_hoan_tat", "update_at"])
                 tep_hoan_tat_service.tao_tep_hoan_tat(luot.pk, request.user.pk)
                 luot.refresh_from_db()
-            data = tep_hoan_tat_service.doc_tep_hoan_tat(luot)
+            data = _doc_tep_hoan_tat_cho(request, ho_so, luot)
             ten_tep = f"trinh-ky-{ho_so.ma_tep}-ban-duyet-noi-bo.pdf"
         elif luot and SigningSignature.objects.filter(luot_trinh=luot).exists():
             data = tep_hoan_tat_service.sinh_tep_da_ky_tien_trinh(luot)

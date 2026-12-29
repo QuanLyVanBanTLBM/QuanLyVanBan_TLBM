@@ -22,6 +22,7 @@ from rest_framework.test import APIClient
 from signing import enums
 from signing.errors import SigningError
 from signing.models import SigningAuditLog, SigningRequest, SigningRequestStepSigner
+from signing.services.trinh_ky import luot_hien_hanh
 from signing.services import bang_chung as bang_chung_service
 from signing.services import hanh_dong_ky as hanh_dong_service
 from signing.services import lich_lam_viec
@@ -222,6 +223,37 @@ class NangCap3Den12Tests(TestCase):
         )
         yeu_cau.refresh_from_db()
         self.assertEqual(yeu_cau.trang_thai, enums.TrangThaiYeuCau.HOAN_THANH)
+
+    def test_muc_3_tra_lai_de_sua_thi_ca_nhom_van_ky_lai_duoc(self):
+        """Cấp "chọn tất cả" đã ký xong rồi bị cấp sau trả sửa: lượt mới mọi người trong nhóm lại ký được."""
+        qt = process_service.tao_quy_trinh(
+            self.quan_tri, ma_quy_trinh="QT-TRA-SUA-NHOM", ten_quy_trinh="Nhóm rồi đích danh",
+            pham_vi=enums.PhamViQuyTrinh.CONG_TY,
+            cap_ky=[
+                {"cap_ky": 1, "thu_tu": 1, "ten_cap_ky": "Nhóm BGĐ",
+                 "nguoi_ky": [{"nhom_quyen_id": self.nhom_bgd.pk, "thu_tu": 1}]},
+                {"cap_ky": 2, "thu_tu": 2, "ten_cap_ky": "Quản trị",
+                 "nguoi_ky": [{"nguoi_ky": self.quan_tri, "thu_tu": 1}]},
+            ],
+        )
+        process_service.kich_hoat(qt, self.quan_tri)
+        pin_service.dat_pin(self.quan_tri, PIN_MAU)
+        yeu_cau = trinh_ky_service.tao_nhap(
+            self.nguoi_trinh, quy_trinh=qt, tep=tep_pdf(), trich_yeu_van_ban="Tờ trình", don_vi=self.ban_cntt)
+        trinh_ky_service.gui(yeu_cau, self.nguoi_trinh, khoa_chong_trung="gui-nhom-sua")
+        hanh_dong_service.ky(yeu_cau, self.ky_nhom_1, hash_tai_lieu=HASH, pin=PIN_MAU, khoa_chong_trung="ky-1")
+        yeu_cau_sua_service.yeu_cau_sua(
+            yeu_cau, self.quan_tri, tieu_de="Sửa", ly_do="Sai số", khoa_chong_trung="tra-1")
+        yeu_cau_sua_service.giai_quyet(
+            yeu_cau, self.nguoi_trinh, tep=tep_pdf(), noi_dung_sua="Đã sửa số", khoa_chong_trung="giai-quyet-1")
+        luot = luot_hien_hanh(yeu_cau)
+        cap1 = luot.cap_ky_set.get(thu_tu=1)
+        self.assertEqual(set(cap1.nguoi_ky_set.values_list("nguoi_ky_id", flat=True)),
+                         {self.ky_nhom_1.pk, self.ky_nhom_2.pk})
+        hanh_dong_service.ky(
+            yeu_cau, self.ky_nhom_2, hash_tai_lieu=luot.ma_bam_tai_lieu, pin=PIN_MAU, khoa_chong_trung="ky-2")
+        cap1.refresh_from_db()
+        self.assertEqual(cap1.trang_thai, enums.TrangThaiCapKy.HOAN_THANH)
 
     def test_muc_4_ho_so_qua_han_van_gui_va_ky_duoc(self):
         """Mục 4: Hồ sơ đã quá hạn chót vẫn gửi và ký duyệt bình thường, ghi nhận ky_tre_han=True."""

@@ -1,9 +1,11 @@
 """Đơn vị phòng ban phối hợp và chuyển hồ sơ giữa các đơn vị phòng ban (#901)."""
 
+import io
 import tempfile
 
 from django.contrib.auth import get_user_model
 from django.test import override_settings
+from pypdf import PdfReader
 
 from signing.models import (
     SigningAttempt, SigningAuditLog, SigningChangeThread, SigningComment, SigningCommentFile, SigningNotification, SigningReferenceFile, SigningRequest, SigningTransfer,
@@ -52,12 +54,12 @@ class DonViBase(KyBase):
     def tiep_nhan(self, user, pk):
         return self.goi(user, pk, "tiep-nhan", quy_trinh=self.process.pk)
 
-    def ky_xong(self, pk=None):
+    def ky_xong(self, pk=None, **ky_them):
         """Ba người ký hết hồ sơ `pk`; chạy cả bước sinh tệp hoàn tất sau commit."""
         self.pk = pk or self.pk
         ma_bam = luot_hien_hanh(SigningRequest.objects.get(pk=self.pk)).ma_bam_tai_lieu
         for nguoi in (self.ky1, self.ky2, self.ky3):
-            r = self.ky(nguoi, f"ky-{self.pk}-{nguoi.pk}", hash_tai_lieu=ma_bam)
+            r = self.ky(nguoi, f"ky-{self.pk}-{nguoi.pk}", hash_tai_lieu=ma_bam, **ky_them)
             self.assertEqual(r.status_code, 200, r.data)
         return self.pk
 
@@ -341,6 +343,26 @@ class ChuyenDonViTests(DonViBase):
         self.assertEqual(len(c.get(f"{goc}binh-luan/").data), 1)
         self.assertIn("ghi_chu_ky", str(c.get(f"{goc}bang-chung/").data["noi_dung_chuan_hoa"]))
         self.assertTrue(thong_bao.cua_toi(self.nguoi_a, loai=("BINH_LUAN",)).exists())
+
+    def test_receiving_unit_gets_signed_file_without_sender_sign_notes(self):
+        bi_mat = "Ghi chu noi bo cua phong A"
+        v1 = self.ho_so_da_gui()["id"]
+        SigningRequest.objects.filter(pk=v1).update(don_vi=self.ban_a)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.ky_xong(v1, ghi_chu_ky=bi_mat)
+        v2 = self.chuyen_va_nhan(self.tao, v1, self.ban_b, self.nguoi_b)["id"]
+
+        def noi_dung_tep(user, duong_dan):
+            r = self.client_cua(user).get(f"{BASE}/{duong_dan}")
+            self.assertEqual(r.status_code, 200, duong_dan)
+            pdf = PdfReader(io.BytesIO(r.content))
+            chu = " ".join(p.extract_text() for p in pdf.pages)
+            return chu + "".join(d.decode() for ds in pdf.attachments.values() for d in ds)
+
+        for duong_dan in ("tep/", "tep/?da_ky=1", "tep-da-ky/", "tep-hoan-tat/"):
+            self.assertNotIn(bi_mat, noi_dung_tep(self.nguoi_b, f"{v1}/{duong_dan}"), duong_dan)
+            self.assertIn(bi_mat, noi_dung_tep(self.tao, f"{v1}/{duong_dan}"), duong_dan)
+        self.assertNotIn(bi_mat, noi_dung_tep(self.nguoi_b, f"{v2}/tep/"))
 
     def test_sender_registry_clerk_does_not_see_completed_next_version(self):
         van_thu = {ban: self.nguoi_dung(f"van_thu_{i}", ban, "view_all_trinhky")
