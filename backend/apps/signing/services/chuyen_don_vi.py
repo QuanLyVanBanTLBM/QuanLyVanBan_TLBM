@@ -74,15 +74,6 @@ def duoc_tiep_nhan(yeu_cau, nguoi):
             and _la_ben_nhan(chuyen, nguoi))
 
 
-def _tai_lieu_cho_don_vi_nhan(luot):
-    """(vị trí, mã băm) tài liệu trình ký của đơn vị nhận: tệp đã ký của đơn vị chuyển, bỏ ghi chú khi ký vì đó là trao đổi
-    nội bộ."""
-    du_lieu, dung_lai = tep_hoan_tat.tep_khong_ghi_chu(luot)
-    if not dung_lai:
-        return luot.vi_tri_tep_hoan_tat, luot.ma_bam_tep_hoan_tat
-    return trinh_ky.luu_du_lieu_pdf(du_lieu)
-
-
 @transaction.atomic
 def chuyen(yeu_cau, nguoi, *, don_vi_nhan, ghi_chu="", dia_chi_ip=None):
     yeu_cau = SigningRequest.objects.select_for_update().get(pk=yeu_cau.pk)
@@ -141,7 +132,6 @@ def tiep_nhan(yeu_cau, nguoi, *, quy_trinh, dia_chi_ip=None):
     trinh_ky.kiem_tra_quy_trinh(quy_trinh, nguoi)
     vi_tri, ma_bam = trinh_ky.tai_lieu_cua(yeu_cau, nguoi)
     trich_yeu = (mo_ta_ho_so(yeu_cau).get("trich_yeu") or "").strip()[:1000] or f"Hồ sơ trình ký #{yeu_cau.so_ho_so}"
-    vi_tri, ma_bam = _tai_lieu_cho_don_vi_nhan(luot)
     moi = SigningRequest.objects.create(
         trich_yeu_van_ban=trich_yeu, quy_trinh=quy_trinh, phien_ban_quy_trinh=quy_trinh.phien_ban,
         don_vi_id=hien_hanh.don_vi_nhan_id, phien_ban_van_ban="1", vi_tri_luu_tep=vi_tri,
