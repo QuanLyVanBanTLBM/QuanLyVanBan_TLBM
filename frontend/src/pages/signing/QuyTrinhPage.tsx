@@ -102,21 +102,24 @@ function capTuQuyTrinh(q: QuyTrinh, t: HamDich): CapNhap[] {
 }
 
 /** Danh sách Ban để giới hạn cấp ký và hiện tên Ban trên quy trình. */
-/** Ngày hôm nay theo giờ máy, dạng YYYY-MM-DD như ô chọn ngày. */
-function homNay(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** Ngày `so` ngày lịch sau ngày tạo (hoặc hôm nay khi đang tạo mới), tính theo giờ máy. */
+function ngaySau(taoLuc: string | undefined, so: number): Date {
+  const d = taoLuc ? new Date(taoLuc) : new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + so);
 }
 
-/** Ngày hết hiệu lực kèm nhãn còn hạn/hết hạn; máy chủ quyết định `het_han`. */
+function ngayThang(d: Date, lang: 'vi' | 'en'): string {
+  return d.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+/** Thời hạn của quy trình kèm nhãn còn hạn/hết hạn; máy chủ quyết định `het_han`. */
 function HieuLuc({ q }: { q: QuyTrinh }) {
   const { t, lang } = useSigningT();
   if (!q.hieu_luc_den) return <span>{t('quyTrinh.khongThoiHan')}</span>;
   const [nam, thang, ngay] = q.hieu_luc_den.split('-').map(Number);
   return (
     <>
-      <span>{new Date(nam, thang - 1, ngay).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB',
-        { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+      <span>{t('quyTrinh.hienThoiHan', { so: q.so_ngay_hieu_luc ?? 0, ngay: ngayThang(new Date(nam, thang - 1, ngay), lang) })}</span>
       <Badge variant={q.het_han ? 'danger' : 'success'} size="sm">
         {t(q.het_han ? 'quyTrinh.hetHan' : 'quyTrinh.conHan')}
       </Badge>
@@ -507,7 +510,7 @@ function ThemNguoiKyCap({
 }
 
 function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => void; onXong: () => void; banDau?: QuyTrinh }) {
-  const { t, loi } = useSigningT();
+  const { t, lang, loi } = useSigningT();
   const { toi } = useToi();
   const [ma, setMa] = useState(banDau?.ma_quy_trinh ?? '');
   const [ten, setTen] = useState(banDau?.ten_quy_trinh ?? '');
@@ -515,7 +518,7 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
   const donViBanDau = banDau ? banDau.don_vi_ap_dung_id : toi?.don_vi_id;
   const [donVi, setDonVi] = useState(donViBanDau ? String(donViBanDau) : '');
   const [soNgay, setSoNgay] = useState(banDau?.so_ngay_xu_ly != null ? String(banDau.so_ngay_xu_ly) : '');
-  const [hieuLucDen, setHieuLucDen] = useState(banDau?.hieu_luc_den ?? '');
+  const [soHieuLuc, setSoHieuLuc] = useState(banDau?.so_ngay_hieu_luc != null ? String(banDau.so_ngay_hieu_luc) : '');
   const dsDonVi = useTai(() => signingApi.donVi(), []);
   const dsBan = useDanhSachBan();
   const dsChucVu = useTai(() => signingApi.chucVu(), []);
@@ -543,7 +546,12 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
   const soNgaySo = soNgay ? Number(soNgay) : null;
   const soNgayKhongHopLe = soNgay !== '' && (!Number.isInteger(soNgaySo) || (soNgaySo ?? 0) < 1 || (soNgaySo ?? 0) > GIOI_HAN.soNgay);
   const loiSoNgay = soNgayKhongHopLe ? t('quyTrinh.loiSoNgay', { so: GIOI_HAN.soNgay }) : '';
-  const loiHieuLuc = hieuLucDen && hieuLucDen < homNay() ? t('quyTrinh.loiHieuLuc') : '';
+  const soHieuLucSo = soHieuLuc ? Number(soHieuLuc) : null;
+  const denNgay = soHieuLucSo ? ngaySau(banDau?.created_at, soHieuLucSo) : null;
+  let loiHieuLuc = '';
+  if (soHieuLucSo !== null && (soHieuLucSo < 1 || soHieuLucSo > GIOI_HAN.soNgayHieuLuc)) {
+    loiHieuLuc = t('quyTrinh.loiSoHieuLuc', { so: GIOI_HAN.soNgayHieuLuc });
+  } else if (denNgay && denNgay < ngaySau(undefined, 0)) loiHieuLuc = t('quyTrinh.loiHieuLuc');
   const capCoDoiTuongKy = (c: CapNhap) => (
     c.nguoi_ky.length > 0
     || chucVuIdHieuLuc(c) != null
@@ -569,7 +577,7 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
         ma_quy_trinh: ma.trim(), ten_quy_trinh: ten.trim(), pham_vi: phamVi, mo_ta: banDau?.mo_ta ?? '',
         don_vi_ap_dung_id: phamVi === 'PHONG_BAN' ? Number(donVi) : null,
         so_ngay_xu_ly: soNgay ? Number(soNgay) : null,
-        hieu_luc_den: hieuLucDen || null,
+        so_ngay_hieu_luc: soHieuLucSo,
         cap_ky: cap.map((c, i) => {
           const dsNguoiKy = c.nguoi_ky.length > 0
             ? c.nguoi_ky.map((n, j) => ({
@@ -644,9 +652,13 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
             onChange={(e) => setSoNgay(e.target.value.replace(/\D/g, ''))}
           />
         </TruongNhap>
-        <TruongNhap nhan={t('quyTrinh.hieuLucDen')} ghiChu={t('quyTrinh.hieuLucGhiChu')} loi={loiHieuLuc}>
-          <input type="date" className={LOP_O_NHAP} min={homNay()} value={hieuLucDen}
-            aria-invalid={loiHieuLuc ? true : undefined} onChange={(e) => setHieuLucDen(e.target.value)} />
+        <TruongNhap nhan={t('quyTrinh.soNgayHieuLuc')} loi={loiHieuLuc}
+          ghiChu={denNgay && !loiHieuLuc
+            ? t('quyTrinh.hieuLucDenNgay', { ngay: ngayThang(denNgay, lang) })
+            : t('quyTrinh.hieuLucGhiChu')}>
+          <input className={LOP_O_NHAP} inputMode="numeric" maxLength={4} value={soHieuLuc}
+            aria-invalid={loiHieuLuc ? true : undefined}
+            onChange={(e) => setSoHieuLuc(e.target.value.replace(/\D/g, ''))} />
         </TruongNhap>
       </div>
       <div className="space-y-3 max-h-[52vh] overflow-y-auto pr-1">
@@ -869,7 +881,7 @@ function ChiTietQuyTrinh({
             <dd className="text-main">{t(`phamVi.${q.pham_vi}`)}{q.pham_vi === 'PHONG_BAN' ? ` · ${q.ten_don_vi_ap_dung || t('quyTrinh.donViChuaXacDinh')}` : ''}</dd>
             <dt className="text-secondary">{t('quyTrinh.soNgayNhan')}</dt>
             <dd className="text-main">{q.so_ngay_xu_ly ? t('quyTrinh.hienSoNgay', { so: q.so_ngay_xu_ly }) : t('tao.khongGioiHanNgay')}</dd>
-            <dt className="text-secondary">{t('quyTrinh.hieuLucDen')}</dt>
+            <dt className="text-secondary">{t('quyTrinh.thoiHan')}</dt>
             <dd className="flex flex-wrap items-center gap-2 text-main"><HieuLuc q={q} /></dd>
             {q.mo_ta && <><dt className="text-secondary">{t('quyTrinh.moTa')}</dt><dd className="text-main">{q.mo_ta}</dd></>}
           </dl>
@@ -1031,7 +1043,7 @@ export default function QuyTrinhPage() {
               {q.so_ngay_xu_ly ? ` · ${t('quyTrinh.soNgayNhan')}: ${t('quyTrinh.hienSoNgay', { so: q.so_ngay_xu_ly })}` : ''}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-              <span>{t('quyTrinh.hieuLucDen')}:</span>
+              <span>{t('quyTrinh.thoiHan')}:</span>
               <HieuLuc q={q} />
             </div>
             <ol className="space-y-1 text-sm">

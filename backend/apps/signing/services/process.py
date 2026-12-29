@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
@@ -46,10 +48,16 @@ def _yeu_cau_ban_nhap(process):
         )
 
 
-def _kiem_tra_hieu_luc_den(hieu_luc_den):
-    if hieu_luc_den is not None and hieu_luc_den < timezone.localdate():
-        raise SigningError(code="hieu_luc_den_khong_hop_le", detail="Ngày hết hiệu lực không được trước hôm nay.",
-                           fields={"hieu_luc_den": ["Đã qua."]})
+def _ngay_het_hieu_luc(so_ngay, ngay_tao):
+    """Ngày cuối còn hiệu lực: `so_ngay` ngày lịch sau ngày tạo quy trình; None là không thời hạn."""
+    if so_ngay is None:
+        return None
+    den = ngay_tao + timedelta(days=so_ngay)
+    if den < timezone.localdate():
+        raise SigningError(code="so_ngay_hieu_luc_khong_hop_le",
+                           detail="Số ngày hiệu lực tính từ ngày tạo đã qua; hãy nhập số lớn hơn.",
+                           fields={"so_ngay_hieu_luc": ["Đã qua."]})
+    return den
 
 
 def _kiem_tra_con_hieu_luc(process):
@@ -160,14 +168,14 @@ def quy_trinh_xem_duoc(nguoi):
 
 @transaction.atomic
 def tao_quy_trinh(nguoi_tao, *, ma_quy_trinh, ten_quy_trinh, pham_vi, don_vi_ap_dung_id=None,
-                  so_ngay_xu_ly=None, mo_ta="", cau_hinh_nhac_han=None, cap_ky=(), hieu_luc_den=None):
+                  so_ngay_xu_ly=None, mo_ta="", cau_hinh_nhac_han=None, cap_ky=(), so_ngay_hieu_luc=None):
     """Tạo quy trình nháp (phiên bản 1) kèm các cấp và người ký cấu hình sẵn.
 
     `cap_ky`: danh sách dict {cap_ky, ten_cap_ky, thu_tu, don_vi_id?, so_gio_xu_ly?, ghi_chu?,
     nguoi_ky: [{nguoi_ky?, chuc_vu_id?, nhom_quyen_id?, pham_vi_chuc_vu?, thu_tu}]}.
     """
     kiem_tra_pham_vi(pham_vi, don_vi_ap_dung_id)
-    _kiem_tra_hieu_luc_den(hieu_luc_den)
+    hieu_luc_den = _ngay_het_hieu_luc(so_ngay_hieu_luc, timezone.localdate())
     _kiem_tra_tham_chieu(
         DonVi, don_vi_ap_dung_id, field="don_vi_ap_dung_id", code="don_vi_khong_ton_tai", ten="Đơn vị"
     )
@@ -355,12 +363,12 @@ def tiep_tuc(process, nguoi_thuc_hien):
 @transaction.atomic
 def sua_quy_trinh(process, nguoi_thuc_hien, *, ten_quy_trinh, pham_vi, don_vi_ap_dung_id=None,
                   so_ngay_xu_ly=None, mo_ta="", cau_hinh_nhac_han=None, cap_ky=(), ma_quy_trinh=None,
-                  hieu_luc_den=None):
+                  so_ngay_hieu_luc=None):
     """Sửa quy trình nháp: cập nhật thông tin và thay toàn bộ cấp ký, người ký. Mã quy trình giữ nguyên."""
     process = _khoa(process.pk)
     _yeu_cau_ban_nhap(process)
     kiem_tra_pham_vi(pham_vi, don_vi_ap_dung_id)
-    _kiem_tra_hieu_luc_den(hieu_luc_den)
+    hieu_luc_den = _ngay_het_hieu_luc(so_ngay_hieu_luc, timezone.localdate(process.created_at))
     _kiem_tra_tham_chieu(
         DonVi, don_vi_ap_dung_id, field="don_vi_ap_dung_id", code="don_vi_khong_ton_tai", ten="Đơn vị"
     )
@@ -411,7 +419,8 @@ def nhan_ban(process, nguoi_thuc_hien):
         ma_quy_trinh=nguon.ma_quy_trinh, ten_quy_trinh=nguon.ten_quy_trinh, mo_ta=nguon.mo_ta,
         pham_vi=nguon.pham_vi, don_vi_ap_dung_id=nguon.don_vi_ap_dung_id,
         so_ngay_xu_ly=nguon.so_ngay_xu_ly,
-        hieu_luc_den=None if nguon.het_han else nguon.hieu_luc_den,  # hạn đã qua thì khai lại
+        # Phiên bản mới giữ số ngày, tính lại từ ngày tạo phiên bản
+        hieu_luc_den=_ngay_het_hieu_luc(nguon.so_ngay_hieu_luc, timezone.localdate()),
         cau_hinh_nhac_han=nguon.cau_hinh_nhac_han, phien_ban=ban_moi_nhat + 1,
         create_by=nguoi_thuc_hien,
     )
