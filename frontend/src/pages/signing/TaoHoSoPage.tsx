@@ -13,7 +13,7 @@ import OChonTim from '@components/signing/OChonTim';
 import ThanhTienTrinh from '@components/signing/ThanhTienTrinh';
 import XemPdf, { type KhungHienThi } from '@components/signing/XemPdf';
 import { docLoi, signingApi } from '@lib/signing/api';
-import { GIOI_HAN, kiemTraTepPdf, LOP_O_NHAP, moTaVanBan, tenNguoiKyCauHinh, TEP_TOI_DA_BYTE } from '@lib/signing/dinhDang';
+import { GIOI_HAN, kiemTraTepPdf, LOP_O_NHAP, moTaVanBan, soHoSo, tenNguoiKyCauHinh, TEP_TOI_DA_BYTE } from '@lib/signing/dinhDang';
 import { kiemTraPdfCoMatKhau } from '@lib/signing/pdf';
 import { coQuyen, useKhoaChongTrung, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
@@ -24,7 +24,21 @@ import { KHUNG_MAC_DINH, khungTuDiemBam, soKhung } from '@lib/signing/viTri';
 interface UngVien { cau_hinh: number; ung_vien: Array<{ id: number; ten: string; co_quyen_ky?: boolean }> }
 type NguonVanBan = 'van_ban_di' | 'khac';
 
-function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | null) => void }) {
+/** Liên kết mở hồ sơ cũ ở thẻ mới, để không mất dữ liệu đang nhập trên biểu mẫu. */
+function LienKetHoSoCu({ hoSo }: { hoSo: { id: number; so_ho_so?: number; so_ban_chuyen?: number } }) {
+  const { t } = useSigningT();
+  return (
+    <Link to={`/approvals/${hoSo.id}`} target="_blank" rel="noopener"
+      className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
+      <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
+      {t('taoTu.hoSoCu', { so: soHoSo(hoSo) })}
+    </Link>
+  );
+}
+
+function Buoc1({ tuHoSo, onXong }: {
+  tuHoSo?: HoSoChiTiet; onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | null) => void;
+}) {
   const { t, loi } = useSigningT();
   const { toi } = useToi();
   const [nguon, setNguon] = useState<NguonVanBan>('khac');
@@ -42,7 +56,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
   );
   const quyTrinh = useTai(() => signingApi.quyTrinh('HOAT_DONG'));
   const dsBan = useTai(() => (signingApi.danhSachBan ? signingApi.danhSachBan() : Promise.resolve([])), []);
-  const [trichYeu, setTrichYeu] = useState('');
+  const [trichYeu, setTrichYeu] = useState(() => (tuHoSo?.van_ban.trich_yeu ?? '').slice(0, GIOI_HAN.trichYeu));
   const [canhBaoTrichYeu, setCanhBaoTrichYeu] = useState('');
   const [banId, setBanId] = useState('');
   const [phoiHop, setPhoiHop] = useState<number[]>([]);
@@ -151,7 +165,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
         setLoiTrichYeu(t('tao.loiChuaNhapTrichYeu'));
         coLoi = true;
       }
-      if (!tep) {
+      if (!tep && !tuHoSo) {
         setLoiTep(t('tao.loiChuaChonTep'));
         coLoi = true;
       } else if (loiTep) {
@@ -185,6 +199,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
         form.append('trich_yeu_van_ban', trichYeu.trim());
         if (tep) form.append('tep', tep);
       }
+      if (tuHoSo) form.append('tao_tu', String(tuHoSo.id));
       form.append('don_vi', banId);
       phoiHop.filter((d) => String(d) !== banId).forEach((d) => form.append('don_vi_phoi_hop', String(d)));
       form.append('quy_trinh', qtId);
@@ -206,12 +221,29 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
         <p className="text-xs text-secondary mt-1">{t('tao.huongDanRangBuoc')}</p>
       </div>
 
+      {tuHoSo && (
+        <section className="space-y-1.5 rounded-lg border border-border-subtle bg-primary-subtle p-3" aria-label={t('taoTu.dangTao')}>
+          <LienKetHoSoCu hoSo={tuHoSo} />
+          <div className="text-sm text-main break-words">{moTaVanBan(tuHoSo.van_ban, t)}</div>
+          {tuHoSo.tai_lieu_tham_khao && tuHoSo.tai_lieu_tham_khao.length > 0 && (
+            <div className="text-xs text-secondary break-words">
+              {t('taoTu.thamKhaoCu')} {tuHoSo.tai_lieu_tham_khao.map((f) => f.ten_tep).join(', ')}
+            </div>
+          )}
+          {coQuyen(toi, 'manage_signing_process') && (
+            <Link to={`/approvals/quy-trinh?ho_so=${tuHoSo.id}`} className="block text-sm font-medium text-primary underline underline-offset-2">
+              {t('taoTu.taoQuyTrinh')}
+            </Link>
+          )}
+        </section>
+      )}
+
       {/* Desktop: trái chọn văn bản trình ký, phải thông tin trình; tránh một cột ô nhập trải hết chiều rộng */}
       <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
         <div className="space-y-3 min-w-0">
         <fieldset className="space-y-3">
           <legend className="mb-1.5 text-sm font-semibold text-main">{t('tao.vanBanDi')}</legend>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('tao.vanBanDi')}>
+          {!tuHoSo && <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('tao.vanBanDi')}>
             {(['khac', 'van_ban_di'] as const).map((n) => (
               <label key={n} className={`flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-semibold ${
                 nguon === n ? 'border-primary bg-primary-subtle text-primary' : 'border-border-subtle text-secondary hover:bg-surface-hover'}`}>
@@ -227,7 +259,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
                 {t(n === 'van_ban_di' ? 'tao.chonVanBanDi' : 'tao.nhapVanBanKhac')}
               </label>
             ))}
-          </div>
+          </div>}
           {nguon === 'van_ban_di' ? (
             <>
               <p className="text-xs text-muted">{t('tao.goiYChonVanBanDi')}</p>
@@ -281,7 +313,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
             </>
           ) : (
             <div className="space-y-3">
-              <p className="text-xs text-muted">{t('tao.goiYNhapKhac')}</p>
+              <p className="text-xs text-muted">{t(tuHoSo ? 'taoTu.tepCu' : 'tao.goiYNhapKhac')}</p>
               <TruongNhap nhan={t('tao.trichYeu')} batBuoc ghiChu={`${trichYeu.length}/${GIOI_HAN.trichYeu} ${t('chung.kyTu')}`} loi={loiTrichYeu}>
                 <input
                   aria-label={t('tao.trichYeu')}
@@ -343,7 +375,7 @@ function Buoc1({ onXong }: { onXong: (ho_so: HoSoChiTiet, tep: ArrayBuffer | nul
             </ThongBao>
           )}
           {nguon === 'khac' && (
-            <TruongNhap nhan={t('tao.tep')} batBuoc ghiChu={t('tao.tepGhiChu')} loi={loiTep}>
+            <TruongNhap nhan={t('tao.tep')} batBuoc={!tuHoSo} ghiChu={t(tuHoSo ? 'taoTu.tepCu' : 'tao.tepGhiChu')} loi={loiTep}>
               <OChonTep accept="application/pdf" onChon={onChonTep} />
             </TruongNhap>
           )}
@@ -517,6 +549,7 @@ export function Buoc2({ hoSo, tep, quyTrinh, onQuyTrinhNgung }: {
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <Card className="p-4 space-y-3">
         <h2 className="text-lg font-bold text-main">2. {t('tao.buoc2')}</h2>
+        {hoSo.ho_so_cu && <LienKetHoSoCu hoSo={hoSo.ho_so_cu} />}
         <p className="text-sm text-secondary">{t('tao.datViTri')}</p>
         {laTrinhLai && <div className="space-y-2 rounded-xl border border-border-subtle p-3">
           <TruongNhap nhan={t('tao.thayTepTrinhLai')} ghiChu={t('tao.goiYThayTepTrinhLai')} loi={loiTepMoi}>
@@ -636,6 +669,8 @@ export default function TaoHoSoPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const nhapId = Number(params.get('ho_so')) || null;
+  const tuHoSoId = Number(params.get('tu_ho_so')) || null;
+  const tuHoSo = useTai(() => (tuHoSoId ? signingApi.chiTiet(tuHoSoId) : Promise.resolve(null)), [tuHoSoId]);
   const [hoSo, setHoSo] = useState<HoSoChiTiet | null>(null);
   const [tep, setTep] = useState<ArrayBuffer | null>(null);
   const [quyTrinh, setQuyTrinh] = useState<QuyTrinh | null>(null);
@@ -726,7 +761,12 @@ export default function TaoHoSoPage() {
       : undefined} />;
   }
   if (!hoSo) {
-    return nhapId ? <DangTai /> : <Buoc1 onXong={(h, b) => { setHoSo(h); setTep(b); }} />;
+    if (nhapId) return <DangTai />;
+    if (tuHoSoId) {
+      if (tuHoSo.loi) return <LoiTai thongBao={loi(tuHoSo.loi)} onThuLai={tuHoSo.tai} />;
+      if (tuHoSo.duLieu?.id !== tuHoSoId) return <DangTai />;
+    }
+    return <Buoc1 key={tuHoSoId ?? 0} tuHoSo={tuHoSo.duLieu ?? undefined} onXong={(h, b) => { setHoSo(h); setTep(b); }} />;
   }
   if (quyTrinhMoi) return (
     <Card className="p-5 space-y-4">

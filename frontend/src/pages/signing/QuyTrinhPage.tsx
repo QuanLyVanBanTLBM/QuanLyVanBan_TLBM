@@ -7,6 +7,7 @@
  * trong phạm vi đã chọn, không có ai thì cảnh báo (#275 mục 8).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card } from '@components/common';
 import { BoLocKhung, TruongLoc } from '@components/signing/BoLocTrinhKy';
 import { DangTai, HopThoai, LoiTai, Rong, ThongBao, TrangThaiBadge, TruongNhap } from '@components/signing/ChungUI';
@@ -937,6 +938,9 @@ export default function QuyTrinhPage() {
   const [dangThaoTac, setDangThaoTac] = useState(false);
   const [thongBao, setThongBao] = useState('');
   const quanLy = coQuyen(toi, 'manage_signing_process');
+  // Mở từ một hồ sơ ("Tạo quy trình mới cho hồ sơ này"): giữ đường quay lại hồ sơ đó
+  const [params] = useSearchParams();
+  const hoSoId = Number(params.get('ho_so')) || null;
 
   // Mỗi lần bấm là một thao tác: nhấn đúp "Tạo phiên bản mới" không được sinh hai phiên bản
   const thaoTac = async (q: QuyTrinh, loai: 'kich-hoat' | 'ngung' | 'tiep-tuc' | 'nhan-ban') => {
@@ -997,6 +1001,14 @@ export default function QuyTrinhPage() {
           </TruongLoc>
         </div>
       </BoLocKhung>
+      {hoSoId && (
+        <ThongBao loai="thong_tin">
+          {t('taoTu.huongDanQuyTrinh', { so: `#${hoSoId}` })}{' '}
+          <Link to={`/approvals/${hoSoId}`} className="font-semibold text-primary underline underline-offset-2">{t('taoTu.moHoSoCu')}</Link>
+          {' · '}
+          <Link to={`/approvals/tao-moi?tu_ho_so=${hoSoId}`} className="font-semibold text-primary underline underline-offset-2">{t('taoTu.taoHoSo')}</Link>
+        </ThongBao>
+      )}
       {!quanLy && <ThongBao loai="thong_tin">{t('quyTrinh.chiQuanLy')}</ThongBao>}
       {thongBao && <ThongBao>{thongBao}</ThongBao>}
       {ds.dangTai && <DangTai />}
