@@ -31,6 +31,7 @@ class TaskImportantAndGroupTests(WorkTestBase):
             "hostId": self.host.pk,
             "directorIds": [self.director.pk],
             "participantIds": [self.member.pk],
+            "donViIds": [self.default_unit.pk],
         }
         data.update(overrides)
         return data

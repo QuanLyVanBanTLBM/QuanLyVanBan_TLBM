@@ -356,25 +356,24 @@ class TaskWriteSerializer(serializers.Serializer):
             "incorrect_type": "Người chủ trì không hợp lệ. Hãy chọn lại người chủ trì trong danh sách.",
         },
     )
+    # Chỉ người chủ trì là bắt buộc; chỉ đạo và cán bộ tham gia có thể bỏ trống.
+    # `default=list` chỉ áp dụng khi tạo mới: PATCH (partial) bỏ qua default nên quy tắc
+    # "gửi đủ cả 3 vai trò khi đổi người liên quan" bên dưới vẫn giữ nguyên.
     directorIds = serializers.PrimaryKeyRelatedField(
         source="directors",
         many=True,
-        allow_empty=False,
+        required=False,
+        allow_empty=True,
+        default=list,
         queryset=User.objects.filter(is_active=True),
-        error_messages={
-            "required": "Hãy chọn ít nhất một người chỉ đạo - theo dõi tiến độ.",
-            "empty": "Hãy chọn ít nhất một người chỉ đạo - theo dõi tiến độ.",
-        },
     )
     participantIds = serializers.PrimaryKeyRelatedField(
         source="participants",
         many=True,
-        allow_empty=False,
+        required=False,
+        allow_empty=True,
+        default=list,
         queryset=User.objects.filter(is_active=True),
-        error_messages={
-            "required": "Hãy chọn ít nhất một cán bộ tham gia giải quyết công việc.",
-            "empty": "Hãy chọn ít nhất một cán bộ tham gia giải quyết công việc.",
-        },
     )
     isPublic = serializers.BooleanField(source="is_public", required=False, default=True)
     isImportant = serializers.BooleanField(source="is_important", required=False, default=False)
@@ -391,6 +390,10 @@ class TaskWriteSerializer(serializers.Serializer):
         error_messages={"invalid": "Danh sách nhóm quyền không hợp lệ. Hãy chọn lại nhóm quyền."},
     )
     clearDonVi = serializers.BooleanField(source="clear_don_vi", required=False, default=False)
+    # Form gửi multipart: danh sách rỗng không có mặt trong request. Khi sửa công việc và bỏ hết
+    # người chỉ đạo / cán bộ tham gia, frontend gửi cờ này để báo "danh sách rỗng" một cách tường minh.
+    clearDirectors = serializers.BooleanField(source="clear_directors", required=False, default=False)
+    clearParticipants = serializers.BooleanField(source="clear_participants", required=False, default=False)
     clearNhomQuyen = serializers.BooleanField(source="clear_nhom_quyen", required=False, default=False)
     documentType = serializers.ChoiceField(
         source="document_type",
@@ -459,6 +462,10 @@ class TaskWriteSerializer(serializers.Serializer):
                 "Hãy chọn hạn xử lý từ hôm nay trở đi."
             )
 
+        for flag, field_name in (("clear_directors", "directors"), ("clear_participants", "participants")):
+            if attrs.pop(flag, False) and field_name not in attrs:
+                attrs[field_name] = []
+
         people_sent = [name for name in self.PEOPLE_FIELDS if name in attrs]
         if instance is not None and 0 < len(people_sent) < len(self.PEOPLE_FIELDS):
             errors["non_field_errors"] = [
@@ -466,6 +473,9 @@ class TaskWriteSerializer(serializers.Serializer):
             ]
         elif people_sent:
             errors.update(self._validate_one_role_per_person(attrs))
+
+        if not errors:
+            errors.update(self._validate_don_vi_and_solvers(attrs))
 
         document_type = attrs.get("document_type", getattr(instance, "document_type", None))
         document_id = attrs.get("document_id", getattr(instance, "document_id", None))
@@ -519,6 +529,51 @@ class TaskWriteSerializer(serializers.Serializer):
         if errors:
             raise serializers.ValidationError(errors)
         return attrs
+
+    def _validate_don_vi_and_solvers(self, attrs):
+        """
+        Phòng ban phối hợp không bắt buộc (có thể chia sẻ theo nhóm phân quyền). Khi công việc có
+        phòng ban phối hợp, cán bộ giải quyết (chủ trì, cán bộ tham gia) phải thuộc các phòng ban đó
+        (issue #948). Người chỉ đạo - theo dõi tiến độ không bị giới hạn.
+
+        Công việc đã có cán bộ ngoài phòng ban vẫn sửa được: khi cập nhật chỉ kiểm tra cán bộ giải
+        quyết MỚI được thêm vào công việc.
+        """
+        instance = self.instance
+        if "don_vi_ids" in attrs:
+            don_vi_ids = set(attrs["don_vi_ids"] or [])
+        elif instance is not None and attrs.get("clear_don_vi"):
+            don_vi_ids = set()
+        elif instance is not None:
+            don_vi_ids = set(instance.don_vi_links.values_list("don_vi_id", flat=True))
+        else:
+            don_vi_ids = set()
+
+        if not don_vi_ids or "host" not in attrs:
+            return {}
+        existing_solvers = set()
+        if instance is not None:
+            existing_solvers = set(
+                instance.participants.filter(
+                    role__in=[ParticipantRole.CHU_TRI, ParticipantRole.THAM_GIA]
+                ).values_list("user_id", flat=True)
+            )
+        for field_name, users in (
+            ("hostId", [attrs["host"]]),
+            ("participantIds", attrs.get("participants") or []),
+        ):
+            for user in users:
+                if user.pk in existing_solvers or user.don_vi_id in don_vi_ids:
+                    continue
+                current = getattr(getattr(user, "don_vi", None), "ten", "") or "chưa có phòng ban"
+                return {
+                    field_name: (
+                        f"Cán bộ {employee_full_name(user)} ({current}) không thuộc các phòng ban đã chọn "
+                        "cho công việc. Hãy chọn cán bộ khác trong các phòng ban đã chọn, "
+                        "chọn thêm phòng ban của cán bộ này, hoặc bỏ trống phòng ban phối hợp."
+                    )
+                }
+        return {}
 
     def _validate_one_role_per_person(self, attrs):
         # Bỏ id trùng trong cùng một danh sách (chọn 2 lần cùng một người).

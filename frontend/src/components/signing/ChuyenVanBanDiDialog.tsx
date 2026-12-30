@@ -7,7 +7,7 @@ import { Button } from '@components/common';
 import { HopThoai, ThongBao, TruongNhap } from '@components/signing/ChungUI';
 import OChonTim from '@components/signing/OChonTim';
 import { signingApi } from '@lib/signing/api';
-import { GIOI_HAN, LOP_O_NHAP } from '@lib/signing/dinhDang';
+import { GIOI_HAN, LOP_O_NHAP, maTepHoSo } from '@lib/signing/dinhDang';
 import { useTai } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSoChiTiet } from '@lib/signing/types';
@@ -40,7 +40,7 @@ export default function ChuyenVanBanDiDialog({
   const homNay = new Date().toISOString().slice(0, 10);
 
   const [soHieu, setSoHieu] = useState(
-    hoSo.so_hieu_van_ban ? `DT-${hoSo.so_hieu_van_ban}` : `DT-HS-${hoSo.id}`,
+    hoSo.so_hieu_van_ban ? `DT-${hoSo.so_hieu_van_ban}` : `DT-HS-${maTepHoSo(hoSo)}`,
   );
   const [trichYeu, setTrichYeu] = useState(hoSo.van_ban.trich_yeu || hoSo.trich_yeu_van_ban || '');
   const [noiBanHanh, setNoiBanHanh] = useState(hoSo.ten_don_vi || '');
