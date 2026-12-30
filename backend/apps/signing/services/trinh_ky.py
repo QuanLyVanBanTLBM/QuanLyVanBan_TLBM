@@ -1156,6 +1156,9 @@ def trinh_lai(yeu_cau, nguoi, *, khoa_chong_trung, han_chot=None, dia_chi_ip=Non
     _yeu_cau_nguoi_tao(yeu_cau, nguoi)
     if yeu_cau.trang_thai != enums.TrangThaiYeuCau.TU_CHOI:
         raise ConflictError(code="chi_trinh_lai_ho_so_bi_tu_choi", detail="Chỉ trình lại hồ sơ bị từ chối.")
+    if yeu_cau.chuyen_tu_id and yeu_cau.chuyen_tu.thu_hoi_luc:
+        raise ConflictError(code="ho_so_da_tra_lai_don_vi_chuyen",
+                            detail="Hồ sơ đã được trả lại đơn vị chuyển; không trình lại được.")
     _kiem_tra_van_ban_gan(nguoi, yeu_cau.document_type, yeu_cau.van_ban_id)
     quy_trinh = SigningProcess.objects.filter(
         ma_quy_trinh=yeu_cau.quy_trinh.ma_quy_trinh, trang_thai=enums.TrangThaiQuyTrinh.HOAT_DONG,

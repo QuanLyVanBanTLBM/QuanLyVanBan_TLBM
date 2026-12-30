@@ -49,6 +49,7 @@ TEN_LOAI = {
     "YEU_CAU_SUA": "Trả lại để sửa",
     "HUY": "Hồ sơ đã hủy",
     "CHUYEN_DON_VI": "Hồ sơ chuyển đến đơn vị phòng ban",
+    "TRA_LAI_CHUYEN_DON_VI": "Đơn vị nhận trả lại hồ sơ",
     "CAN_CHUYEN_VAN_BAN_DI": "Hồ sơ đã ký xong, cần chuyển sang văn bản đi",
     "THAY_NGUOI_KY": "Đã có người khác ký thay",
     "TIN_NHAN": "Tin nhắn trao đổi",
@@ -188,6 +189,12 @@ def chuyen_don_vi(chuyen, nguoi_nhan):
     for nguoi in nguoi_nhan:
         if nguoi.pk != chuyen.nguoi_chuyen_id:
             _tao(chuyen.trinh_ky, nguoi, "CHUYEN_DON_VI", f"CHUYEN_DON_VI:{chuyen.pk}:{nguoi.pk}")
+
+
+def tra_lai_chuyen_don_vi(nhat_ky, nguoi_nhan):
+    """Đơn vị nhận trả lại hồ sơ chuyển: báo người tạo và người chuyển."""
+    for nguoi in nguoi_nhan:
+        _tao(nhat_ky.trinh_ky, nguoi, "TRA_LAI_CHUYEN_DON_VI", f"TRA_LAI_CHUYEN_DON_VI:{nhat_ky.pk}:{nguoi.pk}")
 
 
 def can_chuyen_van_ban_di(yeu_cau, luot, nguoi_nhan):

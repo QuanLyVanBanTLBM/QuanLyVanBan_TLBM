@@ -555,7 +555,8 @@
     "CHUYEN_VAN_BAN_DI_DU_THAO": "Chuyển sang văn bản đi dự thảo",
     "CHUYEN_DON_VI": "Chuyển sang đơn vị phòng ban",
     "THU_HOI_CHUYEN_DON_VI": "Thu hồi lượt chuyển đơn vị",
-    "TIEP_NHAN_CHUYEN_DON_VI": "Đơn vị nhận đã tiếp nhận"
+    "TIEP_NHAN_CHUYEN_DON_VI": "Đơn vị nhận đã tiếp nhận",
+    "TRA_LAI_CHUYEN_DON_VI": "Đơn vị nhận trả lại hồ sơ"
   },
   "taiLieu": {
     "goiYTim": "Số hiệu, trích yếu, số hồ sơ, quy trình…",
@@ -835,6 +836,10 @@
     "ghiChu": "Chọn được nhiều đơn vị. Người thuộc các đơn vị này xem được hồ sơ sau khi gửi trình ký."
   },
   "chuyenDonVi": {
+    "traLai": "Trả lại hồ sơ",
+    "xacNhanTraLai": "Trả lại đơn vị chuyển",
+    "lyDoTraLai": "Lý do trả lại",
+    "moTaTraLai": "Hồ sơ trở về đơn vị chuyển kèm lý do. Đơn vị nhận không còn xem được hồ sơ này.",
     "tieuDe": "Chuyển đơn vị phòng ban",
     "nut": "Chuyển sang đơn vị phòng ban khác",
     "goiY": "Hồ sơ có thể chuyển sang đơn vị phòng ban khác để xử lý tiếp, không cần chờ ký xong.",

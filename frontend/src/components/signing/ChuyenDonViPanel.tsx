@@ -24,7 +24,7 @@ export function NhanPhienBan({ hoSo }: { hoSo: Pick<HoSo, 'so_ban_chuyen' | 'chu
   );
 }
 
-type Mo = 'chuyen' | 'thu_hoi' | 'tiep_nhan' | null;
+type Mo = 'chuyen' | 'thu_hoi' | 'tiep_nhan' | 'tra_lai' | null;
 
 function HopChuyen({ hoSo, onDong, onXong }: { hoSo: HoSoChiTiet; onDong: () => void; onXong: (moi: HoSoChiTiet) => void }) {
   const { t, loi } = useSigningT();
@@ -123,6 +123,40 @@ function HopTiepNhan({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }
   );
 }
 
+function HopTraLai({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }) {
+  const { t, loi } = useSigningT();
+  const navigate = useNavigate();
+  const [lyDo, setLyDo] = useState('');
+  const [dangLam, setDangLam] = useState(false);
+  const [thongBao, setThongBao] = useState('');
+  const gui = async () => {
+    setDangLam(true);
+    setThongBao('');
+    try {
+      await signingApi.traLaiChuyenDonVi(hoSo.id, lyDo.trim());
+      // Trả xong thì đơn vị nhận hết quyền xem hồ sơ này
+      navigate('/approvals');
+    } catch (err) {
+      setThongBao(loi(err));
+      setDangLam(false);
+    }
+  };
+  return (
+    <HopThoai moTieuDe={t('chuyenDonVi.traLai')} mo onDong={onDong} dangXuLy={dangLam}
+      chanDuoi={<>
+        <Button variant="secondary" onClick={onDong}>{t('chung.huyBo')}</Button>
+        <Button icon="fa-reply" isLoading={dangLam} disabled={!lyDo.trim()} onClick={gui}>{t('chuyenDonVi.xacNhanTraLai')}</Button>
+      </>}>
+      <ThongBao loai="thong_tin">{t('chuyenDonVi.moTaTraLai')}</ThongBao>
+      <TruongNhap nhan={t('chuyenDonVi.lyDoTraLai')} batBuoc>
+        <textarea className={LOP_O_NHAP} rows={3} maxLength={GIOI_HAN.ghiChu} value={lyDo} aria-label={t('chuyenDonVi.lyDoTraLai')}
+          onChange={(e) => setLyDo(e.target.value)} />
+      </TruongNhap>
+      {thongBao && <ThongBao>{thongBao}</ThongBao>}
+    </HopThoai>
+  );
+}
+
 export default function ChuyenDonViPanel({ hoSo, onXong }: { hoSo: HoSoChiTiet; onXong: (moi: HoSoChiTiet) => void }) {
   const { t, loi, lang } = useSigningT();
   const [mo, setMo] = useState<Mo>(null);
@@ -175,10 +209,12 @@ export default function ChuyenDonViPanel({ hoSo, onXong }: { hoSo: HoSoChiTiet; 
       <div className="flex flex-wrap gap-2 empty:hidden">
         {quyen.chuyen_don_vi && <Button size="sm" icon="fa-right-left" onClick={() => setMo('chuyen')}>{t('chuyenDonVi.nut')}</Button>}
         {quyen.tiep_nhan && <Button size="sm" icon="fa-inbox" onClick={() => setMo('tiep_nhan')}>{t('chuyenDonVi.tiepNhan')}</Button>}
+        {quyen.tra_lai_chuyen && <Button size="sm" variant="secondary" icon="fa-reply" onClick={() => setMo('tra_lai')}>{t('chuyenDonVi.traLai')}</Button>}
         {quyen.thu_hoi_chuyen && <Button size="sm" variant="secondary" icon="fa-rotate-left" onClick={() => setMo('thu_hoi')}>{t('chuyenDonVi.thuHoi')}</Button>}
       </div>
       {mo === 'chuyen' && <HopChuyen hoSo={hoSo} onDong={() => setMo(null)} onXong={xong} />}
       {mo === 'tiep_nhan' && <HopTiepNhan hoSo={hoSo} onDong={() => setMo(null)} />}
+      {mo === 'tra_lai' && <HopTraLai hoSo={hoSo} onDong={() => setMo(null)} />}
       <HopThoai moTieuDe={t('chuyenDonVi.thuHoi')} mo={mo === 'thu_hoi'} onDong={() => setMo(null)} dangXuLy={dangLam}
         chanDuoi={<>
           <Button variant="secondary" onClick={() => setMo(null)}>{t('chung.quayLai')}</Button>

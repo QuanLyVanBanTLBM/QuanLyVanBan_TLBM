@@ -240,6 +240,10 @@ class ChuyenDonViSerializer(serializers.Serializer):
     ghi_chu = serializers.CharField(max_length=MAX_GHI_CHU, required=False, allow_blank=True, default="")
 
 
+class TraLaiChuyenDonViSerializer(serializers.Serializer):
+    ly_do = serializers.CharField(max_length=MAX_GHI_CHU)
+
+
 class TiepNhanChuyenDonViSerializer(serializers.Serializer):
     quy_trinh = serializers.PrimaryKeyRelatedField(queryset=SigningProcess.objects.all())
 
@@ -626,7 +630,8 @@ class TrinhKyChiTietSerializer(TrinhKySerializer):
         return {"huy": trinh_ky_service.duoc_huy(obj, nguoi),
                 "chuyen_don_vi": chuyen_don_vi_service.duoc_chuyen(obj, nguoi),
                 "thu_hoi_chuyen": chuyen_don_vi_service.duoc_thu_hoi(obj, nguoi),
-                "tiep_nhan": chuyen_don_vi_service.duoc_tiep_nhan(obj, nguoi)}
+                "tiep_nhan": chuyen_don_vi_service.duoc_tiep_nhan(obj, nguoi),
+                "tra_lai_chuyen": chuyen_don_vi_service.duoc_tra_lai(obj, nguoi)}
 
     def get_tai_lieu_tham_khao(self, obj):
         ds = SigningReferenceFile.objects.filter(trinh_ky=obj).select_related("nguoi_tai_len").order_by("created_at", "id")

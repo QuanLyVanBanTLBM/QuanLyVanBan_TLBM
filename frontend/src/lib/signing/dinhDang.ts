@@ -165,7 +165,8 @@ export function chiTietNhatKy(e: NhatKy, t: HamDich): string {
     return phienBan ? t('chiTiet.quyTrinhThayThe', { so: Number(phienBan) }) : '';
   }
   return ['KY', 'TU_CHOI', 'YEU_CAU_SUA', 'HUY_TRINH_KY', 'THAY_NGUOI_KY', 'CHUYEN_DON_VI',
-    'THU_HOI_CHUYEN_DON_VI', 'TIEP_NHAN_CHUYEN_DON_VI', 'GIAI_QUYET_YEU_CAU_SUA', 'GUI_TRINH_KY'].includes(e.hanh_dong)
+    'THU_HOI_CHUYEN_DON_VI', 'TIEP_NHAN_CHUYEN_DON_VI',
+    'TRA_LAI_CHUYEN_DON_VI', 'GIAI_QUYET_YEU_CAU_SUA', 'GUI_TRINH_KY'].includes(e.hanh_dong)
     ? e.chi_tiet
     : '';
 }

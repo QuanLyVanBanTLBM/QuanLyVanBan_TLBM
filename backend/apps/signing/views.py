@@ -45,7 +45,8 @@ from .serializers import (
     GuiTrinhKySerializer, HuyTrinhKySerializer,
     KhoaQuyenKySerializer, KySerializer, LienKetVanBanDiSerializer, PinOtpHuySerializer, PinOtpYeuCauSerializer,
     PinOtpXacNhanSerializer, QuyTrinhInputSerializer, QuyTrinhSerializer, TaiLieuThamKhaoSerializer,
-    TIEN_TRINH_NAP_TRUOC, TiepNhanChuyenDonViSerializer, TrinhKyChiTietSerializer,
+    TIEN_TRINH_NAP_TRUOC, TiepNhanChuyenDonViSerializer, TraLaiChuyenDonViSerializer,
+    TrinhKyChiTietSerializer,
     TrinhKySerializer, TrinhKySuaSerializer, ThayNguoiKySerializer, TrinhKyTaoSerializer, TrinhLaiSerializer,
     TinNhanInputSerializer, TinNhanSerializer, TuChoiSerializer, YeuCauOtpKySerializer, YeuCauSuaSerializer,
     YeuCauSuaThreadSerializer,
@@ -504,6 +505,18 @@ class TiepNhanChuyenDonViView(SigningAPIView):
         data.is_valid(raise_exception=True)
         moi = chuyen_don_vi_service.tiep_nhan(ho_so, request.user, dia_chi_ip=_ip(request), **data.validated_data)
         return Response(_du_lieu_chi_tiet_trinh_ky(moi, request), status=status.HTTP_201_CREATED)
+
+
+class TraLaiChuyenDonViView(SigningAPIView):
+    """POST /trinh-ky/<pk>/tra-lai-chuyen/ {ly_do}: đơn vị nhận trả hồ sơ về đơn vị chuyển. Không trả dữ liệu hồ sơ vì
+    đơn vị nhận hết quyền xem."""
+
+    def post(self, request, pk):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        data = TraLaiChuyenDonViSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        chuyen_don_vi_service.tra_lai(ho_so, request.user, dia_chi_ip=_ip(request), **data.validated_data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class BinhLuanHoSoView(SigningAPIView):
