@@ -62,7 +62,7 @@ export function tenBangChungTaiVe(hoSoId: number | string): string {
 }
 
 /** Giới hạn độ dài nhập tay, khớp serializer backend (`serializers.py`). */
-export const GIOI_HAN = { trichYeu: 1000, ghiChu: 2000, lyDo: 2000, tinNhan: 2000, tenQuyTrinh: 255, maQuyTrinh: 50, soGio: 24 * 365, soNgay: 365, soNgayHieuLuc: 3650 } as const;
+export const GIOI_HAN = { trichYeu: 1000, ghiChu: 2000, lyDo: 2000, tinNhan: 2000, tenQuyTrinh: 255, maQuyTrinh: 50, soGio: 24 * 365, soNgay: 365 } as const;
 export const TEP_TOI_DA_BYTE = 20 * 1024 * 1024;
 
 /** Lưu blob đã tải (có xác thực) xuống máy với tên tệp cho trước. */

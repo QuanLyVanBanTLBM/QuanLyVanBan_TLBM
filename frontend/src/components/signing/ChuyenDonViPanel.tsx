@@ -81,8 +81,7 @@ function HopTiepNhan({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }
   const [thongBao, setThongBao] = useState('');
   // Cùng điều kiện với bước tạo hồ sơ; máy chủ kiểm lại
   const dungDuoc = (quyTrinh.duLieu ?? []).filter(
-    (p) => !p.het_han
-      && (p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id)));
+    (p) => p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id));
   const gui = async () => {
     setDangLam(true);
     setThongBao('');

@@ -35,7 +35,7 @@ class SigningProcess(models.Model):
         "organizations.DonVi", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     so_ngay_xu_ly = models.PositiveIntegerField(null=True, blank=True)
-    # Ngày cuối còn hiệu lực (tính cả ngày đó); trống là không thời hạn.
+    # Không còn dùng (đã bỏ thời hạn quy trình); giữ cột để không mất dữ liệu đã lưu.
     hieu_luc_den = models.DateField(null=True, blank=True)
     cau_hinh_nhac_han = models.JSONField(null=True, blank=True)
     create_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+", db_column="nguoi_tao_id")
@@ -55,17 +55,6 @@ class SigningProcess(models.Model):
                 name="chk_signing_process_don_vi_ap_dung",
             ),
         ]
-
-    @property
-    def so_ngay_hieu_luc(self):
-        """Số ngày hiệu lực kể từ ngày tạo, như người dùng đã nhập; None là không thời hạn."""
-        if self.hieu_luc_den is None:
-            return None
-        return (self.hieu_luc_den - timezone.localdate(self.created_at)).days
-
-    @property
-    def het_han(self):
-        return self.hieu_luc_den is not None and self.hieu_luc_den < timezone.localdate()
 
     def __str__(self):
         return f"{self.ma_quy_trinh} v{self.phien_ban}"

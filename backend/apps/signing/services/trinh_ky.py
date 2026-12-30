@@ -292,8 +292,6 @@ def _kiem_tra_han_chot(han_chot):
 def kiem_tra_quy_trinh(quy_trinh, nguoi_tao):
     if quy_trinh.trang_thai != enums.TrangThaiQuyTrinh.HOAT_DONG:
         raise ConflictError(code="quy_trinh_khong_hoat_dong", detail="Chỉ trình ký theo quy trình đang hoạt động.")
-    if quy_trinh.het_han:
-        raise ConflictError(code="quy_trinh_het_han", detail="Quy trình ký đã hết hiệu lực; hãy chọn quy trình khác.")
     if not SigningProcess.objects.filter(pk=quy_trinh.pk).filter(process_service.dung_duoc(nguoi_tao)).exists():
         raise _loi("quy_trinh_khong_ap_dung", "Chỉ chọn quy trình công ty hoặc quy trình phòng ban của đơn vị mình.",
                    status.HTTP_403_FORBIDDEN, quy_trinh=["Quy trình không áp dụng cho đơn vị của người trình."])
