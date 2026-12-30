@@ -1217,14 +1217,37 @@ class TaskCreateApiTests(WorkTestBase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(sorted(response.data["myRoles"]), ["CHU_TRI", "NGUOI_TAO"])
 
-    def test_thieu_chi_dao_va_tham_gia_bi_chan(self):
+    def test_chi_can_chu_tri_khong_can_chi_dao_va_tham_gia(self):
+        # Issue #947: tạo mới chỉ bắt buộc người chủ trì.
         self.login(self.creator)
         data = self.payload()
         del data["directorIds"], data["participantIds"]
         response = self.client.post("/api/work/tasks/", data, format="multipart")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data["host"]["id"], self.host.pk)
+        self.assertEqual(response.data["directors"], [])
+        self.assertEqual(response.data["participants"], [])
+        task = Task.objects.get(pk=response.data["id"])
+        self.assertEqual(
+            list(task.participants.values_list("role", flat=True)), [ParticipantRole.CHU_TRI]
+        )
+
+    def test_gui_json_danh_sach_rong_van_tao_duoc(self):
+        self.login(self.creator)
+        response = self.client.post(
+            "/api/work/tasks/", self.payload(directorIds=[], participantIds=[]), format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+
+    def test_thieu_chu_tri_van_bi_chan(self):
+        self.login(self.creator)
+        data = self.payload()
+        del data["hostId"]
+        response = self.client.post("/api/work/tasks/", data, format="multipart")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("directorIds", response.data)
-        self.assertIn("participantIds", response.data)
+        self.assertIn("hostId", response.data)
+        self.assertIn("chủ trì", str(response.data["hostId"][0]))
 
     def test_file_sai_dinh_dang_bi_chan(self):
         self.login(self.creator)
@@ -1572,6 +1595,44 @@ class TaskUpdateDeleteApiTests(WorkTestBase):
         self.login(self.creator)
         response = self.client.patch(self.task_url(task), {"hostId": self.director.pk}, format="multipart")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_sua_bo_het_chi_dao_va_tham_gia_bang_co_clear(self):
+        # Multipart không gửi được danh sách rỗng: frontend gửi cờ clearDirectors / clearParticipants.
+        task = self.make_task()
+        self.login(self.creator)
+        response = self.client.patch(self.task_url(task), {
+            "hostId": self.host.pk,
+            "clearDirectors": "true",
+            "clearParticipants": "true",
+        }, format="multipart")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data["host"]["id"], self.host.pk)
+        self.assertEqual(response.data["directors"], [])
+        self.assertEqual(response.data["participants"], [])
+
+    def test_co_clear_khong_xoa_khi_van_gui_danh_sach(self):
+        task = self.make_task()
+        self.login(self.creator)
+        response = self.client.patch(self.task_url(task), {
+            "hostId": self.host.pk,
+            "directorIds": [self.director.pk],
+            "clearDirectors": "true",
+            "clearParticipants": "true",
+        }, format="multipart")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual([p["id"] for p in response.data["directors"]], [self.director.pk])
+        self.assertEqual(response.data["participants"], [])
+
+    def test_sua_truong_khac_khong_dong_cham_nguoi_lien_quan(self):
+        task = self.make_task()
+        self.login(self.creator)
+        response = self.client.patch(self.task_url(task), {"title": "Tiêu đề mới"}, format="multipart")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual([p["id"] for p in response.data["directors"]], [self.director.pk])
+        self.assertEqual([p["id"] for p in response.data["participants"]], [self.member.pk])
 
     def test_nguoi_tao_xoa_cong_viec_da_dong_bang_va_xoa_file(self):
         task = self.make_task(created_offset=-5, due_offset=-1)

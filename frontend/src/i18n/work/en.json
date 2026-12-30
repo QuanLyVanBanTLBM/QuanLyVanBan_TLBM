@@ -202,8 +202,6 @@
       "errDueDateBeforeCreated": "Due date is before the created date. Please select a due date on or after the created date.",
       "errDueDatePast": "The due date is in the past, so the task will be locked immediately after saving. Please select a due date from today onwards.",
       "errHost": "Please select a lead handler for the task.",
-      "errDirectors": "Please select at least one supervisor to monitor progress.",
-      "errParticipants": "Please select at least one participating staff member.",
       "errRoleOverlap": "A staff member holds two roles. Each person can hold only one role per task — please remove them from one role.",
       "donViPruned": "Removed {count} staff who are not in the selected coordinating departments. Choose the lead or participants again if needed.",
       "solverDonViHint": "The lead and participants can only be chosen from the selected coordinating departments. Leave departments empty to choose any staff."

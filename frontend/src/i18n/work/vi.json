@@ -202,8 +202,6 @@
       "errDueDateBeforeCreated": "Ngày xử lý đang trước ngày tạo. Hãy chọn ngày xử lý bằng hoặc sau ngày tạo.",
       "errDueDatePast": "Hạn xử lý đã ở trong quá khứ nên công việc sẽ bị khóa ngay sau khi lưu. Hãy chọn hạn xử lý từ hôm nay trở đi.",
       "errHost": "Hãy chọn người chủ trì giải quyết công việc.",
-      "errDirectors": "Hãy chọn ít nhất một người chỉ đạo - theo dõi tiến độ.",
-      "errParticipants": "Hãy chọn ít nhất một cán bộ tham gia giải quyết công việc.",
       "errRoleOverlap": "Có cán bộ đang giữ hai vai trò. Mỗi cán bộ chỉ giữ một vai trò trong công việc, hãy bỏ cán bộ đó khỏi một vai trò.",
       "donViPruned": "Đã bỏ chọn {count} cán bộ không thuộc các phòng ban phối hợp đã chọn. Hãy chọn lại chủ trì hoặc cán bộ tham gia nếu cần.",
       "solverDonViHint": "Chủ trì và cán bộ tham gia chỉ chọn được trong các phòng ban phối hợp đã chọn. Bỏ trống phòng ban để chọn cán bộ bất kỳ."
