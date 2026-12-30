@@ -72,8 +72,8 @@ export function useEmployeeSearch(enabled: boolean, filterGroupId: number | null
 }
 
 /**
- * Lọc lựa chọn cán bộ: bỏ người đã giữ vai trò khác, và khi có `donViIds` thì chỉ giữ cán bộ
- * thuộc các phòng ban đó (issue #948). `donViIds` undefined = không giới hạn theo phòng ban.
+ * Lọc lựa chọn cán bộ: bỏ người đã giữ vai trò khác, và khi `donViIds` có phần tử thì chỉ giữ cán bộ
+ * thuộc các phòng ban đó (issue #948). `donViIds` undefined hoặc rỗng = không giới hạn theo phòng ban.
  */
 export function selectableEmployees(
   options: Employee[],
@@ -83,14 +83,13 @@ export function selectableEmployees(
   return options.filter(
     (item) =>
       !excludeIds.includes(item.id) &&
-      (donViIds === undefined || (item.donViId != null && donViIds.includes(item.donViId))),
+      (!donViIds?.length || (item.donViId != null && donViIds.includes(item.donViId))),
   );
 }
 
 /** Câu hiện khi danh sách lựa chọn trống, có hướng dẫn bước tiếp theo. */
 export function emptyOptionsMessage(t: (key: string) => string, donViIds?: number[]): string {
-  if (donViIds === undefined) return t('work.employees.noResults');
-  if (donViIds.length === 0) return t('work.employees.chooseDonViFirst');
+  if (!donViIds?.length) return t('work.employees.noResults');
   return t('work.employees.noResultsInDonVi');
 }
 
@@ -105,7 +104,7 @@ interface EmployeeSelectProps {
   allowClear?: boolean;
   /** Danh sách nhóm phân quyền dùng để lọc nhanh cán bộ trong dropdown. */
   recipientGroups?: TaskRecipientGroup[];
-  /** Chỉ cho chọn cán bộ thuộc các phòng ban này; bỏ trống prop = không giới hạn. */
+  /** Chỉ cho chọn cán bộ thuộc các phòng ban này; không truyền hoặc rỗng = không giới hạn. */
   donViIds?: number[];
 }
 

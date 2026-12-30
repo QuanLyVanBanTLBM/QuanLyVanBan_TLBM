@@ -7,6 +7,7 @@ import { downloadAttachment } from '../api/taskActions';
 import { createTask, getTask, updateTask } from '../api/tasks';
 import { Attachment, TaskDetail, TaskFormValues, TaskRecipientGroup } from '../types/task';
 import DateInput, { todayIso } from './DateInput';
+import CompactMultiCheckDropdown, { MultiCheckOption } from './CompactMultiCheckDropdown';
 import EmployeeMultiSelect from './EmployeeMultiSelect';
 import EmployeeSelect from './EmployeeSelect';
 import FilePicker, { fileIconClass, formatFileSize } from './FilePicker';
@@ -27,11 +28,11 @@ type FieldName =
   | 'hostId'
   | 'directorIds'
   | 'participantIds'
-  | 'donViIds'
   | 'nhomQuyenIds'
   | 'attachments';
 
 type FieldErrors = Partial<Record<FieldName, string>>;
+type ScopeSourceMode = 'unit' | 'group' | 'both';
 
 const FIELD_NAMES: FieldName[] = [
   'title',
@@ -41,7 +42,6 @@ const FIELD_NAMES: FieldName[] = [
   'hostId',
   'directorIds',
   'participantIds',
-  'donViIds',
   'nhomQuyenIds',
   'attachments',
 ];
@@ -72,7 +72,7 @@ function emptyValues(): TaskFormValues {
   };
 }
 
-function validate(values: TaskFormValues, isEdit: boolean, requireDonVi: boolean): FieldErrors {
+function validate(values: TaskFormValues, isEdit: boolean): FieldErrors {
   const errors: FieldErrors = {};
   const today = todayIso();
 
@@ -93,7 +93,6 @@ function validate(values: TaskFormValues, isEdit: boolean, requireDonVi: boolean
     errors.dueDate = t('work.taskForm.errDueDatePast');
   }
 
-  if (requireDonVi && !values.donViIds.length) errors.donViIds = t('work.taskForm.errDonVi');
   if (values.hostId === null) errors.hostId = t('work.taskForm.errHost');
   if (!values.directorIds.length) errors.directorIds = t('work.taskForm.errDirectors');
   if (!values.participantIds.length) {
@@ -200,20 +199,19 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [donViList, setDonViList] = useState<DonViOption[]>([]);
-  const [donViSearch, setDonViSearch] = useState('');
+  const [donViLoaded, setDonViLoaded] = useState(false);
   const [recipientGroups, setRecipientGroups] = useState<TaskRecipientGroup[]>([]);
   const [recipientGroupsLoaded, setRecipientGroupsLoaded] = useState(false);
-  const [nhomQuyenSearch, setNhomQuyenSearch] = useState('');
-  // Phòng ban của từng cán bộ (id cán bộ -> id phòng ban) để bỏ chọn người không còn thuộc phòng ban.
+  const [openDropdown, setOpenDropdown] = useState<'donVi' | 'nhomQuyen' | null>(null);
+  const [scopeMode, setScopeMode] = useState<ScopeSourceMode>('unit');
+  // Phòng ban của từng cán bộ (id cán bộ -> id phòng ban), dùng để bỏ chọn người không thuộc phòng ban đã chọn.
   const [employeeUnits, setEmployeeUnits] = useState<Record<number, number | null>>({});
   const [donViNotice, setDonViNotice] = useState('');
-  // Công việc cũ (trước issue #948) có thể chưa có phòng ban hoặc có cán bộ ngoài phòng ban:
-  // giữ nguyên những người đó, chỉ áp quy tắc cho người được chọn mới.
-  const [legacy, setLegacy] = useState<{ hadDonVi: boolean; solverIds: number[] }>({
-    hadDonVi: false,
-    solverIds: [],
-  });
-  const requireDonVi = !isEdit || legacy.hadDonVi;
+  // Chủ trì / cán bộ tham gia đã có sẵn trong công việc đang sửa: giữ nguyên, chỉ áp quy tắc cho người chọn mới.
+  const [existingSolverIds, setExistingSolverIds] = useState<number[]>([]);
+  // Phòng ban phối hợp không bắt buộc. Khi có chọn (chế độ Theo phòng ban / Kết hợp cả 2) thì chủ trì và
+  // cán bộ tham gia chỉ chọn trong các phòng ban đó; để trống hoặc chế độ Theo nhóm phân quyền thì chọn tự do.
+  const solverDonViIds = scopeMode === 'group' ? [] : values.donViIds;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -233,7 +231,14 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
   }, [open]);
 
   useEffect(() => {
-    listAllDonVi().then(setDonViList).catch(() => {});
+    listAllDonVi()
+      .then((items) => {
+        setDonViList(items);
+        setDonViLoaded(true);
+      })
+      .catch(() => {
+        setDonViLoaded(true);
+      });
   }, []);
 
   useEffect(() => {
@@ -251,19 +256,20 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     return () => controller.abort();
   }, [open]);
 
-  const filteredDonVi = useMemo(() => {
-    if (!donViSearch.trim()) return donViList;
-    const q = donViSearch.toLowerCase();
-    return donViList.filter((d) => d.ten.toLowerCase().includes(q));
-  }, [donViList, donViSearch]);
+  const donViOptions = useMemo<MultiCheckOption[]>(
+    () => donViList.map((d) => ({ id: d.id, label: d.ten })),
+    [donViList],
+  );
 
-  const filteredRecipientGroups = useMemo(() => {
-    if (!nhomQuyenSearch.trim()) return recipientGroups;
-    const q = nhomQuyenSearch.toLowerCase();
-    return recipientGroups.filter(
-      (g) => g.name.toLowerCase().includes(q) || (g.ma_nhom_quyen || '').toLowerCase().includes(q),
-    );
-  }, [recipientGroups, nhomQuyenSearch]);
+  const recipientGroupOptions = useMemo<MultiCheckOption[]>(
+    () =>
+      recipientGroups.map((g) => ({
+        id: g.id,
+        label: g.name,
+        secondaryLabel: g.ma_nhom_quyen || undefined,
+      })),
+    [recipientGroups],
+  );
 
   useEffect(() => {
     if (!open) return undefined;
@@ -272,11 +278,13 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     setFormError('');
     setLockedReason('');
     setExistingFiles([]);
+    setOpenDropdown(null);
     setDonViNotice('');
-    setLegacy({ hadDonVi: false, solverIds: [] });
+    setExistingSolverIds([]);
 
     if (taskId === null) {
       setValues(emptyValues());
+      setScopeMode('unit');
       return undefined;
     }
 
@@ -284,15 +292,20 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     setLoading(true);
     getTask(taskId, controller.signal)
       .then((task) => {
-        setValues(toFormValues(task));
-        setLegacy({
-          hadDonVi: task.donViIds.length > 0,
-          solverIds: [
-            ...(task.host ? [task.host.id] : []),
-            ...task.participants.map((person) => person.id),
-          ],
-        });
+        const nextValues = toFormValues(task);
+        setValues(nextValues);
+        setExistingSolverIds([
+          ...(task.host ? [task.host.id] : []),
+          ...task.participants.map((person) => person.id),
+        ]);
         setExistingFiles(task.attachments);
+        if (nextValues.donViIds.length > 0 && nextValues.nhomQuyenIds.length > 0) {
+          setScopeMode('both');
+        } else if (nextValues.nhomQuyenIds.length > 0) {
+          setScopeMode('group');
+        } else {
+          setScopeMode('unit');
+        }
         if (!task.permissions.canEdit) {
           setLockedReason(
             t('work.taskForm.lockedReason', { status: task.statusLabel }),
@@ -313,11 +326,15 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     setErrors((previous) => ({ ...previous, [key]: undefined }));
   };
 
-  /** Đổi phòng ban: bỏ chọn chủ trì / cán bộ tham gia không còn thuộc các phòng ban đã chọn. */
-  const changeDonVi = (next: number[]) => {
-    const allowed = new Set(next);
+  /**
+   * Áp phòng ban dùng để lọc cán bộ giải quyết: bỏ chọn chủ trì / cán bộ tham gia không thuộc các phòng ban đó.
+   * Danh sách rỗng (không chọn phòng ban, hoặc chế độ Theo nhóm phân quyền) thì không bỏ ai.
+   */
+  const pruneSolvers = (filterDonViIds: number[], nextValues: Partial<TaskFormValues> = {}) => {
+    const allowed = new Set(filterDonViIds);
     const keep = (employeeId: number) => {
-      if (legacy.solverIds.includes(employeeId) || !(employeeId in employeeUnits)) return true;
+      if (allowed.size === 0) return true;
+      if (existingSolverIds.includes(employeeId) || !(employeeId in employeeUnits)) return true;
       const unit = employeeUnits[employeeId];
       return unit !== null && allowed.has(unit);
     };
@@ -326,12 +343,17 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     const removed = (hostKept ? 0 : 1) + values.participantIds.length - participantIds.length;
     setValues((previous) => ({
       ...previous,
-      donViIds: next,
+      ...nextValues,
       hostId: hostKept ? previous.hostId : null,
       participantIds: previous.participantIds.filter(keep),
     }));
-    setErrors((previous) => ({ ...previous, donViIds: undefined }));
     setDonViNotice(removed ? tr('work.taskForm.donViPruned', { count: String(removed) }) : '');
+  };
+
+  const changeScopeMode = (mode: ScopeSourceMode) => {
+    setScopeMode(mode);
+    setOpenDropdown(null);
+    pruneSolvers(mode === 'group' ? [] : values.donViIds);
   };
 
   const toggleRemoveFile = (attachmentId: number) => {
@@ -344,7 +366,12 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
   };
 
   const handleSubmit = async () => {
-    const found = validate(values, isEdit, requireDonVi);
+    const effectiveValues: TaskFormValues = {
+      ...values,
+      donViIds: scopeMode === 'group' ? [] : values.donViIds,
+      nhomQuyenIds: scopeMode === 'unit' ? [] : values.nhomQuyenIds,
+    };
+    const found = validate(effectiveValues, isEdit);
     const count = Object.values(found).filter(Boolean).length;
     if (count) {
       setErrors(found);
@@ -355,7 +382,9 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     setSaving(true);
     setFormError('');
     try {
-      const saved = isEdit ? await updateTask(taskId as number, values) : await createTask(values);
+      const saved = isEdit
+        ? await updateTask(taskId as number, effectiveValues)
+        : await createTask(effectiveValues);
       onSaved(saved, isEdit ? 'edit' : 'create');
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -368,9 +397,9 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
         const otherMessage = cause.errorFor('non_field_errors') || cause.errorFor('detail') || cause.errorFor('removeAttachmentIds');
         setFormError(
           otherMessage ||
-            (Object.keys(mapped).length
-              ? tr('work.taskForm.serverValidation')
-              : cause.message),
+          (Object.keys(mapped).length
+            ? tr('work.taskForm.serverValidation')
+            : cause.message),
         );
       } else {
         setFormError(toMessage(cause));
@@ -639,96 +668,6 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <Field
-                label={tr('work.taskForm.labelDonVi')}
-                required={requireDonVi}
-                hint={tr('work.taskForm.donViHint')}
-                error={errors.donViIds}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px',
-                    borderRadius: 'var(--radius-md)',
-                    border: `1px solid ${errors.donViIds ? 'var(--color-danger)' : 'var(--border-subtle)'}`,
-                    background: 'var(--bg-surface)',
-                  }}
-                >
-                  <input
-                    type="text"
-                    placeholder={tr('work.taskForm.donViSearchPlaceholder')}
-                    value={donViSearch}
-                    onChange={(e) => setDonViSearch(e.target.value)}
-                    style={{
-                      padding: '8px 12px',
-                      border: 'none',
-                      borderBottom: '1px solid var(--border-subtle)',
-                      background: 'transparent',
-                      fontSize: '0.85rem',
-                      outline: 'none',
-                      color: 'var(--text-main)',
-                    }}
-                  />
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '6px',
-                      padding: '10px 12px',
-                      maxHeight: '200px',
-                      overflowY: 'auto',
-                    }}
-                  >
-                    {donViList.length === 0 && (
-                      <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                        {tr('work.taskForm.donViLoading')}
-                      </span>
-                    )}
-                    {filteredDonVi.map((donVi) => {
-                      const checked = values.donViIds.includes(donVi.id);
-                      return (
-                        <label
-                          key={donVi.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            fontSize: '0.85rem',
-                            color: 'var(--text-main)',
-                            cursor: disabled ? 'not-allowed' : 'pointer',
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            disabled={disabled}
-                            onChange={(event) =>
-                              changeDonVi(
-                                event.target.checked
-                                  ? [...values.donViIds, donVi.id]
-                                  : values.donViIds.filter((id) => id !== donVi.id),
-                              )
-                            }
-                          />
-                          {donVi.ten}
-                        </label>
-                      );
-                    })}
-                    {donViList.length > 0 && filteredDonVi.length === 0 && (
-                      <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                        {tr('work.taskForm.donViNoResults')}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                {donViNotice && (
-                  <div role="status" style={{ marginTop: '6px', fontSize: '0.76rem', color: 'var(--color-warning)', lineHeight: 1.5 }}>
-                    {donViNotice}
-                  </div>
-                )}
-              </Field>
-
-              <Field
                 label={tr('work.taskForm.labelHost')}
                 required
                 hint={tr('work.taskForm.hostHint')}
@@ -739,7 +678,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                   onChange={(next) => update('hostId', next)}
                   excludeIds={[...values.directorIds, ...values.participantIds]}
                   recipientGroups={recipientGroups}
-                  donViIds={values.donViIds}
+                  donViIds={solverDonViIds}
                   disabled={disabled}
                   invalid={Boolean(errors.hostId)}
                   placeholder={tr('work.taskForm.placeholderHost')}
@@ -758,96 +697,146 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                 />
               </Field>
 
-              <Field
-                label={tr('work.taskForm.labelNhomQuyen')}
-                hint={tr('work.taskForm.nhomQuyenHint')}
-                error={errors.nhomQuyenIds}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-surface-hover)',
+                }}
               >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                  <i className="fa-solid fa-sliders" style={{ fontSize: '0.78rem', color: 'var(--color-primary)' }} />
+                  <span>{tr('work.taskForm.scopeModeLabel')}</span>
+                </div>
                 <div
-                  data-testid="task-nhom-quyen-box"
                   style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px',
-                    borderRadius: 'var(--radius-md)',
+                    display: 'inline-flex',
+                    flexWrap: 'wrap',
+                    gap: '4px',
+                    padding: '4px',
+                    borderRadius: 'var(--radius-sm)',
                     border: '1px solid var(--border-subtle)',
                     background: 'var(--bg-surface)',
                   }}
                 >
-                  <input
-                    type="text"
-                    placeholder={tr('work.taskForm.nhomQuyenSearchPlaceholder')}
-                    value={nhomQuyenSearch}
-                    onChange={(e) => setNhomQuyenSearch(e.target.value)}
-                    style={{
-                      padding: '8px 12px',
-                      border: 'none',
-                      borderBottom: '1px solid var(--border-subtle)',
-                      background: 'transparent',
-                      fontSize: '0.85rem',
-                      outline: 'none',
-                      color: 'var(--text-main)',
-                    }}
-                  />
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '6px',
-                      padding: '10px 12px',
-                      maxHeight: '160px',
-                      overflowY: 'auto',
-                    }}
-                  >
-                    {!recipientGroupsLoaded && (
-                      <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                        {tr('work.taskForm.nhomQuyenLoading')}
-                      </span>
-                    )}
-                    {filteredRecipientGroups.map((group) => {
-                      const checked = values.nhomQuyenIds.includes(group.id);
-                      return (
-                        <label
-                          key={group.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            fontSize: '0.85rem',
-                            color: 'var(--text-main)',
-                            cursor: disabled ? 'not-allowed' : 'pointer',
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            disabled={disabled}
-                            onChange={(event) =>
-                              update(
-                                'nhomQuyenIds',
-                                event.target.checked
-                                  ? [...values.nhomQuyenIds, group.id]
-                                  : values.nhomQuyenIds.filter((id) => id !== group.id),
-                              )
-                            }
-                          />
-                          <span>{group.name}</span>
-                          {group.ma_nhom_quyen && (
-                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                              ({group.ma_nhom_quyen})
-                            </span>
-                          )}
-                        </label>
-                      );
-                    })}
-                    {recipientGroupsLoaded && filteredRecipientGroups.length === 0 && (
-                      <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                        {tr('work.taskForm.nhomQuyenNoResults')}
-                      </span>
-                    )}
-                  </div>
+                  {(
+                    [
+                      { mode: 'unit' as ScopeSourceMode, label: tr('work.taskForm.scopeModeUnit'), icon: 'fa-building' },
+                      { mode: 'group' as ScopeSourceMode, label: tr('work.taskForm.scopeModeGroup'), icon: 'fa-users-gear' },
+                      { mode: 'both' as ScopeSourceMode, label: tr('work.taskForm.scopeModeBoth'), icon: 'fa-layer-group' },
+                    ]
+                  ).map((opt) => {
+                    const active = scopeMode === opt.mode;
+                    return (
+                      <button
+                        key={opt.mode}
+                        type="button"
+                        disabled={disabled}
+                        data-testid={`task-scope-mode-${opt.mode}`}
+                        onClick={() => {
+                          if (disabled) return;
+                          changeScopeMode(opt.mode);
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '5px 10px',
+                          borderRadius: 'var(--radius-sm)',
+                          border: 'none',
+                          background: active ? 'var(--color-primary)' : 'transparent',
+                          color: active ? '#ffffff' : 'var(--text-secondary)',
+                          fontFamily: 'inherit',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          cursor: disabled ? 'not-allowed' : 'pointer',
+                          opacity: disabled ? 0.65 : 1,
+                        }}
+                      >
+                        <i className={`fa-solid ${opt.icon}`} style={{ fontSize: '0.72rem' }} />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-              </Field>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                  {scopeMode === 'unit'
+                    ? tr('work.taskForm.scopeModeUnitHint')
+                    : scopeMode === 'group'
+                      ? tr('work.taskForm.scopeModeGroupHint')
+                      : tr('work.taskForm.scopeModeBothHint')}
+                </div>
+              </div>
+
+              {(scopeMode === 'unit' || scopeMode === 'both') && (
+                <Field
+                  label={tr('work.taskForm.labelDonVi')}
+                  hint={tr('work.taskForm.donViHint')}
+                >
+                  <CompactMultiCheckDropdown
+                    testId="task-don-vi-box"
+                    options={donViOptions}
+                    value={values.donViIds}
+                    onChange={(next) => pruneSolvers(next, { donViIds: next })}
+                    open={openDropdown === 'donVi'}
+                    onOpenChange={(nextOpen) => setOpenDropdown(nextOpen ? 'donVi' : null)}
+                    disabled={disabled}
+                    loading={!donViLoaded}
+                    placeholder={tr('work.taskForm.donViPlaceholder')}
+                    searchPlaceholder={tr('work.taskForm.donViSearchPlaceholder')}
+                    loadingText={tr('work.taskForm.donViLoading')}
+                    noResultsText={tr('work.taskForm.donViNoResults')}
+                    countLabel={tr('work.taskForm.donViCount', { count: String(values.donViIds.length) })}
+                    selectedSummaryText={tr('work.taskForm.multiSelectedCount', { count: String(values.donViIds.length) })}
+                    clearLabel={tr('work.taskForm.donViClear')}
+                    doneLabel={tr('work.taskForm.multiDone')}
+                  />
+                </Field>
+              )}
+
+              {solverDonViIds.length > 0 && (
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                  {tr('work.taskForm.solverDonViHint')}
+                </div>
+              )}
+
+              {donViNotice && (
+                <div role="status" style={{ fontSize: '0.76rem', color: 'var(--color-warning)', lineHeight: 1.5 }}>
+                  {donViNotice}
+                </div>
+              )}
+
+              {(scopeMode === 'group' || scopeMode === 'both') && (
+                <Field
+                  label={tr('work.taskForm.labelNhomQuyen')}
+                  hint={tr('work.taskForm.nhomQuyenHint')}
+                  error={errors.nhomQuyenIds}
+                >
+                  <CompactMultiCheckDropdown
+                    testId="task-nhom-quyen-box"
+                    options={recipientGroupOptions}
+                    value={values.nhomQuyenIds}
+                    onChange={(next) => update('nhomQuyenIds', next)}
+                    open={openDropdown === 'nhomQuyen'}
+                    onOpenChange={(nextOpen) => setOpenDropdown(nextOpen ? 'nhomQuyen' : null)}
+                    disabled={disabled}
+                    loading={!recipientGroupsLoaded}
+                    invalid={Boolean(errors.nhomQuyenIds)}
+                    placeholder={tr('work.taskForm.nhomQuyenPlaceholder')}
+                    searchPlaceholder={tr('work.taskForm.nhomQuyenSearchPlaceholder')}
+                    loadingText={tr('work.taskForm.nhomQuyenLoading')}
+                    noResultsText={tr('work.taskForm.nhomQuyenNoResults')}
+                    countLabel={tr('work.taskForm.nhomQuyenCount', { count: String(values.nhomQuyenIds.length) })}
+                    selectedSummaryText={tr('work.taskForm.multiSelectedCount', { count: String(values.nhomQuyenIds.length) })}
+                    clearLabel={tr('work.taskForm.nhomQuyenClear')}
+                    doneLabel={tr('work.taskForm.multiDone')}
+                  />
+                </Field>
+              )}
 
               <Field label={tr('work.taskForm.labelParticipants')} required error={errors.participantIds}>
                 <EmployeeMultiSelect
@@ -855,7 +844,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                   onChange={(next) => update('participantIds', next)}
                   excludeIds={[...(values.hostId !== null ? [values.hostId] : []), ...values.directorIds]}
                   recipientGroups={recipientGroups}
-                  donViIds={values.donViIds}
+                  donViIds={solverDonViIds}
                   disabled={disabled}
                   invalid={Boolean(errors.participantIds)}
                   placeholder={tr('work.taskForm.placeholderParticipants')}

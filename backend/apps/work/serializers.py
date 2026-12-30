@@ -525,11 +525,12 @@ class TaskWriteSerializer(serializers.Serializer):
 
     def _validate_don_vi_and_solvers(self, attrs):
         """
-        Công việc phải thuộc ít nhất một phòng ban, và cán bộ giải quyết (chủ trì, cán bộ tham gia)
-        phải thuộc các phòng ban đó (issue #948). Người chỉ đạo - theo dõi tiến độ không bị giới hạn.
+        Phòng ban phối hợp không bắt buộc (có thể chia sẻ theo nhóm phân quyền). Khi công việc có
+        phòng ban phối hợp, cán bộ giải quyết (chủ trì, cán bộ tham gia) phải thuộc các phòng ban đó
+        (issue #948). Người chỉ đạo - theo dõi tiến độ không bị giới hạn.
 
-        Công việc cũ chưa gắn phòng ban, hoặc đã có cán bộ ngoài phòng ban, vẫn sửa được: khi cập nhật
-        chỉ kiểm tra cán bộ giải quyết MỚI được thêm vào công việc.
+        Công việc đã có cán bộ ngoài phòng ban vẫn sửa được: khi cập nhật chỉ kiểm tra cán bộ giải
+        quyết MỚI được thêm vào công việc.
         """
         instance = self.instance
         if "don_vi_ids" in attrs:
@@ -541,18 +542,7 @@ class TaskWriteSerializer(serializers.Serializer):
         else:
             don_vi_ids = set()
 
-        if not don_vi_ids:
-            had_don_vi = instance is not None and instance.don_vi_links.exists()
-            if instance is None or had_don_vi:
-                return {
-                    "donViIds": (
-                        "Hãy chọn ít nhất một phòng ban cho công việc. "
-                        "Cán bộ chủ trì và cán bộ tham gia được chọn trong các phòng ban này."
-                    )
-                }
-            return {}
-
-        if "host" not in attrs:
+        if not don_vi_ids or "host" not in attrs:
             return {}
         existing_solvers = set()
         if instance is not None:
@@ -573,7 +563,7 @@ class TaskWriteSerializer(serializers.Serializer):
                     field_name: (
                         f"Cán bộ {employee_full_name(user)} ({current}) không thuộc các phòng ban đã chọn "
                         "cho công việc. Hãy chọn cán bộ khác trong các phòng ban đã chọn, "
-                        "hoặc chọn thêm phòng ban của cán bộ này."
+                        "chọn thêm phòng ban của cán bộ này, hoặc bỏ trống phòng ban phối hợp."
                     )
                 }
         return {}

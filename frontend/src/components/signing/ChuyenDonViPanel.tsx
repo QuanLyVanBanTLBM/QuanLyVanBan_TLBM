@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button, Card } from '@components/common';
 import { signingApi } from '@lib/signing/api';
 import { dinhDangNgay, GIOI_HAN, LOP_O_NHAP } from '@lib/signing/dinhDang';
-import { useTai, useToi } from '@lib/signing/hooks';
+import { coQuyen, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSo, HoSoChiTiet } from '@lib/signing/types';
 import { HopThoai, LoiTai, ThongBao, TrangThaiBadge, TruongNhap } from './ChungUI';
@@ -24,7 +24,7 @@ export function NhanPhienBan({ hoSo }: { hoSo: Pick<HoSo, 'so_ban_chuyen' | 'chu
   );
 }
 
-type Mo = 'chuyen' | 'thu_hoi' | 'tiep_nhan' | null;
+type Mo = 'chuyen' | 'thu_hoi' | 'tiep_nhan' | 'tra_lai' | null;
 
 function HopChuyen({ hoSo, onDong, onXong }: { hoSo: HoSoChiTiet; onDong: () => void; onXong: (moi: HoSoChiTiet) => void }) {
   const { t, loi } = useSigningT();
@@ -81,7 +81,8 @@ function HopTiepNhan({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }
   const [thongBao, setThongBao] = useState('');
   // Cùng điều kiện với bước tạo hồ sơ; máy chủ kiểm lại
   const dungDuoc = (quyTrinh.duLieu ?? []).filter(
-    (p) => p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id));
+    (p) => !p.het_han
+      && (p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id)));
   const gui = async () => {
     setDangLam(true);
     setThongBao('');
@@ -113,6 +114,45 @@ function HopTiepNhan({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }
         </TruongNhap>
       )}
       {quyTrinh.duLieu && dungDuoc.length === 0 && <ThongBao loai="canh_bao">{t('tao.khongCoQuyTrinh')}</ThongBao>}
+      {coQuyen(toi, 'manage_signing_process') && (
+        <Link to={`/approvals/quy-trinh?ho_so=${hoSo.id}`} className="inline-block text-sm font-medium text-primary underline underline-offset-2">
+          {t('taoTu.taoQuyTrinh')}
+        </Link>
+      )}
+      {thongBao && <ThongBao>{thongBao}</ThongBao>}
+    </HopThoai>
+  );
+}
+
+function HopTraLai({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }) {
+  const { t, loi } = useSigningT();
+  const navigate = useNavigate();
+  const [lyDo, setLyDo] = useState('');
+  const [dangLam, setDangLam] = useState(false);
+  const [thongBao, setThongBao] = useState('');
+  const gui = async () => {
+    setDangLam(true);
+    setThongBao('');
+    try {
+      await signingApi.traLaiChuyenDonVi(hoSo.id, lyDo.trim());
+      // Trả xong thì đơn vị nhận hết quyền xem hồ sơ này
+      navigate('/approvals');
+    } catch (err) {
+      setThongBao(loi(err));
+      setDangLam(false);
+    }
+  };
+  return (
+    <HopThoai moTieuDe={t('chuyenDonVi.traLai')} mo onDong={onDong} dangXuLy={dangLam}
+      chanDuoi={<>
+        <Button variant="secondary" onClick={onDong}>{t('chung.huyBo')}</Button>
+        <Button icon="fa-reply" isLoading={dangLam} disabled={!lyDo.trim()} onClick={gui}>{t('chuyenDonVi.xacNhanTraLai')}</Button>
+      </>}>
+      <ThongBao loai="thong_tin">{t('chuyenDonVi.moTaTraLai')}</ThongBao>
+      <TruongNhap nhan={t('chuyenDonVi.lyDoTraLai')} batBuoc>
+        <textarea className={LOP_O_NHAP} rows={3} maxLength={GIOI_HAN.ghiChu} value={lyDo} aria-label={t('chuyenDonVi.lyDoTraLai')}
+          onChange={(e) => setLyDo(e.target.value)} />
+      </TruongNhap>
       {thongBao && <ThongBao>{thongBao}</ThongBao>}
     </HopThoai>
   );
@@ -160,8 +200,8 @@ export default function ChuyenDonViPanel({ hoSo, onXong }: { hoSo: HoSoChiTiet; 
             <li key={h.id} className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-bold text-primary">{t('chuyenDonVi.phienBan', { so: h.so_ban_chuyen })}</span>
               {h.id === hoSo.id
-                ? <span className="font-semibold text-main">{h.ten_don_vi || `#${h.id}`} · {t('chuyenDonVi.dangXem')}</span>
-                : <Link className="font-medium text-primary hover:underline" to={`/approvals/${h.id}`}>{h.ten_don_vi || t('danhSach.maHoSo')} · #{h.id}</Link>}
+                ? <span className="font-semibold text-main">{h.ten_don_vi || `#${h.so_ho_so ?? h.id}`} · {t('chuyenDonVi.dangXem')}</span>
+                : <Link className="font-medium text-primary hover:underline" to={`/approvals/${h.id}`}>{h.ten_don_vi || t('danhSach.maHoSo')} · #{h.so_ho_so ?? h.id}</Link>}
               <TrangThaiBadge trangThai={h.trang_thai} />
             </li>
           ))}
@@ -170,10 +210,12 @@ export default function ChuyenDonViPanel({ hoSo, onXong }: { hoSo: HoSoChiTiet; 
       <div className="flex flex-wrap gap-2 empty:hidden">
         {quyen.chuyen_don_vi && <Button size="sm" icon="fa-right-left" onClick={() => setMo('chuyen')}>{t('chuyenDonVi.nut')}</Button>}
         {quyen.tiep_nhan && <Button size="sm" icon="fa-inbox" onClick={() => setMo('tiep_nhan')}>{t('chuyenDonVi.tiepNhan')}</Button>}
+        {quyen.tra_lai_chuyen && <Button size="sm" variant="secondary" icon="fa-reply" onClick={() => setMo('tra_lai')}>{t('chuyenDonVi.traLai')}</Button>}
         {quyen.thu_hoi_chuyen && <Button size="sm" variant="secondary" icon="fa-rotate-left" onClick={() => setMo('thu_hoi')}>{t('chuyenDonVi.thuHoi')}</Button>}
       </div>
       {mo === 'chuyen' && <HopChuyen hoSo={hoSo} onDong={() => setMo(null)} onXong={xong} />}
       {mo === 'tiep_nhan' && <HopTiepNhan hoSo={hoSo} onDong={() => setMo(null)} />}
+      {mo === 'tra_lai' && <HopTraLai hoSo={hoSo} onDong={() => setMo(null)} />}
       <HopThoai moTieuDe={t('chuyenDonVi.thuHoi')} mo={mo === 'thu_hoi'} onDong={() => setMo(null)} dangXuLy={dangLam}
         chanDuoi={<>
           <Button variant="secondary" onClick={() => setMo(null)}>{t('chung.quayLai')}</Button>

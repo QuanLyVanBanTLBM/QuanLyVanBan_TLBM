@@ -133,6 +133,10 @@ nhận thông báo `THAY_NGUOI_KY` (chuông và email) kèm người thực hi�
 Hồ sơ đang có lượt chuyển đơn vị chưa thu hồi thì không chuyển sang hoặc liên kết văn bản đi được
 (`ho_so_da_chuyen_don_vi`); văn bản đi tạo từ phiên bản của đơn vị nhận.
 
+Đơn vị nhận trả lại được hồ sơ (`POST trinh-ky/<pk>/tra-lai-chuyen/ {ly_do}`, bắt buộc có lý do) khi không còn phiên bản
+đang xử lý (bản đã hủy hoặc bị từ chối không tính). Lượt chuyển hết hiệu lực nên đơn vị chuyển chuyển lại được; người tạo
+và người chuyển nhận thông báo `TRA_LAI_CHUYEN_DON_VI`, lý do ghi vào lịch sử hồ sơ.
+
 Trao đổi mới trên hồ sơ (`BINH_LUAN`) báo cho người tạo, người ký đã được mở ở lượt hiện hành và người từng trao đổi, nếu còn
 xem được trao đổi. Thông báo hiện ở tab Chờ Duyệt của chuông, không gửi email.
 
@@ -196,6 +200,8 @@ Thao tác đổi trạng thái bắt buộc header `Idempotency-Key`. Lỗi tr�
   có `change_vanbandi`), kiểm tra số ký hiệu và ngày ban hành, tích "Hiển thị trên hệ thống" rồi lưu.
   Giao diện: nút "Chuyển sang văn bản đi" ở đầu trang chi tiết và trong hộp thoại xem nhanh của danh sách (hộp thoại dẫn sang
   trang chi tiết và mở sẵn hộp thông tin), chỉ hiện khi hồ sơ đã ký xong, chưa gắn văn bản đi và người xem có quyền nêu trên.
+  Trang chi tiết có thêm nút "Thêm văn bản đi" (người có `add_vanbandi` hoặc quản trị viên) dẫn sang form thêm mới
+  `/documents/outgoing?action=create`; nút này không tự điền dữ liệu và không liên kết hồ sơ.
 - Cách còn lại: đăng ký tệp hoàn tất qua phân hệ Văn bản đi rồi người tạo hồ sơ gọi `POST trinh-ky/{id}/lien-ket-van-ban-di/` với `van_ban_id`. API chỉ cho liên kết một lần,
   kiểm người tạo, quyền xem văn bản đi, phạm vi không hạn chế, trạng thái hồ sơ và tệp hoàn tất; ghi nhật ký. Sau liên kết, số hiệu và trích yếu lấy từ
   bản ghi Văn bản đi.

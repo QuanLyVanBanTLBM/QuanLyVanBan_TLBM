@@ -1243,7 +1243,7 @@ class TaskCreateApiTests(WorkTestBase):
 
 
 class TaskDonViSolverRulesTests(WorkTestBase):
-    """Issue #948: công việc phải thuộc phòng ban; chủ trì và cán bộ tham gia thuộc các phòng ban đó."""
+    """Issue #948: phòng ban phối hợp không bắt buộc; khi có thì chủ trì và cán bộ tham gia thuộc các phòng ban đó."""
 
     def setUp(self):
         super().setUp()
@@ -1273,13 +1273,24 @@ class TaskDonViSolverRulesTests(WorkTestBase):
         self.login(self.creator)
         return self.client.post("/api/work/tasks/", self.payload(**overrides), format="multipart")
 
-    def test_tao_moi_thieu_phong_ban_bi_chan_kem_huong_dan(self):
-        data = self.payload()
+    def test_tao_moi_khong_chon_phong_ban_thi_chon_can_bo_tu_do(self):
+        data = self.payload(
+            hostId=self.ke_toan_staff.pk, participantIds=[self.member.pk, self.other_staff.pk]
+        )
         del data["donViIds"]
         self.login(self.creator)
         response = self.client.post("/api/work/tasks/", data, format="multipart")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("Hãy chọn ít nhất một phòng ban", str(response.data["donViIds"]))
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertFalse(TaskDonVi.objects.filter(task_id=response.data["id"]).exists())
+
+    def test_chi_chia_se_theo_nhom_quyen_khong_gioi_han_can_bo(self):
+        # Chế độ "Theo nhóm phân quyền" trên form gửi lên không có phòng ban phối hợp.
+        data = self.payload(hostId=self.other_staff.pk)
+        del data["donViIds"]
+        data["nhomQuyenIds"] = []
+        self.login(self.creator)
+        response = self.client.post("/api/work/tasks/", data, format="multipart")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
 
     def test_chu_tri_ngoai_phong_ban_bi_chan(self):
         response = self.post(hostId=self.ke_toan_staff.pk)
@@ -1288,6 +1299,7 @@ class TaskDonViSolverRulesTests(WorkTestBase):
         self.assertIn("Lê Thị Kế Toán", message)
         self.assertIn(self.ke_toan.ten, message)
         self.assertIn("chọn thêm phòng ban", message)
+        self.assertIn("bỏ trống phòng ban phối hợp", message)
 
     def test_can_bo_tham_gia_ngoai_phong_ban_bi_chan(self):
         response = self.post(participantIds=[self.member.pk, self.other_staff.pk])
@@ -1340,13 +1352,18 @@ class TaskDonViSolverRulesTests(WorkTestBase):
         self.assertEqual(add.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("participantIds", add.data)
 
-    def test_bo_het_phong_ban_cua_viec_da_co_phong_ban_bi_chan(self):
+    def test_bo_het_phong_ban_cua_viec_da_co_phong_ban_van_duoc(self):
         task = self.make_task()
         TaskDonVi.objects.create(task=task, don_vi=self.default_unit)
         self.login(self.creator)
-        response = self.client.patch(self.task_url(task), {"clearDonVi": "true"}, format="multipart")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("donViIds", response.data)
+        response = self.client.patch(self.task_url(task), {
+            "hostId": self.ke_toan_staff.pk,
+            "directorIds": [self.director.pk],
+            "participantIds": [self.member.pk],
+            "clearDonVi": "true",
+        }, format="multipart")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertFalse(TaskDonVi.objects.filter(task=task).exists())
 
 
 class NewTaskMailTests(WorkTestBase):

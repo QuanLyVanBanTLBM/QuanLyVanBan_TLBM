@@ -16,14 +16,17 @@ from rest_framework import status
 from .. import enums
 from ..errors import ConflictError, SigningError
 from ..models import (
-    SigningAttempt, SigningChangeMessage, SigningChangeThread, SigningRequest, SigningRequestStep,
+    SigningAttempt, SigningAuditLog, SigningChangeMessage, SigningChangeThread, SigningRequest, SigningRequestStep,
     SigningRequestStepSigner,
 )
+from ..permissions import KY_TRINH_KY, co_quyen
+from ..tich_hop.to_chuc import ten_chuc_vu, ten_hien_thi
 from . import thong_bao
 from .audit import ghi_nhat_ky
 from .hanh_dong_ky import _dong_cua_toi, _khoa_luot_hien_hanh, _thao_tac_lap
+from .quyen_ky import khoa_dang_hieu_luc
 from .trinh_ky import (
-    TRUONG_VI_TRI, doc_tep_pdf, kiem_tra_noi_dung_sua, kiem_tra_vi_tri_ky, luot_hien_hanh, luu_du_lieu_pdf, mo_cap,
+    TRUONG_VI_TRI, _xac_dinh_nguoi_ky, doc_tep_pdf, kiem_tra_noi_dung_sua, kiem_tra_vi_tri_ky, luot_hien_hanh, luu_du_lieu_pdf, mo_cap,
 )
 
 
@@ -129,6 +132,29 @@ def _sao_chep_luot(luot_cu, cap_cu, yeu_cau, nguoi, khoa_chong_trung, thoi_diem,
     return luot, cap_dau
 
 
+def _bo_sung_nhom_dai_dien(luot, yeu_cau):
+    """Vị trí ký theo nhóm ("chọn tất cả"): cấp đã ký xong chỉ còn lại người đã ký, nên lượt mới thêm lại mọi người hiện
+    đủ điều kiện của nhóm để ai trong nhóm cũng ký lại được. Người đã bị thay không được thêm lại."""
+    da_thay = {d.get("nguoi_ky_cu_id") for d in SigningAuditLog.objects.filter(
+        trinh_ky=yeu_cau, hanh_dong="THAY_NGUOI_KY").values_list("du_lieu_kem_theo", flat=True)}
+    for cap in luot.cap_ky_set.all():
+        co_san = {n.nguoi_ky_id for n in cap.nguoi_ky_set.all()}
+        nhom = {n.cau_hinh_nguoi_ky_id: n for n in cap.nguoi_ky_set.select_related("cau_hinh_nguoi_ky")
+                if n.la_nhom_dai_dien and n.cau_hinh_nguoi_ky_id is not None}
+        for mau in nhom.values():
+            ung_vien = _xac_dinh_nguoi_ky(yeu_cau, mau.cau_hinh_nguoi_ky, {})[0]
+            for u in ung_vien:
+                if u.pk in co_san | da_thay or not co_quyen(u, KY_TRINH_KY) or khoa_dang_hieu_luc(u) is not None:
+                    continue
+                co_san.add(u.pk)
+                SigningRequestStepSigner.objects.create(
+                    buoc_ky=cap, nguoi_ky=u, chuc_vu_id=mau.cau_hinh_nguoi_ky.chuc_vu_id or getattr(u, "chuc_vu_id", None),
+                    cau_hinh_nguoi_ky_id=mau.cau_hinh_nguoi_ky_id, la_nhom_dai_dien=True,
+                    ten_nguoi_ky=ten_hien_thi(u) or u.get_username(), ten_chuc_vu=ten_chuc_vu(u) or None,
+                    vai_tro_ky=mau.vai_tro_ky, **{f: getattr(mau, f) for f in TRUONG_VI_TRI},
+                )
+
+
 def _giai_quyet_lap(yeu_cau, khoa_chong_trung):
     # Lượt do giải quyết tạo luôn có lượt trước; khóa của lần `gui` (lượt đầu) không được coi là thao tác lặp
     da_co = SigningAttempt.objects.filter(khoa_chong_trung=khoa_chong_trung).first()
@@ -166,6 +192,7 @@ def giai_quyet(yeu_cau, nguoi, *, tep, noi_dung_sua, khoa_chong_trung, vi_tri_ky
     thread.thoi_diem_giai_quyet = thoi_diem
     thread.save(update_fields=["trang_thai", "thoi_diem_giai_quyet", "update_at"])
     luot, cap_dau = _sao_chep_luot(luot_cu, cap_cu, yeu_cau, nguoi, khoa_chong_trung, thoi_diem, vi_tri)
+    _bo_sung_nhom_dai_dien(luot, yeu_cau)
     ghi_nhat_ky(nguoi, "signing_request", yeu_cau.pk, "GIAI_QUYET_YEU_CAU_SUA", trinh_ky=yeu_cau, luot_trinh=luot,
                 trang_thai_truoc=enums.TrangThaiLuotTrinh.YEU_CAU_SUA, trang_thai_sau=luot.trang_thai,
                 chi_tiet=noi_dung_sua.strip(), dia_chi_ip=dia_chi_ip,
