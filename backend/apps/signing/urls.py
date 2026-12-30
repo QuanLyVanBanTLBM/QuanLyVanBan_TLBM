@@ -37,6 +37,7 @@ urlpatterns = [
          name="trinh-ky-chuyen-van-ban-di-du-thao"),
     path("trinh-ky/<int:pk>/chuyen-don-vi/", views.ChuyenDonViView.as_view(), name="trinh-ky-chuyen-don-vi"),
     path("trinh-ky/<int:pk>/tiep-nhan/", views.TiepNhanChuyenDonViView.as_view(), name="trinh-ky-tiep-nhan"),
+    path("trinh-ky/<int:pk>/tra-lai-chuyen/", views.TraLaiChuyenDonViView.as_view(), name="trinh-ky-tra-lai-chuyen"),
     path("trinh-ky/<int:pk>/", views.TrinhKyDetailView.as_view(), name="trinh-ky-detail"),
     path("trinh-ky/<int:pk>/tep/", views.TrinhKyTepView.as_view(), name="trinh-ky-tep"),
     path("trinh-ky/<int:pk>/tep-da-ky/", views.TrinhKyTepDaKyView.as_view(), name="trinh-ky-tep-da-ky"),

@@ -362,6 +362,34 @@ class ChuyenDonViTests(DonViBase):
             self.assertIn(bi_mat, noi_dung_tep(self.tao, f"{v1}/{duong_dan}"), duong_dan)
         self.assertNotIn(bi_mat, noi_dung_tep(self.nguoi_b, f"{v2}/tep/"))
 
+    def test_receiving_unit_returns_transfer_and_sender_can_send_again(self):
+        pk = self.v1
+        self.assertEqual(self.chuyen(self.tao, pk, self.ban_b).status_code, 201)
+        self.assertTrue(self.chi_tiet(self.nguoi_b, pk).data["thao_tac"]["tra_lai_chuyen"])
+        self.assertEqual(self.goi(self.nguoi_b, pk, "tra-lai-chuyen", ly_do="  ").status_code, 400)
+        self.assertEqual(self.goi(self.tao, pk, "tra-lai-chuyen", ly_do="x").status_code, 403)
+        r = self.goi(self.nguoi_b, pk, "tra-lai-chuyen", ly_do="Không thuộc nhiệm vụ của phòng")
+        self.assertEqual(r.status_code, 204, getattr(r, "data", None))
+        self.assertEqual(self.chi_tiet(self.nguoi_b, pk).status_code, 404)
+        self.assertIsNone(self.chi_tiet(self.tao, pk).data["chuyen_don_vi"])
+        nhat_ky = SigningAuditLog.objects.get(trinh_ky_id=pk, hanh_dong="TRA_LAI_CHUYEN_DON_VI")
+        self.assertIn("Không thuộc nhiệm vụ của phòng", nhat_ky.chi_tiet)
+        self.assertTrue(SigningNotification.objects.filter(
+            trinh_ky_id=pk, nguoi_nhan=self.tao, loai_thong_bao="TRA_LAI_CHUYEN_DON_VI").exists())
+        self.assertEqual(self.chuyen(self.tao, pk, self.ban_c).status_code, 201)
+
+    def test_return_needs_next_version_cancelled_first(self):
+        cap_quyen(self.nguoi_b, "cancel_trinhky")
+        pk = self.v1
+        self.assertEqual(self.chuyen(self.tao, pk, self.ban_b).status_code, 201)
+        v2 = self.tiep_nhan(self.nguoi_b, pk).data["id"]
+        self.assertFalse(self.chi_tiet(self.nguoi_b, pk).data["thao_tac"]["tra_lai_chuyen"])
+        self.assertEqual(self.goi(self.nguoi_b, pk, "tra-lai-chuyen", ly_do="x").status_code, 409)
+        r = self.client_cua(self.nguoi_b).post(
+            f"{BASE}/{v2}/huy/", {"ly_do": "nhận nhầm"}, format="json", HTTP_IDEMPOTENCY_KEY="huy-v2")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(self.goi(self.nguoi_b, pk, "tra-lai-chuyen", ly_do="x").status_code, 204)
+
     def test_sender_registry_clerk_does_not_see_completed_next_version(self):
         van_thu = {ban: self.nguoi_dung(f"van_thu_{i}", ban, "view_all_trinhky")
                    for i, ban in enumerate((self.ban_a, self.ban_b, self.ban_c))}
