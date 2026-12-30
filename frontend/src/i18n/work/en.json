@@ -81,7 +81,19 @@
       "clearFilters": "Clear filters",
       "search": "Search",
       "addTask": "Add new task",
-      "dateRangeError": "\"From date\" ({from}) is after \"To date\" ({to}). Please select a valid date range."
+      "dateRangeError": "\"{fromLabel}\" ({from}) is after \"{toLabel}\" ({to}). Please select a valid date range.",
+      "dateField": "Filter dates by",
+      "dateFieldCreated": "Created date",
+      "dateFieldDue": "Due date",
+      "dateMode": "Date filter type",
+      "dateModeRange": "Date range",
+      "dateModeMonth": "By month",
+      "dateModeYear": "By year",
+      "month": "Month",
+      "year": "Year",
+      "monthOption": "Month {month}",
+      "dueFrom": "Due from",
+      "dueTo": "Due to"
     },
     "taskList": {
       "title": "Task List",
@@ -202,9 +214,9 @@
       "errDueDateBeforeCreated": "Due date is before the created date. Please select a due date on or after the created date.",
       "errDueDatePast": "The due date is in the past, so the task will be locked immediately after saving. Please select a due date from today onwards.",
       "errHost": "Please select a lead handler for the task.",
-      "errDirectors": "Please select at least one supervisor to monitor progress.",
-      "errParticipants": "Please select at least one participating staff member.",
-      "errRoleOverlap": "A staff member holds two roles. Each person can hold only one role per task — please remove them from one role."
+      "errRoleOverlap": "A staff member holds two roles. Each person can hold only one role per task — please remove them from one role.",
+      "donViPruned": "Removed {count} staff who are not in the selected coordinating departments. Choose the lead or participants again if needed.",
+      "solverDonViHint": "The lead and participants can only be chosen from the selected coordinating departments. Leave departments empty to choose any staff."
     },
     "taskDetail": {
       "pageTitle": "Task Processing Details",
@@ -301,7 +313,8 @@
       "filterByGroup": "Filter by role group",
       "noResults": "No matching staff found. Try a different keyword or shorten your search.",
       "removeEmployee": "Remove this person",
-      "selectedCount": "{count} staff selected. Click a name to deselect."
+      "selectedCount": "{count} staff selected. Click a name to deselect.",
+      "noResultsInDonVi": "No matching staff in the selected coordinating departments. Try another keyword, select more departments, or leave departments empty."
     },
     "assigneeCell": {
       "host": "Lead:",

@@ -323,3 +323,24 @@ describe('TaskFormModal — Quan trọng & Nhóm phân quyền được xem', ()
   });
 });
 
+describe('TaskFormModal — chỉ người chủ trì là bắt buộc (#947)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(employeeApi, 'listTaskRecipientGroups').mockResolvedValue([]);
+    vi.spyOn(employeeApi, 'listEmployees').mockResolvedValue([]);
+  });
+
+  function labelOf(text: string): HTMLElement {
+    const label = screen.getByText(text).closest('label');
+    if (!label) throw new Error(`Không thấy nhãn ${text}`);
+    return label;
+  }
+
+  it('chỉ ô Chủ trì có dấu *, Chỉ đạo và Cán bộ tham gia không bắt buộc', () => {
+    render(<TaskFormModal open={true} taskId={null} onClose={vi.fn()} onSaved={vi.fn()} />);
+
+    expect(labelOf('Chủ trì giải quyết công việc').textContent).toContain('*');
+    expect(labelOf('Chỉ đạo - Theo dõi tiến độ xử lý công việc').textContent).not.toContain('*');
+    expect(labelOf('Cán bộ tham gia giải quyết công việc').textContent).not.toContain('*');
+  });
+});

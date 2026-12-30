@@ -8,6 +8,8 @@ export function listTasks(filters: TaskFilters, signal?: AbortSignal): Promise<P
       status: filters.status,
       createdFrom: filters.createdFrom,
       createdTo: filters.createdTo,
+      dueFrom: filters.dueFrom,
+      dueTo: filters.dueTo,
       donViId: filters.donViId,
       page: filters.page,
       pageSize: filters.pageSize,
@@ -37,6 +39,9 @@ function buildTaskFormData(values: TaskFormValues, isEdit: boolean): FormData {
   values.attachments.forEach((file) => data.append('attachments', file));
   if (isEdit) {
     if (!values.donViIds.length) data.append('clearDonVi', 'true');
+    // Chỉ đạo và cán bộ tham gia không bắt buộc: danh sách rỗng không có trong FormData nên báo rõ bằng cờ.
+    if (!values.directorIds.length) data.append('clearDirectors', 'true');
+    if (!values.participantIds.length) data.append('clearParticipants', 'true');
     if (!(values.nhomQuyenIds || []).length) data.append('clearNhomQuyen', 'true');
     values.removeAttachmentIds.forEach((id) => data.append('removeAttachmentIds', String(id)));
   }
