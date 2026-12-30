@@ -124,6 +124,8 @@ export default function TaskListPage({ onOpenTask }: TaskListPageProps) {
       state.filters.status ||
       state.filters.createdFrom ||
       state.filters.createdTo ||
+      state.filters.dueFrom ||
+      state.filters.dueTo ||
       state.filters.donViId,
   );
   const tasks = data ? data.results : [];

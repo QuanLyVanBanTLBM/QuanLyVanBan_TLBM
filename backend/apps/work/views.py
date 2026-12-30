@@ -324,16 +324,22 @@ class TaskViewSet(
             # Lọc trên cột annotate → điều kiện nằm trong câu SQL, phân trang đếm đúng.
             queryset = queryset.filter(status=status_value)
 
-        created_from = parse_date_param(self.request, "createdFrom", "Từ ngày tạo")
-        created_to = parse_date_param(self.request, "createdTo", "Đến ngày tạo")
-        if created_from and created_to and created_from > created_to:
-            raise ValidationError({
-                "createdFrom": ["Từ ngày tạo đang sau đến ngày tạo. Hãy chọn lại khoảng ngày tạo."]
-            })
-        if created_from:
-            queryset = queryset.filter(created_date__gte=created_from)
-        if created_to:
-            queryset = queryset.filter(created_date__lte=created_to)
+        # Khoảng ngày theo ngày tạo và theo hạn xử lý (issue #949). Lọc theo tháng / năm do
+        # frontend quy đổi thành khoảng ngày nên backend chỉ cần nhận from/to.
+        for from_name, to_name, column, label in (
+            ("createdFrom", "createdTo", "created_date", "ngày tạo"),
+            ("dueFrom", "dueTo", "due_date", "hạn xử lý"),
+        ):
+            date_from = parse_date_param(self.request, from_name, f"Từ {label}")
+            date_to = parse_date_param(self.request, to_name, f"Đến {label}")
+            if date_from and date_to and date_from > date_to:
+                raise ValidationError({
+                    from_name: [f"Từ {label} đang sau đến {label}. Hãy chọn lại khoảng {label}."]
+                })
+            if date_from:
+                queryset = queryset.filter(**{f"{column}__gte": date_from})
+            if date_to:
+                queryset = queryset.filter(**{f"{column}__lte": date_to})
 
         # Lọc theo phòng ban được gắn cho công việc (bảng task_congviec_donvi).
         # Dùng Exists thay vì join để một công việc gắn nhiều phòng ban không bị nhân dòng,

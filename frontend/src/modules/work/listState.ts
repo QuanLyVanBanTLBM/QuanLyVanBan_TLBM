@@ -10,7 +10,15 @@ export interface ListState {
 }
 
 export const LIST_STATE_KEY = 'work.listState';
-export const EMPTY_FILTERS: FilterDraft = { search: '', status: '', createdFrom: '', createdTo: '', donViId: '' };
+export const EMPTY_FILTERS: FilterDraft = {
+  search: '',
+  status: '',
+  createdFrom: '',
+  createdTo: '',
+  dueFrom: '',
+  dueTo: '',
+  donViId: '',
+};
 export const DEFAULT_LIST_STATE: ListState = { filters: EMPTY_FILTERS, page: 1, pageSize: 10 };
 
 export function readListState(): ListState {

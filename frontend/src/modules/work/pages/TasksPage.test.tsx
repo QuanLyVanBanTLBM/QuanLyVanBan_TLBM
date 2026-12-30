@@ -183,7 +183,7 @@ describe('TasksPage — tab Danh sách / Tổng quan', () => {
 
   it('Tổng quan mở danh sách đã lọc: đặt sẵn bộ lọc, về trang 1, giữ số dòng mỗi trang', () => {
     sessionStorage.setItem('work.listState', JSON.stringify({
-      filters: { search: 'cũ', status: 'HOAN_THANH', createdFrom: '', createdTo: '', donViId: '' },
+      filters: { search: 'cũ', status: 'HOAN_THANH', createdFrom: '', createdTo: '', dueFrom: '', dueTo: '', donViId: '' },
       page: 4,
       pageSize: 20,
     }));
@@ -194,7 +194,7 @@ describe('TasksPage — tab Danh sách / Tổng quan', () => {
 
     expect(screen.getByTestId('list')).toBeDefined();
     expect(JSON.parse(sessionStorage.getItem('work.listState') || '{}')).toEqual({
-      filters: { search: '', status: 'QUA_HAN', createdFrom: '', createdTo: '', donViId: 7 },
+      filters: { search: '', status: 'QUA_HAN', createdFrom: '', createdTo: '', dueFrom: '', dueTo: '', donViId: 7 },
       page: 1,
       pageSize: 20,
     });
