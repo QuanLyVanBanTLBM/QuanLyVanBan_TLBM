@@ -695,12 +695,20 @@ describe('DocumentTable Component', () => {
     expect(normalExpiredRow?.getAttribute('data-important')).toBe('false');
   });
 
-  it('renders unread indicator icon when is_read is false and hides it when is_read is true', () => {
+  it('renders unread indicator with solid red background, white text, and blue envelope icon inside white badge', () => {
     const unreadDoc: DocumentItem = {
       ...mockDocuments[0],
       id: 201,
       so_hieu: '201/UNREAD',
       is_read: false,
+      quan_trong: false,
+    };
+    const unreadImportantDoc: DocumentItem = {
+      ...mockDocuments[0],
+      id: 203,
+      so_hieu: '203/UNREAD-QT',
+      is_read: false,
+      quan_trong: true,
     };
     const readDoc: DocumentItem = {
       ...mockDocuments[0],
@@ -711,8 +719,8 @@ describe('DocumentTable Component', () => {
 
     render(
       <DocumentTable
-        documents={[unreadDoc, readDoc]}
-        totalCount={2}
+        documents={[unreadDoc, unreadImportantDoc, readDoc]}
+        totalCount={3}
         page={1}
         pageSize={10}
         onPageChange={vi.fn()}
@@ -724,12 +732,23 @@ describe('DocumentTable Component', () => {
     const unreadBadge = screen.getByTestId('unread-indicator-201');
     expect(unreadBadge).toBeInTheDocument();
     expect(unreadBadge).toHaveTextContent('Chưa đọc');
+    expect(unreadBadge.className).toContain('bg-rose-600');
+    expect(unreadBadge.className).toContain('text-white');
+    const iconWrapper = unreadBadge.querySelector('span.bg-white.text-primary');
+    expect(iconWrapper).not.toBeNull();
+    expect(iconWrapper?.querySelector('i.fa-envelope')).not.toBeNull();
     expect(screen.queryByTestId('read-indicator-201')).not.toBeInTheDocument();
+
+    const unreadImportantBadge = screen.getByTestId('unread-indicator-203');
+    expect(unreadImportantBadge.className).toContain('bg-rose-600');
+    expect(unreadImportantBadge.className).toContain('text-white');
+    expect(unreadImportantBadge.closest('tr')?.className).toContain('bg-rose-50');
 
     expect(screen.queryByTestId('unread-indicator-202')).not.toBeInTheDocument();
     const readBadge = screen.getByTestId('read-indicator-202');
     expect(readBadge).toBeInTheDocument();
     expect(readBadge).toHaveTextContent('Đã đọc');
+    expect(readBadge.className).not.toContain('bg-rose-600');
   });
 });
 
