@@ -82,6 +82,8 @@ def noi_dung_bang_chung(luot):
                           "ten": yeu_cau.quy_trinh.ten_quy_trinh, "phien_ban": yeu_cau.phien_ban_quy_trinh},
             "nguoi_tao": {"id": yeu_cau.create_by_id, "ten": ten_hien_thi(yeu_cau.create_by)},
             "ho_so_goc": yeu_cau.ho_so_goc_id,
+            # Chỉ ghi cho phiên bản chuyển đơn vị, nội dung bằng chứng của hồ sơ khác giữ nguyên cấu trúc
+            **({"so_ho_so": yeu_cau.so_ho_so, "so_ban_chuyen": yeu_cau.so_ban_chuyen} if yeu_cau.chuoi_goc_id else {}),
         },
         "luot_trinh": {
             "id": luot.pk, "so_luot": luot.so_luot, "luot_truoc": luot.luot_truoc_id,

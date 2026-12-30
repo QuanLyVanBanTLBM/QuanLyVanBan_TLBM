@@ -53,7 +53,9 @@ def tong_quan_dashboard(nguoi, gioi_han=GIOI_HAN_GAN_DAY):
             trang_thai_hien_thi = enums.TrangThaiLuotTrinh.YEU_CAU_SUA
         gan_day.append({
             "id": h.pk,
-            "tieu_de": " — ".join(x for x in (vb.get("so_hieu"), vb.get("trich_yeu")) if x) or f"Hồ sơ #{h.pk}",
+            "tieu_de": " — ".join(x for x in (vb.get("so_hieu"), vb.get("trich_yeu")) if x) or f"Hồ sơ {h.nhan_so_ho_so}",
+            "so_ho_so": h.so_ho_so,
+            "so_ban_chuyen": h.so_ban_chuyen,
             "nguoi_trinh": ten_hien_thi(h.create_by),
             "ngay_trinh": timezone.localtime(h.ngay_trinh).isoformat(),
             "trang_thai": h.trang_thai,

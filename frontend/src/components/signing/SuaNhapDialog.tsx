@@ -131,13 +131,6 @@ export default function SuaNhapDialog({ hoSo, onDong, onXong }: {
         </TruongNhap>
       )}
       {coDanhSachBan && <ChonDonViPhoiHop dsDonVi={dsBan.duLieu!} donViChinh={banId} chon={phoiHop} onDoi={setPhoiHop} />}
-      <TruongNhap nhan={t('tao.hanXuLy')}>
-        <div className="rounded-xl border border-border-subtle bg-surface-subtle px-3.5 py-2 text-sm text-main">
-          {hoSo.so_ngay_xu_ly
-            ? t('tao.hanTheoQuyTrinh', { so: hoSo.so_ngay_xu_ly })
-            : t('tao.khongGioiHanNgay')}
-        </div>
-      </TruongNhap>
       <TruongNhap nhan={t('chiTiet.ghiChu')} ghiChu={t('tao.ghiChuHuongDan')}>
         <textarea className={LOP_O_NHAP} rows={3} maxLength={GIOI_HAN.ghiChu} value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
       </TruongNhap>

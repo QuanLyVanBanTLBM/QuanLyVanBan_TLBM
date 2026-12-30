@@ -99,6 +99,18 @@ describe('ChuyenDonViPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
     await waitFor(() => expect(onXong).toHaveBeenCalledWith(HO_SO));
   });
+
+  it('đơn vị nhận trả lại phải ghi lý do, xong thì về danh sách', async () => {
+    const goi = vi.spyOn(signingApi, 'traLaiChuyenDonVi').mockResolvedValue(undefined);
+    dung({ chuyen_don_vi: CHUYEN, thao_tac: { tra_lai_chuyen: true } });
+    fireEvent.click(screen.getByRole('button', { name: 'Trả lại hồ sơ' }));
+    const nut = screen.getByRole('button', { name: 'Trả lại đơn vị chuyển' });
+    expect((nut as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Lý do trả lại'), { target: { value: ' nhầm phòng ' } });
+    fireEvent.click(nut);
+    await waitFor(() => expect(screen.getByTestId('vi-tri').textContent).toBe('/approvals'));
+    expect(goi).toHaveBeenCalledWith(7, 'nhầm phòng');
+  });
 });
 
 describe('NhanPhienBan', () => {

@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Card } from '@components/common';
 import { signingApi } from '@lib/signing/api';
-import { loiTepHoanTatHienThi, taiXuong, tenTepTaiVe } from '@lib/signing/dinhDang';
+import { loiTepHoanTatHienThi, taiXuong, tenTepTaiVe, maTepHoSo } from '@lib/signing/dinhDang';
 import { coQuyen, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { BangChung, HoSoChiTiet, LuotTrinh } from '@lib/signing/types';
@@ -73,7 +73,7 @@ export default function KetQuaPanel({ hoSo, luot, onTaiLai }: {
           <div className="flex flex-wrap gap-2">
             <Button size="sm" icon="fa-download" isLoading={dangLam}
               onClick={() => lam(async () => taiXuong(await signingApi.tepHoanTat(hoSo.id),
-                tenTepTaiVe(hoSo.id, 'HOAN_TAT')))}>{t('chiTiet.taiTepHoanTat')}</Button>
+                tenTepTaiVe(maTepHoSo(hoSo), 'HOAN_TAT')))}>{t('chiTiet.taiTepHoanTat')}</Button>
             <Button size="sm" variant="secondary" icon="fa-shield-halved"
               onClick={() => lam(async () => setBangChung(await signingApi.bangChung(hoSo.id)))}>
               {t('chiTiet.xacMinh')}

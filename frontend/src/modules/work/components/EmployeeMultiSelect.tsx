@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@i18n/translate';
-import { employeeLabel, employeeMeta, useEmployeeSearch } from './EmployeeSelect';
+import {
+  emptyOptionsMessage,
+  employeeLabel,
+  employeeMeta,
+  selectableEmployees,
+  useEmployeeSearch,
+} from './EmployeeSelect';
 import { TaskRecipientGroup } from '../types/task';
 
 /** Ô chọn nhiều cán bộ, hiển thị dạng thẻ. Dùng cho Chỉ đạo - Theo dõi và Cán bộ tham gia. */
@@ -15,6 +21,8 @@ interface EmployeeMultiSelectProps {
   invalid?: boolean;
   /** Danh sách nhóm phân quyền dùng để lọc nhanh cán bộ trong dropdown. */
   recipientGroups?: TaskRecipientGroup[];
+  /** Chỉ cho chọn cán bộ thuộc các phòng ban này; bỏ trống prop = không giới hạn. */
+  donViIds?: number[];
 }
 
 export default function EmployeeMultiSelect({
@@ -25,6 +33,7 @@ export default function EmployeeMultiSelect({
   placeholder,
   invalid = false,
   recipientGroups,
+  donViIds,
 }: EmployeeMultiSelectProps) {
   const { t } = useTranslation();
   const resolvedPlaceholder = placeholder ?? t('work.employees.selectPlaceholder');
@@ -52,7 +61,7 @@ export default function EmployeeMultiSelect({
     }
   };
 
-  const visibleOptions = options.filter((item) => !excludeIds.includes(item.id));
+  const visibleOptions = selectableEmployees(options, excludeIds, donViIds);
 
   return (
     <div ref={containerRef} style={{ position: 'relative' }}>
@@ -199,7 +208,7 @@ export default function EmployeeMultiSelect({
             )}
             {!loading && !error && visibleOptions.length === 0 && (
               <div style={{ padding: '10px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                {t('work.employees.noResults')}
+                {emptyOptionsMessage(t, donViIds)}
               </div>
             )}
             {!loading &&

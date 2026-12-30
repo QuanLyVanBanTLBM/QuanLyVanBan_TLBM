@@ -6,9 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Card } from '@components/common';
 import { DangTai, HopThoai, LoiTai, ThongBao } from '@components/signing/ChungUI';
 import { signingApi } from '@lib/signing/api';
-import {
-  dinhDangDungLuong, dinhDangNgay, GIOI_HAN, LOP_O_NHAP, luuTep, moTaVanBan, TEP_TOI_DA_BYTE,
-} from '@lib/signing/dinhDang';
+import { dinhDangDungLuong, dinhDangNgay, GIOI_HAN, LOP_O_NHAP, luuTep, moTaVanBan, TEP_TOI_DA_BYTE, soHoSo } from '@lib/signing/dinhDang';
 import { useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { BinhLuanHoSo, HoSo, TepBinhLuan } from '@lib/signing/types';
@@ -338,14 +336,14 @@ export function HoSoChatDialog({
   onDong,
   onDaGui,
 }: {
-  hoSo: Pick<HoSo, 'id' | 'van_ban'>;
+  hoSo: Pick<HoSo, 'id' | 'van_ban' | 'so_ho_so' | 'so_ban_chuyen'>;
   onDong: () => void;
   onDaGui?: () => void;
 }) {
   const { t } = useSigningT();
   return (
     <HopThoai
-      moTieuDe={t('chatHoSo.tieuDeHop', { so: hoSo.id })}
+      moTieuDe={t('chatHoSo.tieuDeHop', { so: soHoSo(hoSo) })}
       mo
       onDong={onDong}
       chieuRong="38rem"

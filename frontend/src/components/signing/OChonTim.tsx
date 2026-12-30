@@ -9,7 +9,7 @@ export interface MucChon {
   khongChonDuoc?: boolean;
 }
 
-export default function OChonTim({ value, onDoi, muc, nhanRong, disabled = false, 'aria-label': ariaLabel }: {
+export default function OChonTim({ value, onDoi, muc, nhanRong, disabled = false, 'aria-label': ariaLabel, goiY, onTim, dangTim = false, nhanDaChon }: {
   value: string;
   onDoi: (value: string) => void;
   muc: MucChon[];
@@ -17,6 +17,14 @@ export default function OChonTim({ value, onDoi, muc, nhanRong, disabled = false
   nhanRong?: string;
   disabled?: boolean;
   'aria-label'?: string;
+  /** Gợi ý trong ô khi chưa chọn và không có lựa chọn rỗng. */
+  goiY?: string;
+  /** Danh sách do máy chủ lọc: nhận từ khóa đang gõ (rỗng khi mở hoặc đóng), `muc` không lọc lại ở ô chọn. */
+  onTim?: (tuKhoa: string) => void;
+  /** Đang chờ kết quả tìm: chưa hiện mục nào để Enter không chọn nhầm kết quả cũ. */
+  dangTim?: boolean;
+  /** Nhãn của `value` khi mục đó không còn trong kết quả tìm. */
+  nhanDaChon?: string;
 }) {
   const { t } = useSigningT();
   const id = useId();
@@ -27,21 +35,23 @@ export default function OChonTim({ value, onDoi, muc, nhanRong, disabled = false
   const [viTri, setViTri] = useState(-1);
 
   const tuKhoa = boDau(q.trim());
-  const hien = [
+  const hien = dangTim ? [] : [
     ...(nhanRong !== undefined && !tuKhoa ? [{ value: '', nhan: nhanRong }] : []),
-    ...muc.filter((m) => !tuKhoa || boDau(m.nhan).includes(tuKhoa)),
+    ...muc.filter((m) => onTim || !tuKhoa || boDau(m.nhan).includes(tuKhoa)),
   ] as MucChon[];
-  const nhanChon = value ? muc.find((m) => m.value === value)?.nhan ?? '' : '';
+  const nhanChon = value ? muc.find((m) => m.value === value)?.nhan ?? nhanDaChon ?? '' : '';
 
   const moDanhSach = () => {
     if (disabled || mo) return;
     setQ('');
+    onTim?.('');
     setViTri(-1);
     setMo(true);
   };
   const dong = () => {
     setMo(false);
     setQ('');
+    onTim?.('');
   };
   const chon = (m: MucChon | undefined) => {
     if (!m || m.khongChonDuoc) return;
@@ -88,10 +98,11 @@ export default function OChonTim({ value, onDoi, muc, nhanRong, disabled = false
         disabled={disabled}
         value={mo ? q : nhanChon}
         title={nhanChon || undefined}
-        placeholder={mo ? nhanChon || t('chung.goDeTim') : nhanRong ?? t('chung.goDeTim')}
+        placeholder={(mo ? nhanChon : nhanRong) || goiY || t('chung.goDeTim')}
         onClick={moDanhSach}
         onChange={(e) => {
           setQ(e.target.value);
+          onTim?.(e.target.value);
           setViTri(-1);
           setMo(true);
         }}
@@ -108,7 +119,7 @@ export default function OChonTim({ value, onDoi, muc, nhanRong, disabled = false
           // Giữ con trỏ ở ô nhập để danh sách không đóng trước khi nhận cú bấm hoặc khi kéo thanh cuộn
           onMouseDown={(e) => e.preventDefault()}
         >
-          {hien.length === 0 && <li className="px-3 py-2 text-sm text-muted">{t('chung.khongCoMuc')}</li>}
+          {hien.length === 0 && <li className="px-3 py-2 text-sm text-muted">{t(dangTim ? 'chung.dangTai' : 'chung.khongCoMuc')}</li>}
           {hien.map((m, i) => (
             <li
               key={m.value}

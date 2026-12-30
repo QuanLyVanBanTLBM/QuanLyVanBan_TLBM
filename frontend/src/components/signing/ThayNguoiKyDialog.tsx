@@ -9,7 +9,7 @@ import { GIOI_HAN, LOP_O_NHAP } from '@lib/signing/dinhDang';
 import { useTai } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import type { HoSoChiTiet, NguoiKyLuot } from '@lib/signing/types';
-import { DangTai, HopThoai, LoiTai, ThongBao, TruongNhap } from './ChungUI';
+import { HopThoai, LoiTai, ThongBao, TruongNhap } from './ChungUI';
 import OChonTim from '@components/signing/OChonTim';
 
 interface Props {
@@ -25,7 +25,8 @@ export default function ThayNguoiKyDialog({ hoSo, nguoiKyThayDuoc, onDong, onXon
   const [nguoiKyId, setNguoiKyId] = useState(nguoiKyThayDuoc[0]?.id ?? 0);
   const [q, setQ] = useState('');
   const [qTim, setQTim] = useState('');
-  const [nguoiMoiId, setNguoiMoiId] = useState('');
+  /** Giữ cả nhãn vì người đã chọn có thể không nằm trong kết quả tìm tiếp theo. */
+  const [nguoiMoi, setNguoiMoi] = useState<{ value: string; nhan: string } | null>(null);
   const [lyDo, setLyDo] = useState('');
   const [dangLam, setDangLam] = useState(false);
   const [loiGui, setLoiGui] = useState<unknown>(null);
@@ -36,16 +37,19 @@ export default function ThayNguoiKyDialog({ hoSo, nguoiKyThayDuoc, onDong, onXon
   }, [q]);
 
   const ungVien = useTai(() => signingApi.ungVienThayNguoiKy(hoSo.id, nguoiKyId, qTim), [hoSo.id, nguoiKyId, qTim]);
-  const danhSach = ungVien.duLieu ?? [];
-  const chonHopLe = danhSach.some((u) => String(u.id) === nguoiMoiId);
+  const muc = (ungVien.duLieu ?? []).map((u) => ({
+    value: String(u.id), nhan: [u.ten, u.chuc_vu, u.don_vi].filter(Boolean).join(' · '),
+  }));
+  const dangTim = q.trim() !== qTim || ungVien.dangTai;
+  const chonHopLe = nguoiMoi !== null;
 
   const gui = async () => {
-    if (!chonHopLe || !lyDo.trim() || dangLam) return;
+    if (!nguoiMoi || !lyDo.trim() || dangLam) return;
     setDangLam(true);
     setLoiGui(null);
     try {
       onXong(await signingApi.thayNguoiKy(hoSo.id, {
-        nguoi_ky_id: nguoiKyId, nguoi_ky_moi_id: Number(nguoiMoiId), ly_do: lyDo.trim(),
+        nguoi_ky_id: nguoiKyId, nguoi_ky_moi_id: Number(nguoiMoi.value), ly_do: lyDo.trim(),
       }));
     } catch (err) {
       setLoiGui(err);
@@ -70,28 +74,27 @@ export default function ThayNguoiKyDialog({ hoSo, nguoiKyThayDuoc, onDong, onXon
           muc={nguoiKyThayDuoc.map((n) => ({
             value: String(n.id), nhan: `${n.ten_nguoi_ky}${n.ten_chuc_vu ? ` · ${n.ten_chuc_vu}` : ''}`,
           }))}
-          onDoi={(v) => { setNguoiKyId(Number(v)); setNguoiMoiId(''); }}
+          onDoi={(v) => { setNguoiKyId(Number(v)); setNguoiMoi(null); }}
         />
       </TruongNhap>
       <TruongNhap nhan={t('thayNguoiKy.nguoiThay')} batBuoc>
-        <input className={LOP_O_NHAP} placeholder={t('thayNguoiKy.timNguoi')} aria-label={t('thayNguoiKy.timNguoi')}
-          value={q} disabled={dangLam} onChange={(e) => { setQ(e.target.value); setNguoiMoiId(''); }} />
+        <OChonTim
+          aria-label={t('thayNguoiKy.chonNguoi')}
+          goiY={t('thayNguoiKy.timNguoi')}
+          value={nguoiMoi?.value ?? ''}
+          nhanDaChon={nguoiMoi?.nhan}
+          disabled={dangLam}
+          muc={muc}
+          onTim={setQ}
+          dangTim={dangTim}
+          onDoi={(v) => setNguoiMoi(muc.find((m) => m.value === v) ?? null)}
+        />
       </TruongNhap>
-      {ungVien.dangTai && !ungVien.duLieu ? <DangTai /> : ungVien.loi ? (
+      {ungVien.loi ? (
         <LoiTai thongBao={loi(ungVien.loi)} onThuLai={ungVien.tai} />
-      ) : danhSach.length === 0 ? (
+      ) : !dangTim && muc.length === 0 ? (
         <p className="text-xs text-muted">{t('thayNguoiKy.khongCoUngVien')}</p>
-      ) : (
-        <select className={LOP_O_NHAP} aria-label={t('thayNguoiKy.chonNguoi')} value={nguoiMoiId} disabled={dangLam}
-          onChange={(e) => setNguoiMoiId(e.target.value)}>
-          <option value="">{t('thayNguoiKy.chonNguoi')}</option>
-          {danhSach.map((u) => (
-            <option key={u.id} value={u.id}>
-              {[u.ten, u.chuc_vu, u.don_vi].filter(Boolean).join(' · ')}
-            </option>
-          ))}
-        </select>
-      )}
+      ) : null}
       <TruongNhap nhan={t('thayNguoiKy.lyDo')} batBuoc>
         <textarea className={LOP_O_NHAP} rows={3} maxLength={GIOI_HAN.lyDo} value={lyDo} disabled={dangLam}
           onChange={(e) => setLyDo(e.target.value)} />
