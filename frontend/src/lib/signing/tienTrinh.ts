@@ -24,6 +24,12 @@ export function trangThaiChang(cap: CapTienTrinh, luot: TrangThaiLuot | null): T
   return cap.trang_thai === 'DANG_KY' ? 'dang' : 'cho';
 }
 
+/** Cột "Đang chờ": tên người đầu tiên, các người còn lại gộp thành "+N". */
+export function tomTatNguoiCho(ten: string[]): string {
+  if (ten.length <= 1) return ten[0] ?? '';
+  return `${ten[0]} +${ten.length - 1}`;
+}
+
 export function capTuHoSo(tienTrinh: CapTienTrinh[], luot: TrangThaiLuot | null, t: HamDich): CapThanh[] {
   // Số cấp có thể trùng giữa các cấp (chỉ thứ tự là duy nhất), nên khóa theo vị trí đã sắp xếp
   return tienTrinh.map((c, i) => ({

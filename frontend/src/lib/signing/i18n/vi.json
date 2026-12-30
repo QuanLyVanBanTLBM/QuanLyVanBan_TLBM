@@ -816,6 +816,7 @@
     "nhan": "Tiến trình ký",
     "cap": "Cấp {so}: {ten}",
     "chuaCoNguoi": "Chưa có người ký",
+    "nguoiKhac": "+{so} người khác",
     "xemTruoc": "Quy trình ký đã chọn",
     "trangThai": {
       "xong": "Đã xong",

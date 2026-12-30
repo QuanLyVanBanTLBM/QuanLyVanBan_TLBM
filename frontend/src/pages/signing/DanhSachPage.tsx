@@ -21,7 +21,7 @@ import { docLoi, SO_HO_SO_MOI_TRANG, signingApi } from '@lib/signing/api';
 import { dinhDangNgay, moTaVanBan } from '@lib/signing/dinhDang';
 import { coTheKyNhieu, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
-import { capTuHoSo } from '@lib/signing/tienTrinh';
+import { capTuHoSo, tomTatNguoiCho } from '@lib/signing/tienTrinh';
 import type { BoLocHoSo as BoLocHoSoState, HoSo } from '@lib/signing/types';
 
 type Hop = 'can_toi_ky' | 'toi_gui' | 'tat_ca';
@@ -189,7 +189,7 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                       {h.dang_cho.length > 0 ? (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-elevated text-main border border-border-subtle px-2 py-0.5 text-xs font-semibold">
                           <i className="fa-regular fa-clock text-warning text-xs shrink-0" aria-hidden="true" />
-                          <span>{h.dang_cho.map((d) => d.ten_nguoi_ky).join(', ')}</span>
+                          <span title={h.dang_cho.map((d) => d.ten_nguoi_ky).join(', ')}>{tomTatNguoiCho(h.dang_cho.map((d) => d.ten_nguoi_ky))}</span>
                         </span>
                       ) : (
                         !h.tien_trinh?.length && '—'
@@ -264,7 +264,7 @@ export default function DanhSachPage({ hop }: { hop: Hop }) {
                           <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-elevated text-main font-semibold border border-border-subtle px-2.5 py-0.5 text-xs max-w-full truncate shadow-2xs">
                             <i className="fa-regular fa-clock text-warning text-xs shrink-0" aria-hidden="true" />
                             <span className="truncate" title={h.dang_cho.map((d) => d.ten_nguoi_ky).join(', ')}>
-                              {h.dang_cho.map((d) => d.ten_nguoi_ky).join(', ')}
+                              {tomTatNguoiCho(h.dang_cho.map((d) => d.ten_nguoi_ky))}
                             </span>
                           </span>
                         </div>

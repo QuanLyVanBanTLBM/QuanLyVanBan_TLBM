@@ -12,7 +12,7 @@ import type { CapThanh, TrangThaiChang } from '@lib/signing/tienTrinh';
 
 const KIEU: Record<TrangThaiChang, { lop: string; bieuTuong: string }> = {
   xong: { lop: 'border-success bg-success text-white', bieuTuong: 'fa-check' },
-  dang: { lop: 'border-danger bg-danger text-white', bieuTuong: '' },
+  dang: { lop: 'border-primary bg-primary text-white', bieuTuong: '' },
   cho: { lop: 'border-muted bg-surface text-secondary', bieuTuong: '' },
   tu_choi: { lop: 'border-danger bg-surface text-danger', bieuTuong: 'fa-xmark' },
   tra_sua: { lop: 'border-purple-border bg-purple-subtle text-purple', bieuTuong: 'fa-pen' },
@@ -32,18 +32,27 @@ function Cham({ cap }: { cap: CapThanh }) {
   );
 }
 
-function DanhSachNguoi({ cap }: { cap: CapThanh }) {
+/** Số người tối đa hiện trong khung thông tin của thanh gọn; phần còn lại gộp thành "+N người khác". */
+export const SO_NGUOI_TOI_DA_TRONG_KHUNG = 3;
+
+function DanhSachNguoi({ cap, toiDa }: { cap: CapThanh; toiDa?: number }) {
   const { t } = useSigningT();
   if (cap.nguoi.length === 0) return <div className="text-xs text-muted">{t('thanh.chuaCoNguoi')}</div>;
+  const hien = toiDa ? cap.nguoi.slice(0, toiDa) : cap.nguoi;
+  const conLai = cap.nguoi.length - hien.length;
+  // Khung gọn: cả cấp cùng một trạng thái thì không lặp lại dòng trạng thái cho từng người
+  const cungTrangThai = cap.nguoi.every((n) => n.trang_thai === cap.nguoi[0].trang_thai);
+  const hienTrangThai = !(toiDa && cungTrangThai);
   return (
     <ul className="space-y-1">
-      {cap.nguoi.map((n) => (
+      {hien.map((n) => (
         <li key={n.khoa} className="text-xs break-words">
           <span className="font-semibold text-main">{n.ten}</span>
           {n.phu && <span className="text-secondary"> · {n.phu}</span>}
-          {n.trang_thai && <span className="block text-muted">{n.trang_thai}</span>}
+          {hienTrangThai && n.trang_thai && <span className="block text-muted">{n.trang_thai}</span>}
         </li>
       ))}
+      {conLai > 0 && <li className="text-xs font-semibold text-secondary">{t('thanh.nguoiKhac', { so: conLai })}</li>}
     </ul>
   );
 }
@@ -114,7 +123,7 @@ function ChangGon({ cap }: { cap: CapThanh }) {
           className="fixed z-50 space-y-1.5 rounded-lg border border-border-subtle bg-surface p-3 text-left shadow-lg">
           <div className="text-xs font-bold text-main break-words">{tieuDe}</div>
           <div className="text-xs font-semibold text-secondary">{t(`thanh.trangThai.${cap.trang_thai}`)}</div>
-          <DanhSachNguoi cap={cap} />
+          <DanhSachNguoi cap={cap} toiDa={SO_NGUOI_TOI_DA_TRONG_KHUNG} />
         </div>,
         document.body,
       )}
