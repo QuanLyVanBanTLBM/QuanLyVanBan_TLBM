@@ -62,7 +62,7 @@ export function tenBangChungTaiVe(hoSoId: number | string): string {
 }
 
 /** Giới hạn độ dài nhập tay, khớp serializer backend (`serializers.py`). */
-export const GIOI_HAN = { trichYeu: 1000, ghiChu: 2000, lyDo: 2000, tinNhan: 2000, tenQuyTrinh: 255, maQuyTrinh: 50, soGio: 24 * 365, soNgay: 365 } as const;
+export const GIOI_HAN = { trichYeu: 1000, ghiChu: 2000, lyDo: 2000, tinNhan: 2000, tenQuyTrinh: 255, maQuyTrinh: 50, soGio: 24 * 365, soNgay: 365, soNgayHieuLuc: 3650 } as const;
 export const TEP_TOI_DA_BYTE = 20 * 1024 * 1024;
 
 /** Lưu blob đã tải (có xác thực) xuống máy với tên tệp cho trước. */
@@ -165,7 +165,8 @@ export function chiTietNhatKy(e: NhatKy, t: HamDich): string {
     return phienBan ? t('chiTiet.quyTrinhThayThe', { so: Number(phienBan) }) : '';
   }
   return ['KY', 'TU_CHOI', 'YEU_CAU_SUA', 'HUY_TRINH_KY', 'THAY_NGUOI_KY', 'CHUYEN_DON_VI',
-    'THU_HOI_CHUYEN_DON_VI', 'TIEP_NHAN_CHUYEN_DON_VI', 'GIAI_QUYET_YEU_CAU_SUA', 'GUI_TRINH_KY'].includes(e.hanh_dong)
+    'THU_HOI_CHUYEN_DON_VI', 'TIEP_NHAN_CHUYEN_DON_VI',
+    'TRA_LAI_CHUYEN_DON_VI', 'GIAI_QUYET_YEU_CAU_SUA', 'GUI_TRINH_KY'].includes(e.hanh_dong)
     ? e.chi_tiet
     : '';
 }

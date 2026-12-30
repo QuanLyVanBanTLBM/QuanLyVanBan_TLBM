@@ -28,6 +28,7 @@ MAX_TIN_NHAN = 2000
 MA_QUY_TRINH = re.compile(r"[A-Za-z0-9_.\-]+")
 MAX_SO_GIO_XU_LY = 24 * 365  # một năm; lớn hơn thì tràn cột integer hoặc vượt phạm vi ngày giờ
 MAX_SO_NGAY_XU_LY = 365
+MAX_SO_NGAY_HIEU_LUC = 3650
 
 
 # ── Đầu vào: quy trình ───────────────────────────────────────────────────────
@@ -79,7 +80,7 @@ class QuyTrinhInputSerializer(serializers.Serializer):
     don_vi_ap_dung_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
     so_ngay_xu_ly = serializers.IntegerField(min_value=1, max_value=MAX_SO_NGAY_XU_LY, required=False, allow_null=True)
     cau_hinh_nhac_han = serializers.JSONField(required=False, allow_null=True)
-    hieu_luc_den = serializers.DateField(required=False, allow_null=True)
+    so_ngay_hieu_luc = serializers.IntegerField(min_value=1, max_value=MAX_SO_NGAY_HIEU_LUC, required=False, allow_null=True)
     cap_ky = CapKyInputSerializer(many=True, required=False)
 
     def validate_ma_quy_trinh(self, ma):
@@ -132,7 +133,7 @@ class QuyTrinhSerializer(serializers.ModelSerializer):
     class Meta:
         model = SigningProcess
         fields = ["id", "ma_quy_trinh", "ten_quy_trinh", "mo_ta", "phien_ban", "trang_thai", "pham_vi",
-                  "don_vi_ap_dung_id", "ten_don_vi_ap_dung", "so_ngay_xu_ly", "hieu_luc_den", "het_han", "cau_hinh_nhac_han",
+                  "don_vi_ap_dung_id", "ten_don_vi_ap_dung", "so_ngay_xu_ly", "so_ngay_hieu_luc", "hieu_luc_den", "het_han", "cau_hinh_nhac_han",
                   "create_by", "created_at",
                   "update_by", "update_at", "cap_ky", "so_ho_so"]
 
@@ -208,6 +209,7 @@ class TrinhKyTaoSerializer(serializers.Serializer):
     ghi_chu = serializers.CharField(max_length=MAX_GHI_CHU, required=False, allow_blank=True, default="")
     tep = serializers.FileField(required=False)
     tep_dinh_kem_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    tao_tu = serializers.IntegerField(min_value=1, required=False, allow_null=True)
 
     def validate(self, attrs):
         co_van_ban = attrs.get("van_ban_id") is not None
@@ -225,7 +227,7 @@ class TrinhKyTaoSerializer(serializers.Serializer):
             loi = {}
             if co_tep_dinh_kem:
                 loi["tep_dinh_kem_id"] = "Chỉ chọn tệp đính kèm khi đã chọn văn bản đi."
-            if not co_tai_len:
+            if not co_tai_len and attrs.get("tao_tu") is None:
                 loi["tep"] = "Cần tải PDF dự thảo chưa vào sổ."
             if loi:
                 raise serializers.ValidationError(loi)
@@ -238,6 +240,10 @@ class ChuyenDonViSerializer(serializers.Serializer):
         error_messages={"does_not_exist": "Đơn vị phòng ban không tồn tại hoặc không còn hoạt động."},
     )
     ghi_chu = serializers.CharField(max_length=MAX_GHI_CHU, required=False, allow_blank=True, default="")
+
+
+class TraLaiChuyenDonViSerializer(serializers.Serializer):
+    ly_do = serializers.CharField(max_length=MAX_GHI_CHU)
 
 
 class TiepNhanChuyenDonViSerializer(serializers.Serializer):
@@ -594,9 +600,10 @@ class TrinhKyChiTietSerializer(TrinhKySerializer):
 
     class Meta(TrinhKySerializer.Meta):
         fields = TrinhKySerializer.Meta.fields + ["luot_trinh", "lich_su", "tai_lieu_tham_khao", "chuoi_phien_ban",
-                                                  "thao_tac"]
+                                                  "thao_tac", "ho_so_cu"]
         read_only_fields = fields
 
+    ho_so_cu = serializers.SerializerMethodField()
     chuoi_phien_ban = serializers.SerializerMethodField()
     thao_tac = serializers.SerializerMethodField()
 
@@ -605,6 +612,16 @@ class TrinhKyChiTietSerializer(TrinhKySerializer):
         ds = chuyen_don_vi_service.chuoi_phien_ban(obj, request.user) if request is not None else []
         return [{"id": h.pk, "so_ho_so": h.so_ho_so, "so_ban_chuyen": h.so_ban_chuyen, "ten_don_vi": h.don_vi.ten if h.don_vi_id else None,
                  "trang_thai": h.trang_thai} for h in ds]
+
+    def get_ho_so_cu(self, obj):
+        """Hồ sơ cũ mà hồ sơ này được tạo từ đó (tạo mới dựa trên, hoặc tiếp nhận chuyển đơn vị); None khi người dùng
+        không xem được hồ sơ cũ."""
+        request = self.context.get("request")
+        cu_id = obj.tao_tu_id or (obj.chuyen_tu.trinh_ky_id if obj.chuyen_tu_id else None)
+        if request is None or cu_id is None:
+            return None
+        cu = trinh_ky_service.trinh_ky_xem_duoc(request.user).filter(pk=cu_id).first()
+        return None if cu is None else {"id": cu.pk, "so_ho_so": cu.so_ho_so, "so_ban_chuyen": cu.so_ban_chuyen}
 
     def get_thao_tac(self, obj):
         """Thao tác theo đơn vị phòng ban mà người dùng hiện tại làm được; máy chủ kiểm lại khi thực hiện."""
@@ -615,7 +632,8 @@ class TrinhKyChiTietSerializer(TrinhKySerializer):
         return {"huy": trinh_ky_service.duoc_huy(obj, nguoi),
                 "chuyen_don_vi": chuyen_don_vi_service.duoc_chuyen(obj, nguoi),
                 "thu_hoi_chuyen": chuyen_don_vi_service.duoc_thu_hoi(obj, nguoi),
-                "tiep_nhan": chuyen_don_vi_service.duoc_tiep_nhan(obj, nguoi)}
+                "tiep_nhan": chuyen_don_vi_service.duoc_tiep_nhan(obj, nguoi),
+                "tra_lai_chuyen": chuyen_don_vi_service.duoc_tra_lai(obj, nguoi)}
 
     def get_tai_lieu_tham_khao(self, obj):
         ds = SigningReferenceFile.objects.filter(trinh_ky=obj).select_related("nguoi_tai_len").order_by("created_at", "id")

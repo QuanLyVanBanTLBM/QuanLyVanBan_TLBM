@@ -45,7 +45,8 @@ from .serializers import (
     GuiTrinhKySerializer, HuyTrinhKySerializer,
     KhoaQuyenKySerializer, KySerializer, LienKetVanBanDiSerializer, PinOtpHuySerializer, PinOtpYeuCauSerializer,
     PinOtpXacNhanSerializer, QuyTrinhInputSerializer, QuyTrinhSerializer, TaiLieuThamKhaoSerializer,
-    TIEN_TRINH_NAP_TRUOC, TiepNhanChuyenDonViSerializer, TrinhKyChiTietSerializer,
+    TIEN_TRINH_NAP_TRUOC, TiepNhanChuyenDonViSerializer, TraLaiChuyenDonViSerializer,
+    TrinhKyChiTietSerializer,
     TrinhKySerializer, TrinhKySuaSerializer, ThayNguoiKySerializer, TrinhKyTaoSerializer, TrinhLaiSerializer,
     TinNhanInputSerializer, TinNhanSerializer, TuChoiSerializer, YeuCauOtpKySerializer, YeuCauSuaSerializer,
     YeuCauSuaThreadSerializer,
@@ -313,6 +314,14 @@ def _doc_khoang_ngay(tham_so):
     return khoang
 
 
+def _doc_tep_hoan_tat_cho(request, ho_so, luot):
+    """Tệp hoàn tất theo người xem: người không được xem trao đổi nội bộ (đơn vị nhận chuyển đến) nhận bản không ghi chú
+    khi ký."""
+    if trinh_ky_service.trao_doi_xem_duoc(request.user).filter(pk=ho_so.pk).exists():
+        return tep_hoan_tat_service.doc_tep_hoan_tat(luot)
+    return tep_hoan_tat_service.tep_khong_ghi_chu(luot)[0]
+
+
 def _du_lieu_chi_tiet_trinh_ky(ho_so, request):
     return TrinhKyChiTietSerializer(ho_so, context={"request": request}).data
 
@@ -498,6 +507,18 @@ class TiepNhanChuyenDonViView(SigningAPIView):
         return Response(_du_lieu_chi_tiet_trinh_ky(moi, request), status=status.HTTP_201_CREATED)
 
 
+class TraLaiChuyenDonViView(SigningAPIView):
+    """POST /trinh-ky/<pk>/tra-lai-chuyen/ {ly_do}: đơn vị nhận trả hồ sơ về đơn vị chuyển. Không trả dữ liệu hồ sơ vì
+    đơn vị nhận hết quyền xem."""
+
+    def post(self, request, pk):
+        ho_so = _ho_so_xem_duoc(request, pk)
+        data = TraLaiChuyenDonViSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        chuyen_don_vi_service.tra_lai(ho_so, request.user, dia_chi_ip=_ip(request), **data.validated_data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class BinhLuanHoSoView(SigningAPIView):
     """GET/POST /trinh-ky/<pk>/binh-luan/: chat trao đổi trong hồ sơ (chung cho chi tiết và danh sách)."""
 
@@ -675,7 +696,10 @@ class TrinhKyTepView(SigningAPIView):
                 vi_tri = luot.vi_tri_luu_tep if luot else ho_so.vi_tri_luu_tep
                 ten_tep = f"trinh-ky-{ho_so.ma_tep}-luot-{luot.so_luot}.pdf" if luot else f"trinh-ky-{ho_so.ma_tep}.pdf"
         try:
-            data = get_storage().read_bytes(vi_tri)
+            if luot and vi_tri == luot.vi_tri_tep_hoan_tat:
+                data = _doc_tep_hoan_tat_cho(request, ho_so, luot)
+            else:
+                data = get_storage().read_bytes(vi_tri)
         except StorageError:
             raise SigningError(code="khong_doc_duoc_tep", detail="Không đọc được tệp của hồ sơ.",
                                status_code=status.HTTP_404_NOT_FOUND)
@@ -825,7 +849,7 @@ class TepHoanTatView(SigningAPIView):
                     luot.save(update_fields=["trang_thai_tep_hoan_tat", "update_at"])
                 tep_hoan_tat_service.tao_tep_hoan_tat(luot.pk, request.user.pk)
                 luot.refresh_from_db()
-        data = tep_hoan_tat_service.doc_tep_hoan_tat(luot)
+        data = _doc_tep_hoan_tat_cho(request, ho_so, luot)
         response = HttpResponse(data, content_type="application/pdf")
         response["Content-Disposition"] = f'attachment; filename="trinh-ky-{ho_so.ma_tep}-ban-duyet-noi-bo.pdf"'
         response["Cache-Control"] = "no-store"
@@ -851,7 +875,7 @@ class TrinhKyTepDaKyView(SigningAPIView):
                     luot.save(update_fields=["trang_thai_tep_hoan_tat", "update_at"])
                 tep_hoan_tat_service.tao_tep_hoan_tat(luot.pk, request.user.pk)
                 luot.refresh_from_db()
-            data = tep_hoan_tat_service.doc_tep_hoan_tat(luot)
+            data = _doc_tep_hoan_tat_cho(request, ho_so, luot)
             ten_tep = f"trinh-ky-{ho_so.ma_tep}-ban-duyet-noi-bo.pdf"
         elif luot and SigningSignature.objects.filter(luot_trinh=luot).exists():
             data = tep_hoan_tat_service.sinh_tep_da_ky_tien_trinh(luot)

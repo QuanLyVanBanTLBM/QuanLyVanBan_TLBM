@@ -23,7 +23,7 @@ import { khungCuaLuot } from '@components/signing/khungLuot';
 import { docLoi, signingApi } from '@lib/signing/api';
 import { chiTietNhatKy, dinhDangNgay, inPdf, luuTep, moTaVanBan, tenTepTaiVe, soHoSo, maTepHoSo } from '@lib/signing/dinhDang';
 import { PhanTrang } from '@components/signing/PhanTrang';
-import { coTheChuyenVanBanDi, usePhanTrangTaiCho, useTai, useToi } from '@lib/signing/hooks';
+import { coQuyen, coTheChuyenVanBanDi, usePhanTrangTaiCho, useTai, useToi } from '@lib/signing/hooks';
 import { useSigningT } from '@lib/signing/i18n';
 import { sha256Hex } from '@lib/signing/hash';
 import type { HoSoChiTiet } from '@lib/signing/types';
@@ -57,6 +57,9 @@ function ChiTietHoSo({ id }: { id: number }) {
   const coTheLienKet = Boolean(hoSo && toi?.id === hoSo.create_by && hoSo.van_ban_id == null
     && hoSo.trang_thai === 'HOAN_THANH' && luot?.trang_thai_tep_hoan_tat === 'THANH_CONG');
   const coTheChuyenDuThao = Boolean(hoSo && coTheChuyenVanBanDi(hoSo, toi) && luot?.trang_thai === 'HOAN_THANH');
+  // Nút chỉ dẫn sang form thêm mới của phân hệ Văn bản đi; form đó đòi quyền thêm văn bản đi
+  const coTheThemVanBanDi = hoSo?.trang_thai === 'HOAN_THANH' && hoSo.van_ban_id == null
+    && Boolean(toi?.la_quan_tri || coQuyen(toi, 'add_vanbandi'));
   const [tepTai, setTepTai] = useState<{ khoa: string; buf: ArrayBuffer | null; maBam: string | null; loi: unknown } | null>(null);
   const [anh, setAnh] = useState<Record<number, string>>({});
   const [loiTaiTep, setLoiTaiTep] = useState('');
@@ -209,8 +212,17 @@ function ChiTietHoSo({ id }: { id: number }) {
               {t('thayNguoiKy.nut')}
             </Button>
           )}
+          {coQuyen(toi, 'add_trinhky') && (
+            <Button size="sm" variant="secondary" icon="fa-file-circle-plus"
+              onClick={() => navigate(`/approvals/tao-moi?tu_ho_so=${hoSo.id}`)}>{t('taoTu.nut')}</Button>
+          )}
           {coTheChuyenDuThao && (
             <Button size="sm" icon="fa-file-export" onClick={() => setMoChuyenDuThao(true)}>{t('chuyenDuThao.nut')}</Button>
+          )}
+          {coTheThemVanBanDi && (
+            <Button size="sm" variant="secondary" icon="fa-plus" onClick={() => navigate('/documents/outgoing?action=create')}>
+              {t('chiTiet.themVanBanDi')}
+            </Button>
           )}
           {daChuyenDuThao && hoSo.van_ban_id != null && (
             <div className="space-y-2 rounded-lg border border-success-border bg-success-subtle p-3 text-sm">
@@ -316,6 +328,11 @@ function ChiTietHoSo({ id }: { id: number }) {
               <Button size="sm" variant="secondary" icon="fa-link" disabled={!vanBanChon || vanBanDi.dangTai}
                 onClick={() => setMoXacNhanLienKet(true)}>{t('chiTiet.lienKetVanBanDi')}</Button>
             </div>
+          )}
+          {hoSo.ho_so_cu && (
+            <Link to={`/approvals/${hoSo.ho_so_cu.id}`} className="block text-sm font-medium text-primary hover:underline">
+              {t('taoTu.hoSoCu', { so: soHoSo(hoSo.ho_so_cu) })}
+            </Link>
           )}
           {hoSo.ho_so_goc && (
             <Link to={`/approvals/${hoSo.ho_so_goc}`} className="text-sm font-medium text-primary hover:underline">

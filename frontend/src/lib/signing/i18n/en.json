@@ -238,6 +238,7 @@
     "hoSoGoc": "Resubmitted from request {so}",
     "suaHoSo": "Edit request",
     "ghiChu": "Notes",
+    "themVanBanDi": "Add outgoing document",
     "dangKyVanBanDi": "Register an outgoing document",
     "goiYLienKetVanBan": "If the outgoing document is already registered with the signed PDF, select it to link it to this request.",
     "moPhanVanBanDi": "Open Outgoing Documents to register the signed document",
@@ -353,9 +354,13 @@
     "soNgay": "Processing deadline (working days)",
     "soNgayGhiChu": "Working days counted from request creation, excluding weekends and holidays (leave blank for no limit).",
     "soNgayNhan": "Processing deadline",
-    "hieuLucDen": "Valid until",
-    "hieuLucGhiChu": "Last day requests can be submitted with this workflow (leave blank for no expiry).",
-    "loiHieuLuc": "The expiry date cannot be before today.",
+    "soNgayHieuLuc": "Validity (days)",
+    "hieuLucGhiChu": "Days counted from the workflow creation date (leave blank for no expiry).",
+    "hieuLucDenNgay": "Valid through {ngay}.",
+    "loiSoHieuLuc": "Validity must be between 1 and {so} days.",
+    "loiHieuLuc": "This many days from the creation date is already past; enter a larger number.",
+    "thoiHan": "Validity",
+    "hienThoiHan": "{so} days, through {ngay}",
     "conHan": "Valid",
     "hetHan": "Expired",
     "khongThoiHan": "No expiry",
@@ -449,7 +454,7 @@
     "khong_co_quyen": "You do not have permission to perform this action.",
     "quy_trinh_khong_hoat_dong": "This workflow has no active version. Contact an administrator or create a request using another workflow.",
     "quy_trinh_het_han": "This signing workflow has expired. Choose another one, or clone it and set a new expiry date.",
-    "hieu_luc_den_khong_hop_le": "The expiry date cannot be before today.",
+    "so_ngay_hieu_luc_khong_hop_le": "This many days from the creation date is already past; enter a larger number.",
     "khong_tim_thay": "Not found, or you are not allowed to view this request.",
     "khong_tim_thay_nguoi_ky": "Signer not found in the current round.",
     "nguoi_nhan_khong_du_tham_quyen": "The recipient's position is not authorized to sign for this person.",
@@ -532,6 +537,7 @@
     "otp_het_han": "The OTP has expired or has already been used.",
     "otp_sai": "The OTP is incorrect.",
     "otp_sai_con_lai": "The OTP is incorrect. {so} attempts remain.",
+    "ho_so_khong_chuyen_duoc": "Cancelled or rejected requests cannot be transferred.",
     "ho_so_chua_hoan_tat": "The request can only be transferred after it is fully signed.",
     "ho_so_da_chuyen_don_vi": "The request has already been transferred.",
     "don_vi_nhan_trung": "The receiving department must differ from the request's department.",
@@ -561,7 +567,8 @@
     "CHUYEN_VAN_BAN_DI_DU_THAO": "Converted to draft outgoing document",
     "CHUYEN_DON_VI": "Transferred to department",
     "THU_HOI_CHUYEN_DON_VI": "Department transfer recalled",
-    "TIEP_NHAN_CHUYEN_DON_VI": "Accepted by receiving department"
+    "TIEP_NHAN_CHUYEN_DON_VI": "Accepted by receiving department",
+    "TRA_LAI_CHUYEN_DON_VI": "Returned by receiving department"
   },
   "taiLieu": {
     "goiYTim": "Number, summary, request number, process…",
@@ -609,7 +616,7 @@
     "ten_cap_ky": "Level name",
     "so_gio_xu_ly": "Processing hours",
     "so_ngay_xu_ly": "Processing deadline (days)",
-    "hieu_luc_den": "Valid until",
+    "so_ngay_hieu_luc": "Validity (days)",
     "ghi_chu_ky": "Signature note"
   },
   "quanTri": {
@@ -843,10 +850,14 @@
     "ghiChu": "You can choose several. People in these departments can view the request once it is submitted."
   },
   "chuyenDonVi": {
+    "traLai": "Return document",
+    "xacNhanTraLai": "Return to sender",
+    "lyDoTraLai": "Reason for returning",
+    "moTaTraLai": "The document goes back to the sending department with your reason. Your department will no longer see it.",
     "tieuDe": "Department transfer",
     "nut": "Transfer to another department",
-    "goiY": "A fully signed request can be transferred to another department for further processing.",
-    "moTaChuyen": "The receiving department can view this request and create the next version from the signed file. The sending department cannot view the receiving department's version.",
+    "goiY": "This request can be transferred to another unit without waiting for signing to finish.",
+    "moTaChuyen": "The receiving unit can view this request and create the next version from its documents (the signed file if fully signed). The sending unit cannot view the receiving unit's version.",
     "donViNhan": "Receiving department",
     "chonDonViNhan": "— Select receiving department —",
     "ghiChu": "Transfer note",
@@ -855,7 +866,7 @@
     "choTiepNhan": "Waiting for the receiving department to accept.",
     "daTiepNhan": "Accepted by the receiving department.",
     "tiepNhan": "Accept request",
-    "moTaTiepNhan": "Choose your department's process to create v{so} (draft) from the sender's signed file.",
+    "moTaTiepNhan": "Choose a process of your unit to create v{so} (draft) from the sending unit's documents.",
     "xacNhanTiepNhan": "Accept and create v{so}",
     "thuHoi": "Recall transfer",
     "xacNhanThuHoi": "Recall the request sent to {donVi}? That department will no longer be able to view it.",
@@ -863,5 +874,16 @@
     "dangXem": "viewing",
     "phienBan": "v{so}",
     "phienBanGoiY": "Version {so} in the department transfer chain"
+  },
+  "taoTu": {
+    "nut": "New request from this one",
+    "dangTao": "Creating from request",
+    "hoSoCu": "Previous request: {so}",
+    "moHoSoCu": "Open previous request",
+    "tepCu": "The previous request's file is used. Upload another one to replace it.",
+    "thamKhaoCu": "Reference files copied from the previous request:",
+    "taoQuyTrinh": "Create a new process for this request",
+    "huongDanQuyTrinh": "Creating a process based on request {so}. When done, activate it, then choose it for the request.",
+    "taoHoSo": "New request from this one"
   }
 }

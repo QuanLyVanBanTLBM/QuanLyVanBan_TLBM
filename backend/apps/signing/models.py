@@ -57,6 +57,13 @@ class SigningProcess(models.Model):
         ]
 
     @property
+    def so_ngay_hieu_luc(self):
+        """Số ngày hiệu lực kể từ ngày tạo, như người dùng đã nhập; None là không thời hạn."""
+        if self.hieu_luc_den is None:
+            return None
+        return (self.hieu_luc_den - timezone.localdate(self.created_at)).days
+
+    @property
     def het_han(self):
         return self.hieu_luc_den is not None and self.hieu_luc_den < timezone.localdate()
 
@@ -159,6 +166,8 @@ class SigningRequest(models.Model):
     )
     # Trình lại sau từ chối tạo yêu cầu mới trỏ về yêu cầu bị từ chối (#80 Phase 7)
     ho_so_goc = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="trinh_lai_set")
+    # Hồ sơ cũ được dùng làm nguồn khi "tạo hồ sơ mới dựa trên hồ sơ này"; không cấp quyền xem hồ sơ cũ
+    tao_tu = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     trang_thai = models.CharField(
         max_length=20, choices=enums.TrangThaiYeuCau.choices, db_default="NHAP", default=enums.TrangThaiYeuCau.NHAP
     )

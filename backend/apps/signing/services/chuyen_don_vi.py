@@ -1,8 +1,9 @@
 """
-Chuyển hồ sơ đã ký xong giữa các đơn vị phòng ban (#901).
+Chuyển hồ sơ giữa các đơn vị phòng ban (#901).
 
-Đơn vị A chuyển hồ sơ (v1) đã hoàn tất sang đơn vị B. Người của B tiếp nhận, chọn quy trình của B thì sinh hồ sơ nháp mới
-(v2) lấy tệp đã ký của A làm tài liệu trình ký. B xem được bản của A; A không xem được bản của B (quy tắc xem ở
+Đơn vị A chuyển hồ sơ (v1) sang đơn vị B, không cần ký xong trước. Người của B tiếp nhận, chọn quy trình của B thì sinh
+hồ sơ nháp mới (v2) lấy tài liệu của A làm tài liệu trình ký (bản đã ký nếu v1 đã ký xong, ngược lại là tệp đang trình).
+B xem được bản của A; A không xem được bản của B (quy tắc xem ở
 `trinh_ky.trinh_ky_xem_duoc`). B hoàn tất rồi chuyển tiếp thì sinh v3, và tiếp tục như vậy.
 """
 
@@ -17,12 +18,23 @@ from ..models import SigningProcess, SigningRequest, SigningTransfer
 from ..permissions import TAO_TRINH_KY, co_quyen
 from ..tich_hop import to_chuc
 from ..tich_hop.van_ban import mo_ta_ho_so
-from . import lich_lam_viec, tep_hoan_tat, thong_bao, trinh_ky
+from . import lich_lam_viec, thong_bao, trinh_ky
 from .audit import ghi_nhat_ky
+
+
+# Hồ sơ đã hủy hoặc bị từ chối không chuyển và không tiếp nhận được
+TRANG_THAI_CHUYEN_DUOC = (
+    enums.TrangThaiYeuCau.NHAP, enums.TrangThaiYeuCau.CHO_KY, enums.TrangThaiYeuCau.HOAN_THANH,
+)
 
 
 def _cam(detail):
     return SigningError(code="khong_co_quyen", detail=detail, status_code=status.HTTP_403_FORBIDDEN)
+
+
+def _kiem_tra_con_hieu_luc(yeu_cau):
+    if yeu_cau.trang_thai not in TRANG_THAI_CHUYEN_DUOC:
+        raise ConflictError(code="ho_so_khong_chuyen_duoc", detail="Hồ sơ đã hủy hoặc bị từ chối, không chuyển được.")
 
 
 def luot_chuyen_hien_hanh(yeu_cau):
@@ -38,8 +50,8 @@ def ho_so_tiep_nhan(chuyen):
 
 
 def duoc_chuyen(yeu_cau, nguoi):
-    """Người tạo hồ sơ hoặc quản trị viên chuyển được hồ sơ đã ký xong, chưa có lượt chuyển hiệu lực."""
-    return (yeu_cau.trang_thai == enums.TrangThaiYeuCau.HOAN_THANH and luot_chuyen_hien_hanh(yeu_cau) is None
+    """Người tạo hồ sơ hoặc quản trị viên chuyển được hồ sơ chưa bị hủy, từ chối và chưa có lượt chuyển hiệu lực."""
+    return (yeu_cau.trang_thai in TRANG_THAI_CHUYEN_DUOC and luot_chuyen_hien_hanh(yeu_cau) is None
             and _la_ben_chuyen(yeu_cau, nguoi))
 
 
@@ -58,22 +70,19 @@ def _la_ben_nhan(chuyen, nguoi):
 
 def duoc_tiep_nhan(yeu_cau, nguoi):
     chuyen = luot_chuyen_hien_hanh(yeu_cau)
-    return chuyen is not None and ho_so_tiep_nhan(chuyen) is None and _la_ben_nhan(chuyen, nguoi)
+    return (chuyen is not None and yeu_cau.trang_thai in TRANG_THAI_CHUYEN_DUOC and ho_so_tiep_nhan(chuyen) is None
+            and _la_ben_nhan(chuyen, nguoi))
 
 
-def _luot_da_ky(yeu_cau, nguoi):
-    """Lượt hoàn tất có tệp đã ký; tệp chưa sinh hoặc sinh lỗi thì thử sinh lại một lần."""
-    luot = trinh_ky.luot_hien_hanh(yeu_cau)
-    thanh_cong = enums.TrangThaiTepHoanTat.THANH_CONG
-    if luot is not None and luot.trang_thai_tep_hoan_tat != thanh_cong:
-        luot.trang_thai_tep_hoan_tat = enums.TrangThaiTepHoanTat.DANG_XU_LY
-        luot.save(update_fields=["trang_thai_tep_hoan_tat", "update_at"])
-        tep_hoan_tat.tao_tep_hoan_tat(luot.pk, nguoi.pk)
-        luot.refresh_from_db()
-    if luot is None or luot.trang_thai_tep_hoan_tat != thanh_cong or not luot.vi_tri_tep_hoan_tat:
-        raise ConflictError(code="tep_hoan_tat_chua_san_sang",
-                            detail="Tệp hoàn tất chưa sẵn sàng; hãy thử lại sau khi tệp hoàn tất được tạo xong.")
-    return luot
+def _con_xu_ly(chuyen):
+    """Đơn vị nhận còn phiên bản đang soạn, đang ký hoặc đã ký xong (bản hủy, bản bị từ chối không tính)."""
+    bo_qua = (enums.TrangThaiYeuCau.HUY, enums.TrangThaiYeuCau.TU_CHOI)
+    return any(h.trang_thai not in bo_qua for h in chuyen.ho_so_moi_set.all())
+
+
+def duoc_tra_lai(yeu_cau, nguoi):
+    chuyen = luot_chuyen_hien_hanh(yeu_cau)
+    return chuyen is not None and not _con_xu_ly(chuyen) and _la_ben_nhan(chuyen, nguoi)
 
 
 @transaction.atomic
@@ -81,14 +90,15 @@ def chuyen(yeu_cau, nguoi, *, don_vi_nhan, ghi_chu="", dia_chi_ip=None):
     yeu_cau = SigningRequest.objects.select_for_update().get(pk=yeu_cau.pk)
     if not _la_ben_chuyen(yeu_cau, nguoi):
         raise _cam("Chỉ người tạo hồ sơ hoặc quản trị viên được chuyển hồ sơ sang đơn vị khác.")
-    if yeu_cau.trang_thai != enums.TrangThaiYeuCau.HOAN_THANH:
-        raise ConflictError(code="ho_so_chua_hoan_tat", detail="Chỉ chuyển sau khi hồ sơ hoàn tất ký duyệt.")
+    _kiem_tra_con_hieu_luc(yeu_cau)
     if luot_chuyen_hien_hanh(yeu_cau) is not None:
         raise ConflictError(code="ho_so_da_chuyen_don_vi", detail="Hồ sơ đã được chuyển sang đơn vị khác.")
     if don_vi_nhan.pk == yeu_cau.don_vi_id:
         raise SigningError(code="don_vi_nhan_trung", detail="Đơn vị nhận phải khác đơn vị của hồ sơ.",
                            fields={"don_vi_nhan": ["Trùng đơn vị của hồ sơ."]})
-    luot = _luot_da_ky(yeu_cau, nguoi)
+    if yeu_cau.trang_thai == enums.TrangThaiYeuCau.HOAN_THANH:
+        trinh_ky.tai_lieu_cua(yeu_cau, nguoi)  # tệp đã ký phải sẵn sàng trước khi chuyển
+    luot = trinh_ky.luot_hien_hanh(yeu_cau)
     ket_qua = SigningTransfer.objects.create(
         trinh_ky=yeu_cau, don_vi_nhan=don_vi_nhan, nguoi_chuyen=nguoi, ghi_chu=ghi_chu.strip())
     ghi_nhat_ky(nguoi, trinh_ky.LOAI, yeu_cau.pk, "CHUYEN_DON_VI", trinh_ky=yeu_cau, luot_trinh=luot,
@@ -118,6 +128,28 @@ def thu_hoi(yeu_cau, nguoi, *, dia_chi_ip=None):
 
 
 @transaction.atomic
+def tra_lai(yeu_cau, nguoi, *, ly_do, dia_chi_ip=None):
+    """Đơn vị nhận trả hồ sơ về đơn vị chuyển kèm lý do. Lượt chuyển hết hiệu lực nên đơn vị chuyển chuyển lại được."""
+    yeu_cau = SigningRequest.objects.select_for_update().get(pk=yeu_cau.pk)
+    hien_hanh = luot_chuyen_hien_hanh(yeu_cau)
+    if hien_hanh is None:
+        raise ConflictError(code="ho_so_chua_chuyen_don_vi", detail="Hồ sơ không có lượt chuyển đang hiệu lực.")
+    if not _la_ben_nhan(hien_hanh, nguoi):
+        raise _cam("Chỉ người thuộc đơn vị nhận và có quyền tạo hồ sơ được trả lại.")
+    if _con_xu_ly(hien_hanh):
+        raise ConflictError(code="don_vi_nhan_dang_xu_ly",
+                            detail="Đơn vị nhận đang xử lý phiên bản kế tiếp; hãy hủy phiên bản đó trước khi trả lại.")
+    hien_hanh.thu_hoi_luc = timezone.now()
+    hien_hanh.save(update_fields=["thu_hoi_luc"])
+    nhat_ky = ghi_nhat_ky(
+        nguoi, trinh_ky.LOAI, yeu_cau.pk, "TRA_LAI_CHUYEN_DON_VI", trinh_ky=yeu_cau,
+        trang_thai_truoc=yeu_cau.trang_thai, trang_thai_sau=yeu_cau.trang_thai,
+        chi_tiet=f"{hien_hanh.don_vi_nhan.ten}: {ly_do.strip()}", dia_chi_ip=dia_chi_ip,
+        du_lieu_kem_theo={"chuyen": hien_hanh.pk})
+    thong_bao.tra_lai_chuyen_don_vi(nhat_ky, {yeu_cau.create_by, hien_hanh.nguoi_chuyen} - {nguoi})
+
+
+@transaction.atomic
 def tiep_nhan(yeu_cau, nguoi, *, quy_trinh, dia_chi_ip=None):
     """Đơn vị nhận tạo hồ sơ nháp phiên bản kế tiếp từ tệp đã ký của hồ sơ được chuyển. Trả hồ sơ mới."""
     yeu_cau = SigningRequest.objects.select_for_update().get(pk=yeu_cau.pk)
@@ -128,14 +160,15 @@ def tiep_nhan(yeu_cau, nguoi, *, quy_trinh, dia_chi_ip=None):
         raise _cam("Chỉ người thuộc đơn vị nhận và có quyền tạo hồ sơ được tiếp nhận.")
     if ho_so_tiep_nhan(hien_hanh) is not None:
         raise ConflictError(code="don_vi_nhan_da_tiep_nhan", detail="Hồ sơ đã được tiếp nhận.")
+    _kiem_tra_con_hieu_luc(yeu_cau)
     quy_trinh = SigningProcess.objects.get(pk=quy_trinh.pk)
     trinh_ky.kiem_tra_quy_trinh(quy_trinh, nguoi)
-    luot = _luot_da_ky(yeu_cau, nguoi)
+    vi_tri, ma_bam = trinh_ky.tai_lieu_cua(yeu_cau, nguoi)
     trich_yeu = (mo_ta_ho_so(yeu_cau).get("trich_yeu") or "").strip()[:1000] or f"Hồ sơ trình ký #{yeu_cau.so_ho_so}"
     moi = SigningRequest.objects.create(
         trich_yeu_van_ban=trich_yeu, quy_trinh=quy_trinh, phien_ban_quy_trinh=quy_trinh.phien_ban,
-        don_vi_id=hien_hanh.don_vi_nhan_id, phien_ban_van_ban="1", vi_tri_luu_tep=luot.vi_tri_tep_hoan_tat,
-        ma_bam_tai_lieu=luot.ma_bam_tep_hoan_tat, create_by=nguoi, chuyen_tu=hien_hanh,
+        don_vi_id=hien_hanh.don_vi_nhan_id, phien_ban_van_ban="1", vi_tri_luu_tep=vi_tri,
+        ma_bam_tai_lieu=ma_bam, create_by=nguoi, chuyen_tu=hien_hanh,
         chuoi_goc_id=yeu_cau.chuoi_goc_id or yeu_cau.pk, so_ban_chuyen=yeu_cau.so_ban_chuyen + 1,
     )
     if quy_trinh.so_ngay_xu_ly:
