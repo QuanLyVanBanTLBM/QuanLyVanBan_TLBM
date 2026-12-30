@@ -203,6 +203,7 @@
   "chiTiet": {
     "thongTinHoSo": "Dossier details",
     "tienTrinh": "Signing progress",
+    "motNguoiLaDu": "Any one of these {so} people can sign.",
     "luot": "Round {so}",
     "han": "Due",
     "treHan": "Signed late",

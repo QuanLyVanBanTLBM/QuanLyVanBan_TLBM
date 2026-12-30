@@ -203,6 +203,7 @@
   "chiTiet": {
     "thongTinHoSo": "Thông tin hồ sơ",
     "tienTrinh": "Tiến trình ký duyệt",
+    "motNguoiLaDu": "Một người trong {so} người dưới đây ký là đủ.",
     "luot": "Lượt {so}",
     "han": "Hạn xử lý",
     "treHan": "Ký trễ hạn",
