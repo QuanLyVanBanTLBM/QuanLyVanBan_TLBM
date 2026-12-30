@@ -869,8 +869,12 @@
     "moHoSoCu": "Open previous request",
     "tepCu": "The previous request's file is used. Upload another one to replace it.",
     "thamKhaoCu": "Reference files copied from the previous request:",
-    "taoQuyTrinh": "Create a new process for this request",
-    "huongDanQuyTrinh": "Creating a process based on request {so}. When done, activate it, then choose it for the request.",
-    "taoHoSo": "New request from this one"
+    "taoQuyTrinh": "Create a process from this request",
+    "huongDanQuyTrinh": "Creating a process based on request {so}.",
+    "luuVaTiepNhan": "Save, activate and receive",
+    "luuVaDung": "Save, activate and use for a new request",
+    "tenQuyTrinh": "Process for:",
+    "taiLieuNguon": "Documents of request {so}",
+    "khongCoQuyenQuyTrinh": "This account cannot create processes. Ask your department head to create one from this request."
   }
 }

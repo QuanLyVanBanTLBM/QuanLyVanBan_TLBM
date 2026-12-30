@@ -60,7 +60,9 @@ function Buoc1({ tuHoSo, onXong }: {
   const [canhBaoTrichYeu, setCanhBaoTrichYeu] = useState('');
   const [banId, setBanId] = useState('');
   const [phoiHop, setPhoiHop] = useState<number[]>([]);
-  const [qtId, setQtId] = useState('');
+  const [params] = useSearchParams();
+  // Quay lại từ bước tạo quy trình dựa trên hồ sơ: chọn sẵn quy trình vừa tạo
+  const [qtId, setQtId] = useState(() => (tuHoSo ? params.get('quy_trinh') ?? '' : ''));
   const [ghiChu, setGhiChu] = useState('');
   const [tep, setTep] = useState<File | null>(null);
   const [tepThamKhao, setTepThamKhao] = useState<File[]>([]);

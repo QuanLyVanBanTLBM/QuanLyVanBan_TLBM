@@ -869,8 +869,12 @@
     "moHoSoCu": "Mở hồ sơ cũ",
     "tepCu": "Dùng tệp của hồ sơ cũ. Tải tệp khác nếu muốn thay.",
     "thamKhaoCu": "Tài liệu tham khảo chép từ hồ sơ cũ:",
-    "taoQuyTrinh": "Tạo quy trình mới cho hồ sơ này",
-    "huongDanQuyTrinh": "Đang tạo quy trình dựa trên hồ sơ {so}. Tạo xong bấm Kích hoạt, rồi chọn quy trình đó cho hồ sơ.",
-    "taoHoSo": "Tạo hồ sơ dựa trên hồ sơ này"
+    "taoQuyTrinh": "Tạo quy trình từ hồ sơ này",
+    "huongDanQuyTrinh": "Đang tạo quy trình dựa trên hồ sơ {so}.",
+    "luuVaTiepNhan": "Lưu, kích hoạt và tiếp nhận",
+    "luuVaDung": "Lưu, kích hoạt và dùng cho hồ sơ mới",
+    "tenQuyTrinh": "Quy trình cho:",
+    "taiLieuNguon": "Tài liệu của hồ sơ {so}",
+    "khongCoQuyenQuyTrinh": "Tài khoản này không có quyền tạo quy trình. Nhờ Trưởng phòng tạo quy trình từ hồ sơ này."
   }
 }
