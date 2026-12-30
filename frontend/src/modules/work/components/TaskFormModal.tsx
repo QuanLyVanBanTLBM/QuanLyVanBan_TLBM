@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { t, useTranslation } from '@i18n/translate';
 import { ApiError, toMessage } from '../api/client';
 import { DonViOption, listAllDonVi } from '../api/donVi';
-import { listTaskRecipientGroups } from '../api/employees';
+import { listEmployees, listTaskRecipientGroups } from '../api/employees';
 import { downloadAttachment } from '../api/taskActions';
 import { createTask, getTask, updateTask } from '../api/tasks';
 import { Attachment, TaskDetail, TaskFormValues, TaskRecipientGroup } from '../types/task';
@@ -204,6 +204,31 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
   const [recipientGroupsLoaded, setRecipientGroupsLoaded] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<'donVi' | 'nhomQuyen' | null>(null);
   const [scopeMode, setScopeMode] = useState<ScopeSourceMode>('unit');
+  // Phòng ban của từng cán bộ (id cán bộ -> id phòng ban), dùng để bỏ chọn người không thuộc phòng ban đã chọn.
+  const [employeeUnits, setEmployeeUnits] = useState<Record<number, number | null>>({});
+  const [donViNotice, setDonViNotice] = useState('');
+  // Chủ trì / cán bộ tham gia đã có sẵn trong công việc đang sửa: giữ nguyên, chỉ áp quy tắc cho người chọn mới.
+  const [existingSolverIds, setExistingSolverIds] = useState<number[]>([]);
+  // Phòng ban phối hợp không bắt buộc. Khi có chọn (chế độ Theo phòng ban / Kết hợp cả 2) thì chủ trì và
+  // cán bộ tham gia chỉ chọn trong các phòng ban đó; để trống hoặc chế độ Theo nhóm phân quyền thì chọn tự do.
+  const solverDonViIds = scopeMode === 'group' ? [] : values.donViIds;
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const controller = new AbortController();
+    listEmployees('', controller.signal)
+      .then((items) => {
+        const units: Record<number, number | null> = {};
+        items.forEach((item) => {
+          units[item.id] = item.donViId ?? null;
+        });
+        setEmployeeUnits(units);
+      })
+      .catch(() => {
+        // Không tải được thì không tự bỏ chọn ai; backend vẫn kiểm tra lại khi lưu.
+      });
+    return () => controller.abort();
+  }, [open]);
 
   useEffect(() => {
     listAllDonVi()
@@ -254,6 +279,8 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
     setLockedReason('');
     setExistingFiles([]);
     setOpenDropdown(null);
+    setDonViNotice('');
+    setExistingSolverIds([]);
 
     if (taskId === null) {
       setValues(emptyValues());
@@ -267,6 +294,10 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
       .then((task) => {
         const nextValues = toFormValues(task);
         setValues(nextValues);
+        setExistingSolverIds([
+          ...(task.host ? [task.host.id] : []),
+          ...task.participants.map((person) => person.id),
+        ]);
         setExistingFiles(task.attachments);
         if (nextValues.donViIds.length > 0 && nextValues.nhomQuyenIds.length > 0) {
           setScopeMode('both');
@@ -293,6 +324,36 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
   const update = <K extends keyof TaskFormValues>(key: K, next: TaskFormValues[K]) => {
     setValues((previous) => ({ ...previous, [key]: next }));
     setErrors((previous) => ({ ...previous, [key]: undefined }));
+  };
+
+  /**
+   * Áp phòng ban dùng để lọc cán bộ giải quyết: bỏ chọn chủ trì / cán bộ tham gia không thuộc các phòng ban đó.
+   * Danh sách rỗng (không chọn phòng ban, hoặc chế độ Theo nhóm phân quyền) thì không bỏ ai.
+   */
+  const pruneSolvers = (filterDonViIds: number[], nextValues: Partial<TaskFormValues> = {}) => {
+    const allowed = new Set(filterDonViIds);
+    const keep = (employeeId: number) => {
+      if (allowed.size === 0) return true;
+      if (existingSolverIds.includes(employeeId) || !(employeeId in employeeUnits)) return true;
+      const unit = employeeUnits[employeeId];
+      return unit !== null && allowed.has(unit);
+    };
+    const hostKept = values.hostId === null || keep(values.hostId);
+    const participantIds = values.participantIds.filter(keep);
+    const removed = (hostKept ? 0 : 1) + values.participantIds.length - participantIds.length;
+    setValues((previous) => ({
+      ...previous,
+      ...nextValues,
+      hostId: hostKept ? previous.hostId : null,
+      participantIds: previous.participantIds.filter(keep),
+    }));
+    setDonViNotice(removed ? tr('work.taskForm.donViPruned', { count: String(removed) }) : '');
+  };
+
+  const changeScopeMode = (mode: ScopeSourceMode) => {
+    setScopeMode(mode);
+    setOpenDropdown(null);
+    pruneSolvers(mode === 'group' ? [] : values.donViIds);
   };
 
   const toggleRemoveFile = (attachmentId: number) => {
@@ -617,6 +678,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                   onChange={(next) => update('hostId', next)}
                   excludeIds={[...values.directorIds, ...values.participantIds]}
                   recipientGroups={recipientGroups}
+                  donViIds={solverDonViIds}
                   disabled={disabled}
                   invalid={Boolean(errors.hostId)}
                   placeholder={tr('work.taskForm.placeholderHost')}
@@ -677,8 +739,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                         data-testid={`task-scope-mode-${opt.mode}`}
                         onClick={() => {
                           if (disabled) return;
-                          setScopeMode(opt.mode);
-                          setOpenDropdown(null);
+                          changeScopeMode(opt.mode);
                         }}
                         style={{
                           display: 'inline-flex',
@@ -720,7 +781,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                     testId="task-don-vi-box"
                     options={donViOptions}
                     value={values.donViIds}
-                    onChange={(next) => update('donViIds', next)}
+                    onChange={(next) => pruneSolvers(next, { donViIds: next })}
                     open={openDropdown === 'donVi'}
                     onOpenChange={(nextOpen) => setOpenDropdown(nextOpen ? 'donVi' : null)}
                     disabled={disabled}
@@ -735,6 +796,18 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                     doneLabel={tr('work.taskForm.multiDone')}
                   />
                 </Field>
+              )}
+
+              {solverDonViIds.length > 0 && (
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                  {tr('work.taskForm.solverDonViHint')}
+                </div>
+              )}
+
+              {donViNotice && (
+                <div role="status" style={{ fontSize: '0.76rem', color: 'var(--color-warning)', lineHeight: 1.5 }}>
+                  {donViNotice}
+                </div>
               )}
 
               {(scopeMode === 'group' || scopeMode === 'both') && (
@@ -771,6 +844,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                   onChange={(next) => update('participantIds', next)}
                   excludeIds={[...(values.hostId !== null ? [values.hostId] : []), ...values.directorIds]}
                   recipientGroups={recipientGroups}
+                  donViIds={solverDonViIds}
                   disabled={disabled}
                   invalid={Boolean(errors.participantIds)}
                   placeholder={tr('work.taskForm.placeholderParticipants')}
