@@ -130,6 +130,9 @@ export interface TaskFilters {
   status?: TaskStatus | '';
   createdFrom?: string;
   createdTo?: string;
+  /** Khoảng hạn xử lý (YYYY-MM-DD); lọc theo tháng / năm được quy đổi thành khoảng này. */
+  dueFrom?: string;
+  dueTo?: string;
   /** Lọc công việc được gắn cho một phòng ban; rỗng là tất cả phòng ban. */
   donViId?: number | '';
   page?: number;

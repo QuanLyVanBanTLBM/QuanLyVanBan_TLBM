@@ -77,8 +77,7 @@ function Buoc1({ tuHoSo, onXong }: {
 
   // Người tạo chỉ chọn quy trình công ty hoặc quy trình phòng ban của đơn vị mình (server kiểm lại)
   const dungDuoc = (quyTrinh.duLieu || []).filter(
-    (p) => !p.het_han
-      && (p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id)));
+    (p) => p.pham_vi === 'CONG_TY' || (p.don_vi_ap_dung_id != null && p.don_vi_ap_dung_id === toi?.don_vi_id));
 
   const quyTrinhChon = dungDuoc.find((p) => String(p.id) === qtId);
 

@@ -94,10 +94,7 @@ function validate(values: TaskFormValues, isEdit: boolean): FieldErrors {
   }
 
   if (values.hostId === null) errors.hostId = t('work.taskForm.errHost');
-  if (!values.directorIds.length) errors.directorIds = t('work.taskForm.errDirectors');
-  if (!values.participantIds.length) {
-    errors.participantIds = t('work.taskForm.errParticipants');
-  }
+  // Chỉ người chủ trì là bắt buộc; chỉ đạo và cán bộ tham gia có thể bỏ trống.
 
   const overlap = values.participantIds.some(
     (id) => id === values.hostId || values.directorIds.includes(id),
@@ -685,7 +682,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                 />
               </Field>
 
-              <Field label={tr('work.taskForm.labelDirectors')} required error={errors.directorIds}>
+              <Field label={tr('work.taskForm.labelDirectors')} error={errors.directorIds}>
                 <EmployeeMultiSelect
                   value={values.directorIds}
                   onChange={(next) => update('directorIds', next)}
@@ -838,7 +835,7 @@ export default function TaskFormModal({ open, taskId, onClose, onSaved }: TaskFo
                 </Field>
               )}
 
-              <Field label={tr('work.taskForm.labelParticipants')} required error={errors.participantIds}>
+              <Field label={tr('work.taskForm.labelParticipants')} error={errors.participantIds}>
                 <EmployeeMultiSelect
                   value={values.participantIds}
                   onChange={(next) => update('participantIds', next)}

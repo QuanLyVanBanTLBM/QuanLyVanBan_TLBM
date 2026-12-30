@@ -3,7 +3,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import TaskFilterBar, { FilterDraft } from './TaskFilterBar';
 
-const EMPTY: FilterDraft = { search: '', status: '', createdFrom: '', createdTo: '', donViId: '' };
+const EMPTY: FilterDraft = {
+  search: '',
+  status: '',
+  createdFrom: '',
+  createdTo: '',
+  dueFrom: '',
+  dueTo: '',
+  donViId: '',
+};
 
 // Thanh lọc tự tải danh mục phòng ban khi mở. Mặc định trả 2 phòng ban để kiểm tra ô chọn;
 // từng test cần dữ liệu khác thì stub lại fetch của riêng nó.
@@ -155,8 +163,86 @@ describe('TaskFilterBar — lọc theo phòng ban', () => {
       status: '',
       createdFrom: '',
       createdTo: '',
+      dueFrom: '',
+      dueTo: '',
       donViId: '',
     });
+  });
+});
+
+describe('TaskFilterBar — lọc theo ngày, tháng, năm (#949)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 28, 9, 0, 0));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  function select(id: string): HTMLSelectElement {
+    return document.getElementById(id) as HTMLSelectElement;
+  }
+
+  it('mặc định lọc khoảng ngày theo ngày tạo, giữ nguyên ô Từ / Đến ngày tạo', () => {
+    renderBar();
+    expect(select('work-filter-date-field').value).toBe('created');
+    expect(select('work-filter-date-mode').value).toBe('range');
+    expect(screen.getAllByText('Từ ngày tạo').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Đến ngày tạo').length).toBeGreaterThan(0);
+  });
+
+  it('chọn Theo tháng thì lọc ngay tháng hiện tại; đổi sang tháng 2 năm 2027 ra đúng 28 ngày', () => {
+    const { onSearch } = renderBar();
+
+    fireEvent.change(select('work-filter-date-mode'), { target: { value: 'month' } });
+    expect(onSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ createdFrom: '2026-12-01', createdTo: '2026-12-31', dueFrom: '', dueTo: '' }),
+    );
+
+    fireEvent.change(select('work-filter-month'), { target: { value: '2' } });
+    fireEvent.change(select('work-filter-year'), { target: { value: '2027' } });
+    expect(onSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ createdFrom: '2027-02-01', createdTo: '2027-02-28' }),
+    );
+  });
+
+  it('chọn Theo năm theo hạn xử lý: lọc trọn năm trên dueFrom / dueTo, bỏ lọc ngày tạo', () => {
+    const { onSearch } = renderBar();
+
+    fireEvent.change(select('work-filter-date-field'), { target: { value: 'due' } });
+    fireEvent.change(select('work-filter-date-mode'), { target: { value: 'year' } });
+    fireEvent.change(select('work-filter-year'), { target: { value: '2025' } });
+
+    expect(onSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ createdFrom: '', createdTo: '', dueFrom: '2025-01-01', dueTo: '2025-12-31' }),
+    );
+  });
+
+  it('đổi mốc thời gian khi đang lọc thì chuyển khoảng ngày sang mốc mới và lọc lại', () => {
+    const { onSearch } = renderBar({ ...EMPTY, createdFrom: '2026-12-01', createdTo: '2026-12-31' });
+    expect(select('work-filter-date-mode').value).toBe('month');
+    expect(select('work-filter-month').value).toBe('12');
+
+    fireEvent.change(select('work-filter-date-field'), { target: { value: 'due' } });
+
+    expect(onSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ createdFrom: '', createdTo: '', dueFrom: '2026-12-01', dueTo: '2026-12-31' }),
+    );
+  });
+
+  it('mở lại trang đang lọc trọn năm theo hạn xử lý thì hiện đúng kiểu lọc cũ', () => {
+    renderBar({ ...EMPTY, dueFrom: '2026-01-01', dueTo: '2026-12-31' });
+    expect(select('work-filter-date-field').value).toBe('due');
+    expect(select('work-filter-date-mode').value).toBe('year');
+    expect(select('work-filter-year').value).toBe('2026');
+    expect(screen.getByRole('button', { name: /Xóa bộ lọc/i })).toBeInTheDocument();
+  });
+
+  it('khoảng hạn xử lý ngược thì báo lỗi theo đúng nhãn hạn xử lý, không gọi tìm kiếm', () => {
+    const { onSearch } = renderBar({ ...EMPTY, dueFrom: '2026-12-20', dueTo: '2026-12-10' });
+
+    fireEvent.click(screen.getByRole('button', { name: /Tìm kiếm/ }));
+
+    expect(onSearch).not.toHaveBeenCalled();
+    expect(screen.getByText(/"Từ hạn xử lý" \(20\/12\/2026\) đang sau "Đến hạn xử lý" \(10\/12\/2026\)/)).toBeInTheDocument();
   });
 });
 
