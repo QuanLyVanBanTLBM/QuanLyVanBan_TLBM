@@ -113,11 +113,11 @@ function HopTiepNhan({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }
         </TruongNhap>
       )}
       {quyTrinh.duLieu && dungDuoc.length === 0 && <ThongBao loai="canh_bao">{t('tao.khongCoQuyTrinh')}</ThongBao>}
-      {coQuyen(toi, 'manage_signing_process') && (
+      {coQuyen(toi, 'manage_signing_process') ? (
         <Link to={`/approvals/quy-trinh?ho_so=${hoSo.id}`} className="inline-block text-sm font-medium text-primary underline underline-offset-2">
           {t('taoTu.taoQuyTrinh')}
         </Link>
-      )}
+      ) : <p className="text-xs text-muted">{t('taoTu.khongCoQuyenQuyTrinh')}</p>}
       {thongBao && <ThongBao>{thongBao}</ThongBao>}
     </HopThoai>
   );
@@ -159,6 +159,8 @@ function HopTraLai({ hoSo, onDong }: { hoSo: HoSoChiTiet; onDong: () => void }) 
 
 export default function ChuyenDonViPanel({ hoSo, onXong }: { hoSo: HoSoChiTiet; onXong: (moi: HoSoChiTiet) => void }) {
   const { t, loi, lang } = useSigningT();
+  const { toi } = useToi();
+  const navigate = useNavigate();
   const [mo, setMo] = useState<Mo>(null);
   const [dangLam, setDangLam] = useState(false);
   const [thongBao, setThongBao] = useState('');
@@ -210,6 +212,10 @@ export default function ChuyenDonViPanel({ hoSo, onXong }: { hoSo: HoSoChiTiet; 
         {quyen.chuyen_don_vi && <Button size="sm" icon="fa-right-left" onClick={() => setMo('chuyen')}>{t('chuyenDonVi.nut')}</Button>}
         {quyen.tiep_nhan && <Button size="sm" icon="fa-inbox" onClick={() => setMo('tiep_nhan')}>{t('chuyenDonVi.tiepNhan')}</Button>}
         {quyen.tra_lai_chuyen && <Button size="sm" variant="secondary" icon="fa-reply" onClick={() => setMo('tra_lai')}>{t('chuyenDonVi.traLai')}</Button>}
+        {quyen.tiep_nhan && coQuyen(toi, 'manage_signing_process') && (
+          <Button size="sm" variant="secondary" icon="fa-diagram-project"
+            onClick={() => navigate(`/approvals/quy-trinh?ho_so=${hoSo.id}`)}>{t('taoTu.taoQuyTrinh')}</Button>
+        )}
         {quyen.thu_hoi_chuyen && <Button size="sm" variant="secondary" icon="fa-rotate-left" onClick={() => setMo('thu_hoi')}>{t('chuyenDonVi.thuHoi')}</Button>}
       </div>
       {mo === 'chuyen' && <HopChuyen hoSo={hoSo} onDong={() => setMo(null)} onXong={xong} />}

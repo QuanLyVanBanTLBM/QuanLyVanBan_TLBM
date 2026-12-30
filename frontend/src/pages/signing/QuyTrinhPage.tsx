@@ -7,17 +7,18 @@
  * trong phạm vi đã chọn, không có ai thì cảnh báo (#275 mục 8).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card } from '@components/common';
 import { BoLocKhung, TruongLoc } from '@components/signing/BoLocTrinhKy';
 import { DangTai, HopThoai, LoiTai, Rong, ThongBao, TrangThaiBadge, TruongNhap } from '@components/signing/ChungUI';
 import OChonTim from '@components/signing/OChonTim';
+import TaiLieuNguon from '@components/signing/TaiLieuNguon';
 import { docLoi, signingApi } from '@lib/signing/api';
-import { boDau, GIOI_HAN, LOP_O_NHAP, MA_QUY_TRINH_HOP_LE, tenNguoiKyCauHinh } from '@lib/signing/dinhDang';
+import { boDau, GIOI_HAN, LOP_O_NHAP, MA_QUY_TRINH_HOP_LE, soHoSo, tenNguoiKyCauHinh } from '@lib/signing/dinhDang';
 import { PhanTrang } from '@components/signing/PhanTrang';
 import { coQuyen, usePhanTrangTaiCho, useTai, useToi } from '@lib/signing/hooks';
 import { type HamDich, useSigningT } from '@lib/signing/i18n';
-import type { CanBo, NhomQuyen, PhamViQuyTrinh, QuyTrinh, VaiTroKy } from '@lib/signing/types';
+import type { CanBo, HoSoChiTiet, NhomQuyen, PhamViQuyTrinh, QuyTrinh, VaiTroKy } from '@lib/signing/types';
 
 /** Người ký trong form: theo tài khoản (`nguoi_ky`), theo chức vụ hoặc theo nhóm quyền (giữ nguyên khi sửa quy trình nháp). */
 interface NguoiKyNhap {
@@ -484,11 +485,18 @@ function ThemNguoiKyCap({
   );
 }
 
-function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => void; onXong: () => void; banDau?: QuyTrinh }) {
+function FormTao({ mo, onDong, onXong, banDau, hoSo, sauKhiKichHoat }: {
+  mo: boolean; onDong: () => void; onXong: () => void; banDau?: QuyTrinh;
+  /** Tạo quy trình dựa trên hồ sơ này: hiện tài liệu bên cạnh, lưu xong kích hoạt rồi gọi `sauKhiKichHoat`. */
+  hoSo?: HoSoChiTiet; sauKhiKichHoat?: (quyTrinhId: number) => Promise<void>;
+}) {
   const { t, loi } = useSigningT();
   const { toi } = useToi();
-  const [ma, setMa] = useState(banDau?.ma_quy_trinh ?? '');
-  const [ten, setTen] = useState(banDau?.ten_quy_trinh ?? '');
+  const [ma, setMa] = useState(banDau?.ma_quy_trinh ?? (hoSo ? `QT-HS${hoSo.id}` : ''));
+  const [ten, setTen] = useState(banDau?.ten_quy_trinh
+    ?? (hoSo ? `${t('taoTu.tenQuyTrinh')} ${hoSo.van_ban.trich_yeu ?? soHoSo(hoSo)}`.slice(0, GIOI_HAN.tenQuyTrinh) : ''));
+  // Bản nháp đã tạo nhưng chưa kích hoạt được: lưu lại thì sửa bản đó, không tạo trùng mã
+  const [idDaTao, setIdDaTao] = useState<number | null>(null);
   const [phamVi, setPhamVi] = useState<PhamViQuyTrinh>(banDau?.pham_vi ?? (toi?.la_quan_tri ? 'CONG_TY' : 'PHONG_BAN'));
   const donViBanDau = banDau ? banDau.don_vi_ap_dung_id : toi?.don_vi_id;
   const [donVi, setDonVi] = useState(donViBanDau ? String(donViBanDau) : '');
@@ -566,7 +574,13 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
           };
         }),
       };
-      await (banDau ? signingApi.suaQuyTrinh(banDau.id, body) : signingApi.taoQuyTrinh(body));
+      const idSua = banDau?.id ?? idDaTao;
+      const q = await (idSua ? signingApi.suaQuyTrinh(idSua, body) : signingApi.taoQuyTrinh(body));
+      if (sauKhiKichHoat) {
+        setIdDaTao(q.id);
+        await signingApi.thaoTacQuyTrinh(q.id, 'kich-hoat');
+        await sauKhiKichHoat(q.id);
+      }
       onXong();
     } catch (err) {
       setThongBao(loi(err));
@@ -577,10 +591,16 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
 
   return (
     <HopThoai moTieuDe={banDau ? t('quyTrinh.sua') : t('quyTrinh.tao')} mo={mo} onDong={onDong} dangXuLy={dangLuu}
+      chieuRong={hoSo ? '84rem' : undefined}
       chanDuoi={<>
         <Button variant="secondary" onClick={onDong}>{t('chung.huyBo')}</Button>
-        <Button icon="fa-floppy-disk" isLoading={dangLuu} disabled={!hopLe} onClick={luu}>{t('chung.luu')}</Button>
+        <Button icon="fa-floppy-disk" isLoading={dangLuu} disabled={!hopLe} onClick={luu}>
+          {hoSo ? t(hoSo.thao_tac?.tiep_nhan ? 'taoTu.luuVaTiepNhan' : 'taoTu.luuVaDung') : t('chung.luu')}
+        </Button>
       </>}>
+      <div className={hoSo ? 'grid gap-5 lg:grid-cols-2' : undefined}>
+      {hoSo && <TaiLieuNguon hoSo={hoSo} />}
+      <div className={hoSo ? 'min-w-0 space-y-4 lg:max-h-[68vh] lg:overflow-y-auto lg:pr-1' : 'space-y-4'}>
       <p className="m-0 text-xs text-secondary">{t('quyTrinh.dauSaoBatBuoc')}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         {!banDau && (
@@ -619,7 +639,7 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
           />
         </TruongNhap>
       </div>
-      <div className="space-y-3 max-h-[52vh] overflow-y-auto pr-1">
+      <div className={hoSo ? 'space-y-3' : 'space-y-3 max-h-[52vh] overflow-y-auto pr-1'}>
         <div className="flex items-center gap-2 text-sm font-bold text-main">
           {t('quyTrinh.capKy')} <span className="text-danger" aria-label={t('chung.batBuoc')}>*</span>
         </div>
@@ -786,6 +806,8 @@ function FormTao({ mo, onDong, onXong, banDau }: { mo: boolean; onDong: () => vo
         <span>{t('quyTrinh.luuBiKhoa')}</span>
         <ul className="mt-1 list-disc pl-5">{lyDoChuaLuu.map((lyDo) => <li key={lyDo}>{lyDo}</li>)}</ul>
       </ThongBao>}
+      </div>
+      </div>
     </HopThoai>
   );
 }
@@ -909,6 +931,25 @@ export default function QuyTrinhPage() {
   // Mở từ một hồ sơ ("Tạo quy trình mới cho hồ sơ này"): giữ đường quay lại hồ sơ đó
   const [params] = useSearchParams();
   const hoSoId = Number(params.get('ho_so')) || null;
+  const hoSoNguon = useTai(() => (hoSoId ? signingApi.chiTiet(hoSoId) : Promise.resolve(null)), [hoSoId]);
+  const [moTuHoSo, setMoTuHoSo] = useState(Boolean(hoSoId));
+  const navigate = useNavigate();
+  const nguon = hoSoNguon.duLieu && hoSoNguon.duLieu.id === hoSoId ? hoSoNguon.duLieu : null;
+  /** Quy trình vừa kích hoạt được dùng luôn cho hồ sơ: tiếp nhận (ban được chuyển đến) hoặc điền sẵn hồ sơ mới. */
+  const dungChoHoSo = async (quyTrinhId: number) => {
+    if (!nguon) return;
+    if (!nguon.thao_tac?.tiep_nhan) {
+      navigate(`/approvals/tao-moi?tu_ho_so=${nguon.id}&quy_trinh=${quyTrinhId}`);
+      return;
+    }
+    try {
+      const moi = await signingApi.tiepNhanChuyenDonVi(nguon.id, quyTrinhId);
+      navigate(`/approvals/tao-moi?ho_so=${moi.id}`);
+    } catch (err) {
+      // Quy trình đã kích hoạt: đóng biểu mẫu, báo lỗi tiếp nhận trên trang
+      setThongBao(loi(err));
+    }
+  };
 
   // Mỗi lần bấm là một thao tác: nhấn đúp "Tạo phiên bản mới" không được sinh hai phiên bản
   const thaoTac = async (q: QuyTrinh, loai: 'kich-hoat' | 'ngung' | 'tiep-tuc' | 'nhan-ban') => {
@@ -972,9 +1013,14 @@ export default function QuyTrinhPage() {
       {hoSoId && (
         <ThongBao loai="thong_tin">
           {t('taoTu.huongDanQuyTrinh', { so: `#${hoSoId}` })}{' '}
+          {quanLy && nguon && (
+            <>
+              <button type="button" className="cursor-pointer font-semibold text-primary underline underline-offset-2"
+                onClick={() => setMoTuHoSo(true)}>{t('taoTu.taoQuyTrinh')}</button>
+              {' · '}
+            </>
+          )}
           <Link to={`/approvals/${hoSoId}`} className="font-semibold text-primary underline underline-offset-2">{t('taoTu.moHoSoCu')}</Link>
-          {' · '}
-          <Link to={`/approvals/tao-moi?tu_ho_so=${hoSoId}`} className="font-semibold text-primary underline underline-offset-2">{t('taoTu.taoHoSo')}</Link>
         </ThongBao>
       )}
       {!quanLy && <ThongBao loai="thong_tin">{t('quyTrinh.chiQuanLy')}</ThongBao>}
@@ -1036,6 +1082,10 @@ export default function QuyTrinhPage() {
       </div>
       <PhanTrang trang={phanTrang.trang} soMoiTrang={phanTrang.soMoiTrang} tong={phanTrang.tong} onDoi={phanTrang.setTrang}
         khoaTomTat="phanTrang.tomTatQuyTrinh" />
+      {quanLy && moTuHoSo && nguon && (
+        <FormTao key={`ho-so-${nguon.id}`} mo hoSo={nguon} sauKhiKichHoat={dungChoHoSo}
+          onDong={() => { setMoTuHoSo(false); ds.tai(); }} onXong={() => { setMoTuHoSo(false); ds.tai(); }} />
+      )}
       {taoMo && <FormTao mo={taoMo} onDong={() => setTaoMo(false)} onXong={() => { setTaoMo(false); ds.tai(); }} />}
       {dangSua && (
         <FormTao key={dangSua.id} mo banDau={dangSua} onDong={() => setDangSua(null)} onXong={() => { setDangSua(null); ds.tai(); }} />
