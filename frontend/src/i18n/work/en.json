@@ -204,7 +204,9 @@
       "errHost": "Please select a lead handler for the task.",
       "errDirectors": "Please select at least one supervisor to monitor progress.",
       "errParticipants": "Please select at least one participating staff member.",
-      "errRoleOverlap": "A staff member holds two roles. Each person can hold only one role per task — please remove them from one role."
+      "errRoleOverlap": "A staff member holds two roles. Each person can hold only one role per task — please remove them from one role.",
+      "donViPruned": "Removed {count} staff who are not in the selected coordinating departments. Choose the lead or participants again if needed.",
+      "solverDonViHint": "The lead and participants can only be chosen from the selected coordinating departments. Leave departments empty to choose any staff."
     },
     "taskDetail": {
       "pageTitle": "Task Processing Details",
@@ -301,7 +303,8 @@
       "filterByGroup": "Filter by role group",
       "noResults": "No matching staff found. Try a different keyword or shorten your search.",
       "removeEmployee": "Remove this person",
-      "selectedCount": "{count} staff selected. Click a name to deselect."
+      "selectedCount": "{count} staff selected. Click a name to deselect.",
+      "noResultsInDonVi": "No matching staff in the selected coordinating departments. Try another keyword, select more departments, or leave departments empty."
     },
     "assigneeCell": {
       "host": "Lead:",

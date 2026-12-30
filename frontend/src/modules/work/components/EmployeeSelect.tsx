@@ -71,6 +71,28 @@ export function useEmployeeSearch(enabled: boolean, filterGroupId: number | null
   return { keyword, setKeyword, options, cache, loading, error };
 }
 
+/**
+ * Lọc lựa chọn cán bộ: bỏ người đã giữ vai trò khác, và khi `donViIds` có phần tử thì chỉ giữ cán bộ
+ * thuộc các phòng ban đó (issue #948). `donViIds` undefined hoặc rỗng = không giới hạn theo phòng ban.
+ */
+export function selectableEmployees(
+  options: Employee[],
+  excludeIds: number[],
+  donViIds?: number[],
+): Employee[] {
+  return options.filter(
+    (item) =>
+      !excludeIds.includes(item.id) &&
+      (!donViIds?.length || (item.donViId != null && donViIds.includes(item.donViId))),
+  );
+}
+
+/** Câu hiện khi danh sách lựa chọn trống, có hướng dẫn bước tiếp theo. */
+export function emptyOptionsMessage(t: (key: string) => string, donViIds?: number[]): string {
+  if (!donViIds?.length) return t('work.employees.noResults');
+  return t('work.employees.noResultsInDonVi');
+}
+
 interface EmployeeSelectProps {
   value: number | null;
   onChange: (employeeId: number | null) => void;
@@ -82,6 +104,8 @@ interface EmployeeSelectProps {
   allowClear?: boolean;
   /** Danh sách nhóm phân quyền dùng để lọc nhanh cán bộ trong dropdown. */
   recipientGroups?: TaskRecipientGroup[];
+  /** Chỉ cho chọn cán bộ thuộc các phòng ban này; không truyền hoặc rỗng = không giới hạn. */
+  donViIds?: number[];
 }
 
 export default function EmployeeSelect({
@@ -93,6 +117,7 @@ export default function EmployeeSelect({
   invalid = false,
   allowClear = true,
   recipientGroups,
+  donViIds,
 }: EmployeeSelectProps) {
   const { t } = useTranslation();
   const resolvedPlaceholder = placeholder ?? t('work.employees.selectPlaceholder');
@@ -113,7 +138,7 @@ export default function EmployeeSelect({
   }, [open]);
 
   const selected = value !== null ? cache[value] : undefined;
-  const visibleOptions = options.filter((item) => !excludeIds.includes(item.id));
+  const visibleOptions = selectableEmployees(options, excludeIds, donViIds);
 
   return (
     <div ref={containerRef} style={{ position: 'relative' }}>
@@ -230,7 +255,7 @@ export default function EmployeeSelect({
             )}
             {!loading && !error && visibleOptions.length === 0 && (
               <div style={{ padding: '10px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                {t('work.employees.noResults')}
+                {emptyOptionsMessage(t, donViIds)}
               </div>
             )}
             {!loading &&

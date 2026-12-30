@@ -467,6 +467,9 @@ class TaskWriteSerializer(serializers.Serializer):
         elif people_sent:
             errors.update(self._validate_one_role_per_person(attrs))
 
+        if not errors:
+            errors.update(self._validate_don_vi_and_solvers(attrs))
+
         document_type = attrs.get("document_type", getattr(instance, "document_type", None))
         document_id = attrs.get("document_id", getattr(instance, "document_id", None))
         if bool(document_type) != bool(document_id):
@@ -519,6 +522,51 @@ class TaskWriteSerializer(serializers.Serializer):
         if errors:
             raise serializers.ValidationError(errors)
         return attrs
+
+    def _validate_don_vi_and_solvers(self, attrs):
+        """
+        Phòng ban phối hợp không bắt buộc (có thể chia sẻ theo nhóm phân quyền). Khi công việc có
+        phòng ban phối hợp, cán bộ giải quyết (chủ trì, cán bộ tham gia) phải thuộc các phòng ban đó
+        (issue #948). Người chỉ đạo - theo dõi tiến độ không bị giới hạn.
+
+        Công việc đã có cán bộ ngoài phòng ban vẫn sửa được: khi cập nhật chỉ kiểm tra cán bộ giải
+        quyết MỚI được thêm vào công việc.
+        """
+        instance = self.instance
+        if "don_vi_ids" in attrs:
+            don_vi_ids = set(attrs["don_vi_ids"] or [])
+        elif instance is not None and attrs.get("clear_don_vi"):
+            don_vi_ids = set()
+        elif instance is not None:
+            don_vi_ids = set(instance.don_vi_links.values_list("don_vi_id", flat=True))
+        else:
+            don_vi_ids = set()
+
+        if not don_vi_ids or "host" not in attrs:
+            return {}
+        existing_solvers = set()
+        if instance is not None:
+            existing_solvers = set(
+                instance.participants.filter(
+                    role__in=[ParticipantRole.CHU_TRI, ParticipantRole.THAM_GIA]
+                ).values_list("user_id", flat=True)
+            )
+        for field_name, users in (
+            ("hostId", [attrs["host"]]),
+            ("participantIds", attrs.get("participants") or []),
+        ):
+            for user in users:
+                if user.pk in existing_solvers or user.don_vi_id in don_vi_ids:
+                    continue
+                current = getattr(getattr(user, "don_vi", None), "ten", "") or "chưa có phòng ban"
+                return {
+                    field_name: (
+                        f"Cán bộ {employee_full_name(user)} ({current}) không thuộc các phòng ban đã chọn "
+                        "cho công việc. Hãy chọn cán bộ khác trong các phòng ban đã chọn, "
+                        "chọn thêm phòng ban của cán bộ này, hoặc bỏ trống phòng ban phối hợp."
+                    )
+                }
+        return {}
 
     def _validate_one_role_per_person(self, attrs):
         # Bỏ id trùng trong cùng một danh sách (chọn 2 lần cùng một người).
